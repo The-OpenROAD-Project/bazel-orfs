@@ -50,11 +50,6 @@ _ALLOWED_DEV_REFERENCES = {
         "private/design_dsl.bzl",
         "private/orfs_design.bzl",
     },
-    # Created by the orfs_repositories extension and named in a label it
-    # hands to the sibling @config repo it also creates. Repos of one
-    # extension see each other by name, so this never resolves through
-    # MODULE.bazel's use_repo at all.
-    "mock_klayout": {"extension.bzl"},
 }
 
 # A non-dev bazel_dep that nothing here uses, kept as a version floor

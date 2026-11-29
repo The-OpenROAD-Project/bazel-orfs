@@ -43,7 +43,6 @@ HOST_PYTHON_FLOOR = (3, 6)
 HOST_PYTHON = {
     "config_mk_parser.py": 'private/designs.bzl: repository_ctx.which("python3")',
     "tools/pin/pin.py": "tools/pin/pin.sh.tpl: python3 ${PINNER}",
-    "mock/klayout/src/bin/klayout.py": "mock/klayout/src/bin/klayout.sh: exec python3",
     "mock/openroad/src/bin/openroad.py": "mock/openroad/src/bin/openroad.sh: exec python3",
     "mock/yosys/src/bin/yosys.py": "mock/yosys/src/bin/yosys.sh: exec python3",
     "bump.py": "runs standalone, before any toolchain exists",
@@ -58,10 +57,8 @@ HOST_PYTHON = {
 # it, the version floor the file it runs now has to respect.
 HOST_PYTHON_CALLERS = frozenset(
     [
-        "mock/klayout/src/bin/klayout.sh",
         "mock/openroad/src/bin/openroad.sh",
         "mock/yosys/src/bin/yosys.sh",
-        "mock_klayout.bzl",
         "private/designs.bzl",
         "tools/pin/pin.sh.tpl",
     ],
@@ -83,13 +80,14 @@ DENIED_TOOLS = frozenset(
 
 # Where a denied tool is nevertheless tolerated, and why.
 TOLERATED = {
-    # Opt-in escape hatch. The default klayout is @mock_klayout, so a stock
-    # consumer never runs this. See docs/klayout.md.
+    # The default klayout binary, run only by ORFS's Ruby DRC/LVS decks and
+    # the layout viewer; the GDS merge uses the klayout Python module. A
+    # stock flow never runs it. See docs/klayout.md.
     "klayout.sh": {"klayout"},
 }
 
 # Not shipped: tests, captured reproducers, scratch, agent tooling, docs
-# and CI.  mock/ *is* shipped -- @mock_klayout is the default klayout.
+# and CI.  mock/ *is* shipped -- the mock tools are selectable defaults.
 EXCLUDED = (
     ".agents/",
     ".claude/",

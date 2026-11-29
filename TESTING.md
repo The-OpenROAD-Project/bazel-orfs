@@ -12,12 +12,10 @@ timing tables.
 | Target | What it tests | Mock OpenROAD | Mock KLayout | PDK | Real OpenROAD |
 |--------|--------------|:---:|:---:|-----|:---:|
 | `//test:mock_openroad_test` | Mock openroad Python unit tests | — | — | — | — |
-| `//test:mock_klayout_test` | Mock klayout Python unit tests | — | — | — | — |
-| `//test/klayout:mock_klayout_test` | Mock klayout shell integration | — | yes | — | — |
 | `//test:mock_openroad_floorplan_build_test` | `orfs_flow` through floorplan, `last_stage`, openroad override, substep targets | yes | — | asap7 | synth only |
 | `//test:mock_openroad_squashed_cts_build_test` | `orfs_flow` squashed through cts, `squash=True`, `substeps=False` | yes | — | asap7 | synth only |
 | `//test:lb_32x128_squashed_final_test` | `orfs_flow` squashed through final, substep targets for all stages | yes | — | asap7 | synth only |
-| `//test:lb_32x128_sky130hd_macro_test` | `orfs_macro` + `orfs_gds`, full flow through GDS | — | yes | sky130hd | yes |
+| `//test:lb_32x128_sky130hd_macro_test` | `orfs_macro` + `orfs_gds`, full flow through GDS | — | — | sky130hd | yes |
 | `//test:mock_hierarchy_build_test` | Hierarchical design with macro: submacro abstract + parent flow | yes | — | asap7 | synth only |
 | `//test:mock_sweep_build_test` | `orfs_sweep` with macros, openroad override, previous_stage | yes | — | asap7 | synth only |
 | `//test/smoketest:lb_32x128_asap7_build_test` | Full flow, all stages, all PDK-specific config | — | — | asap7 | yes |

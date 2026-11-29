@@ -472,7 +472,7 @@ Then `load("@bazel-orfs//:openroad.bzl", "orfs_flow")` in a BUILD file
 and write the flow exactly as in [examples/BUILD](examples/BUILD).
 
 All tools build from source by default. To use a system `openroad` or a
-real `klayout` instead, or to override a tool on one target, see
+pinned `klayout` binary instead, or to override a tool on one target, see
 [docs/tools.md](docs/tools.md). [docs/openroad.md](docs/openroad.md)
 covers the from-source OpenROAD build and its gotchas.
 

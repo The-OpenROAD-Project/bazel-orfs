@@ -38,7 +38,7 @@ This runs full target analysis without building (the `analyze-before-push` skill
 ### 3b. Fast targeted tests (~5s)
 
 ```sh
-bazelisk test //test/bump:bump_test //test/klayout:mock_klayout_test --test_output=errors
+bazelisk test //test/bump:bump_test --test_output=errors
 bazelisk build //test:lb_32x128_mock_openroad_floorplan
 ```
 

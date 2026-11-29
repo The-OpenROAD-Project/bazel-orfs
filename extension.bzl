@@ -3,9 +3,10 @@ This module extension provides rules for OpenROAD-flow-scripts build stages.
 
 Tools are built from source: OpenROAD and OpenSTA from the @openroad
 module, yosys from the Bazel Central Registry (@yosys), ABC from BCR
-(@abc), and GNU Make from source (@gnumake).  Only klayout uses a mock
-(mock-klayout) since GDS generation is end-of-line and most users
-don't need it.
+(@abc), and GNU Make from source (@gnumake).  The GDS merge runs on the
+klayout Python module in the flow's Python; a klayout binary is only for
+ORFS's Ruby DRC/LVS decks and the layout viewer, and defaults to the one
+on PATH (@bazel-orfs//:klayout).
 
 Users override individual tools via orfs.default() tag attributes.
 
@@ -20,7 +21,6 @@ load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 load("//:config.bzl", "global_config")
 load("//:gnumake.bzl", "gnumake")
 load("//:load_json_file.bzl", "load_json_file")
-load("//:mock_klayout.bzl", "mock_klayout")
 load("//:orfs_source.bzl", "orfs_archive_args")
 
 _source_tag = tag_class(
@@ -171,14 +171,10 @@ def _orfs_repositories_impl(module_ctx):
     # GNU Make built from source
     gnumake(name = "gnumake")
 
-    # Mock klayout that produces dummy GDS files — used as default
-    # when no real klayout is provided by the consumer.
-    mock_klayout(name = "mock_klayout")
-
     for default in module_ctx.modules[0].tags.default:
         global_config(
             name = "config",
-            klayout = default.klayout if default.klayout else "@mock_klayout//:klayout",
+            klayout = default.klayout if default.klayout else "@bazel-orfs//:klayout",
             make = default.make,
             makefile = default.makefile,
             makefile_yosys = default.makefile_yosys,

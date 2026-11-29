@@ -25,13 +25,6 @@ bazel_dep(name = "gperftools", version = "2.19.1", dev_dependency = True)
 
 bazel_dep(name = "rules_cc", version = "0.2.22")
 bazel_dep(name = "rules_shell", version = "0.8.0")
-
-bazel_dep(name = "mock-klayout", version = "0.0.1", dev_dependency = True)
-local_path_override(
-    module_name = "mock-klayout",
-    path = "mock/klayout",
-)
-
 bazel_dep(name = "abc", version = "0.68-yosyshq.bcr.1")
 
 # Visible to .bazelrc's --@ncurses//:use_terminfo_data_target (abc and yosys ->

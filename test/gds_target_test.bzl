@@ -40,6 +40,6 @@ gds_klayout_flag_test = analysistest.make(
         "klayout": attr.string(mandatory = True),
     },
     config_settings = {
-        str(Label("//:klayout_tool")): str(Label("//:klayout")),
+        str(Label("//:klayout_tool")): str(Label("//test:own_klayout")),
     },
 )
