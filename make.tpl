@@ -58,6 +58,10 @@ if [ -z "$FLOW_HOME" ]; then
   export OPENSTA_EXE="${OPENSTA_PATH}"
   export KLAYOUT_CMD="${KLAYOUT_PATH}"
   export STDBUF_CMD="${STDBUF_PATH}"
+  # ORFS runs its python helpers (defaults.py, which sets every flow
+  # variable's default) with PYTHON_EXE, else whatever python3 is on PATH,
+  # which need not have their packages (pyyaml).
+  export PYTHON_EXE="${PYTHON_PATH}"
   export FLOW_HOME="${FLOW_HOME}"
 else
   _deployed=

@@ -16,7 +16,7 @@ def render(stage, label="//pkg:flow_" + "x", later=""):
     os.makedirs(os.path.join(d, "odb_debug"))
     stub = os.path.join(d, "make_stub")
     with open(stub, "w") as f:
-        f.write('#!/bin/sh\necho "STUB $@"\necho "OPENROAD_EXE=$OPENROAD_EXE"\n')
+        f.write('#!/bin/sh\necho "STUB $@"\necho "OPENROAD_EXE=$OPENROAD_EXE"\necho "PYTHON_EXE=$PYTHON_EXE"\n')
     os.chmod(stub, 0o755)
     with open("make.tpl") as f:
         text = f.read()
@@ -27,6 +27,7 @@ def render(stage, label="//pkg:flow_" + "x", later=""):
         "${ODB_DEBUG_GUI_PATH}": os.path.join(d, "odb_debug", "gui.sh"),
         "${OPENSTA_PATH}": "/bin/true",
         "${KLAYOUT_PATH}": "/bin/true",
+        "${PYTHON_PATH}": "./pythonwrapper/python3",
         "${STDBUF_PATH}": "",
         "${FLOW_HOME}": d,
         "${DEPLOY_STAGE}": stage,
@@ -212,6 +213,13 @@ class GuiTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("OPENROAD_EXE=/bin/echo", r.stdout)
         self.assertNotIn("OPENROAD_WEB_CMD", r.stdout)
+
+
+class PythonTest(unittest.TestCase):
+    def test_deployed_tree_runs_the_build_python(self):
+        r = run(render("floorplan"), "gui_floorplan", env={"PYTHON_EXE": "python3"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("PYTHON_EXE=./pythonwrapper/python3", r.stdout)
 
 
 if __name__ == "__main__":
