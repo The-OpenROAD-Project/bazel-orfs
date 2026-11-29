@@ -1,15 +1,18 @@
 # KLayout Integration
 
-KLayout is an optional dependency in bazel-orfs used for GDS generation.
 GDS generation is separated from the main flow (`orfs_flow`) into the
 standalone `orfs_gds` rule, so designs can complete synthesis through
-final reporting without requiring klayout.
+final reporting without building a GDS.
 
-By default, bazel-orfs uses a mock klayout that produces dummy GDS
-files — useful for smoke-testing the flow in CI. The mock is
-materialized by the `orfs_repositories` extension and requires no
-`bazel_dep` in the consumer's `MODULE.bazel`. Override it via
-`orfs.default()` or per-target on `orfs_gds` to use a real klayout.
+The GDS merge runs ORFS's `def2stream.py` on the klayout Python module
+(ORFS #4757), under the flow's hermetic Python (`PYTHON_EXE`,
+`//pythonwrapper:python3`), which carries the `klayout` wheel. It needs
+no klayout binary.
+
+The klayout binary (`KLAYOUT_CMD`) is used only by ORFS's Ruby DRC/LVS
+decks and the layout viewer. By default it is a mock, materialized by the
+`orfs_repositories` extension; override it via `orfs.default()` or
+per-target on `orfs_gds`.
 
 ## Configuration
 
@@ -39,18 +42,17 @@ klayout via `http_archive`.
 ## GDS Generation
 
 Every `orfs_flow()` that runs to `final` also creates `<name>_gds`
-(`<name>_<variant>_gds` with a variant), which runs klayout via the ORFS
-`do-gds` make target over the final stage:
+(`<name>_<variant>_gds` with a variant), which runs the ORFS `do-gds`
+make target over the final stage:
 
 ```sh
 bazelisk build //my/pkg:my_design_gds
 # bazel-bin/my/pkg/results/<pdk>/my_design/base/6_final.gds
 ```
 
-Unless `orfs.default()` or `--@bazel-orfs//:klayout_tool` names a real
-klayout ([tools.md](tools.md#configure-klayout)), that GDS comes from the
-mock and is empty; the mock says so in the build output. KLayout only runs when
-the target is built. `orfs_flow(gds = False)` leaves the target out, and
+That GDS is real whichever klayout binary is configured. It is only
+written when the target is built; `//examples:mac_gds_test` reads one
+back. `orfs_flow(gds = False)` leaves the target out, and
 `orfs_flow(klayout = ...)` overrides the klayout for this flow's GDS.
 
 For a final stage declared elsewhere, such as a design in another package,

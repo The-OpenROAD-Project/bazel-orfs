@@ -7,6 +7,7 @@
 # when clarity and coverage pull in different directions, clarity wins
 # here and the coverage goes in //test.
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@rules_python//python:defs.bzl", "py_test")
 load("//:openroad.bzl", "orfs_flow")
 
 # Readable by //test/examples_sdc, which asserts that what this example
@@ -52,4 +53,21 @@ orfs_flow(
 build_test(
     name = "mac_build_test",
     targets = [":mac_final"],
+)
+
+# Like mac_build_test, keeps the example's GDS in CI. The merge runs
+# def2stream.py on the klayout Python module, so the stream file is built
+# and read back rather than only analysed.
+filegroup(
+    name = "mac_gds_file",
+    srcs = [":mac_gds"],
+    output_group = "6_final.gds",
+)
+
+py_test(
+    name = "mac_gds_test",
+    size = "small",
+    srcs = ["mac_gds_test.py"],
+    args = ["$(rootpaths :mac_gds_file)"],
+    data = [":mac_gds_file"],
 )

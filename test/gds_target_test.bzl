@@ -1,9 +1,11 @@
-"""analysistest: orfs_flow()'s <name>_gds runs the klayout it should.
+"""analysistest: orfs_flow()'s <name>_gds is given the klayout it should.
 
 Every orfs_flow() that runs to final has a <name>_gds. Its klayout is,
 in order, the flow's own klayout = ..., --@bazel-orfs//:klayout_tool,
 then orfs.default(klayout = ...). Checks the KLAYOUT_CMD the target's
-actions are given.
+actions are given. The GDS merge itself runs def2stream.py on the
+klayout Python module under PYTHON_EXE, not KLAYOUT_CMD;
+//examples:mac_gds_test builds one and reads it back.
 """
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
