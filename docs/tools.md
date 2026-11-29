@@ -6,9 +6,9 @@ This page covers the knobs; [openroad.md](openroad.md) covers the
 from-source OpenROAD build in depth.
 
 
-KLayout defaults to a mock implementation since GDS output is the end of
-the flow and not needed for most development. Override with a real klayout
-when you need actual GDS files.
+The klayout binary defaults to a mock. The GDS merge does not use it: it
+runs on the klayout Python module in the flow's Python. A real klayout
+binary is for ORFS's Ruby DRC/LVS decks and the layout viewer.
 
 #### Build OpenROAD from source (default)
 
@@ -38,8 +38,8 @@ wrappers that `exec` the corresponding binary from PATH.
 
 #### Configure klayout
 
-KLayout defaults to mock-klayout, which writes an empty GDS. To use a
-real klayout for one build, without touching `MODULE.bazel` (handy when
+The klayout binary defaults to mock-klayout. To use a real klayout
+binary for one build, without touching `MODULE.bazel` (handy when
 hacking on bazel-orfs itself), pass the flag on the command line or put
 it in `user.bazelrc`:
 

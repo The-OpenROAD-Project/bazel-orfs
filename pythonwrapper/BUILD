@@ -8,6 +8,7 @@ py_binary(
     main = "python.py",
     visibility = ["//visibility:public"],
     deps = [
+        "@bazel-orfs-pip//klayout",
         "@bazel-orfs-pip//pyyaml",
     ],
 )
