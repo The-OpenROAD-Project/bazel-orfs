@@ -403,6 +403,7 @@ def flow_substitutions(ctx):
         "${MAKE_PATH}": "./" + ctx.executable._make.short_path,
         "${OPENROAD_PATH}": "./" + ctx.attr.openroad[DefaultInfo].files_to_run.executable.short_path,
         "${OPENSTA_PATH}": "./" + ctx.attr.opensta[DefaultInfo].files_to_run.executable.short_path,
+        "${PYTHON_PATH}": "./" + ctx.executable._python.short_path,
         "${ODB_DEBUG_GUI_PATH}": "./" + [f for f in ctx.files._odb_debug_gui if f.basename == "gui.sh"][0].short_path,
         "${STDBUF_PATH}": "",
     }
