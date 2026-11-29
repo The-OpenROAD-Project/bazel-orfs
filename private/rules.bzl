@@ -3850,10 +3850,16 @@ def _make_impl(
             # default_runfiles has gui.sh (flow_runfiles), so
             # `bazelisk run :stage gui_<stage>` opens the web viewer;
             # data_runfiles, what a consumer's `data =` pulls, does not.
+            # It also has the AUTO_MEMORIES views, which every stage's
+            # Tcl reads from AUTO_MEMORIES_DIR when the tree opens a stage.
             default_runfiles = ctx.runfiles(
                 _runfiles_files,
                 transitive_files = depset(
-                    transitive = [flow_runfiles(ctx), _runfiles_common],
+                    transitive = [
+                        flow_runfiles(ctx),
+                        _runfiles_common,
+                        ctx.attr.src[OrfsInfo].memories,
+                    ],
                 ),
             ),
             data_runfiles = ctx.runfiles(
