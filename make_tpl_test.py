@@ -16,7 +16,9 @@ def render(stage, label="//pkg:flow_" + "x", later=""):
     os.makedirs(os.path.join(d, "odb_debug"))
     stub = os.path.join(d, "make_stub")
     with open(stub, "w") as f:
-        f.write('#!/bin/sh\necho "STUB $@"\necho "OPENROAD_EXE=$OPENROAD_EXE"\necho "PYTHON_EXE=$PYTHON_EXE"\n')
+        f.write(
+            '#!/bin/sh\necho "STUB $@"\necho "OPENROAD_EXE=$OPENROAD_EXE"\necho "PYTHON_EXE=$PYTHON_EXE"\n'
+        )
     os.chmod(stub, 0o755)
     with open("make.tpl") as f:
         text = f.read()
