@@ -115,10 +115,12 @@ sh_binary(
     visibility = ["//visibility:public"],
 )
 
-# The klayout every GDS step runs, unless a target names its own:
-# orfs.default(klayout = ...) by default, or from the command line
-# without touching MODULE.bazel:
-#   --@bazel-orfs//:klayout_tool=@bazel-orfs//:klayout
+# The klayout binary (KLAYOUT_CMD) for ORFS's Ruby DRC/LVS decks and the
+# layout viewer, unless a target names its own: orfs.default(klayout = ...),
+# else the one on PATH, or from the command line without touching
+# MODULE.bazel:
+#   --@bazel-orfs//:klayout_tool=@my_klayout//:klayout
+# The GDS merge does not use it.
 label_flag(
     name = "klayout_tool",
     build_setting_default = CONFIG_KLAYOUT,

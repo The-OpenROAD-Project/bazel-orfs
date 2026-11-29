@@ -644,9 +644,10 @@ def orfs_flow(
         Default False.
       gds: if True, also create <name>_gds (<name>_<variant>_gds with a
         variant), an orfs_gds of the final stage, when the flow runs to
-        final. KLayout runs only when that target is built. Default True.
-      klayout: KLayout binary for <name>_gds, over the one orfs.default()
-        configures; that default is a mock that writes an empty GDS.
+        final. The GDS is written only when that target is built. Default True.
+      klayout: KLayout binary (KLAYOUT_CMD) for <name>_gds, over the one
+        orfs.default() configures, else the one on PATH. The GDS merge
+        does not run it; ORFS's Ruby DRC/LVS decks and viewer do.
       ilm_sta: if True, the default, a flow with an abstract also gets
         <name>_ilm_part, its interface logic model, and a flow whose macros
         are orfs_flow abstracts gets <name>_ilm_sta and

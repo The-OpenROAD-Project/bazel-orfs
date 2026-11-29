@@ -96,13 +96,9 @@ generated `BUILD.bazel` says so when that applies.
 
 ## Get the GDS
 
-The flow comes with a GDS target, `gcd_gds`. In ORFS, make runs the
-klayout on your machine; in bazel-orfs that is one line in
-`MODULE.bazel`, otherwise a mock writes an empty GDS and says so:
-
-```starlark
-orfs.default(klayout = "@bazel-orfs//:klayout")  # the klayout on PATH
-```
+The flow comes with a GDS target, `gcd_gds`. The merge runs on the
+klayout Python module, which the flow's Python carries, so nothing needs
+installing:
 
 ```sh
 bazelisk build //imported/asap7/gcd:gcd_gds

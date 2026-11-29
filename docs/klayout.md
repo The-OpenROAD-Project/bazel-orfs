@@ -10,8 +10,8 @@ The GDS merge runs ORFS's `def2stream.py` on the klayout Python module
 no klayout binary.
 
 The klayout binary (`KLAYOUT_CMD`) is used only by ORFS's Ruby DRC/LVS
-decks and the layout viewer. By default it is a mock, materialized by the
-`orfs_repositories` extension; override it via `orfs.default()` or
+decks and the layout viewer. By default it is `@bazel-orfs//:klayout`,
+which runs the `klayout` on `PATH`; override it via `orfs.default()` or
 per-target on `orfs_gds`.
 
 ## Configuration
@@ -22,22 +22,14 @@ KLayout is configured through the `orfs_repositories` module extension in your
 ```starlark
 orfs = use_extension("@bazel-orfs//:extension.bzl", "orfs_repositories")
 orfs.default(
-    # Override klayout globally; otherwise the mock is used.
+    # Override the klayout binary globally; otherwise the one on PATH.
     # klayout = "@my_klayout//:klayout",
 )
 ```
 
-To use a locally installed klayout from your system PATH instead:
-
-```starlark
-orfs.default(
-    klayout = "@bazel-orfs//:klayout",
-)
-```
-
-Note: the `@bazel-orfs//:klayout` wrapper executes whichever `klayout`
-binary is found on the system `PATH`. For hermetic builds, pin a real
-klayout via `http_archive`.
+The default `@bazel-orfs//:klayout` wrapper executes whichever `klayout`
+binary is found on the `PATH`. For hermetic builds, pin a real klayout
+via `http_archive`.
 
 ## GDS Generation
 
@@ -74,7 +66,7 @@ defaults to the global klayout configured in `orfs.default()`:
 orfs_gds(
     name = "my_design_gds",
     src = ":my_design_final",
-    klayout = "@mock-klayout//src/bin:klayout",
+    klayout = "@my_klayout//:klayout",
 )
 ```
 
@@ -86,7 +78,7 @@ from different sources into a single macro target. GDS is optional:
 ```starlark
 load("@bazel-orfs//:openroad.bzl", "orfs_gds", "orfs_macro")
 
-# Without GDS (klayout not required)
+# Without GDS
 orfs_macro(
     name = "my_macro",
     lef = ":my_design_generate_abstract",
@@ -104,30 +96,15 @@ orfs_macro(
 )
 ```
 
-## Mock KLayout for Testing
-
-For CI and development, a mock klayout binary is provided that generates
-dummy GDS files without requiring a real klayout installation. The mock
-is created as `@mock_klayout` by the `orfs_repositories` extension — no
-`bazel_dep` is needed in the consumer.
-
-The mock klayout handles `-v` (version query), `-rd out=<path>`, and
-`-rd out_file=<path>` arguments, creating minimal dummy GDS files at
-the specified output paths. This allows the GDS generation step to
-complete without a real klayout installation.
-
-`orfs.default()` picks it up automatically when no `klayout =` override
-is supplied.
-
 ## Testing
 
 Run the tests to verify klayout integration:
 
 ```sh
-# Mock klayout unit test
-bazel test //test/klayout:mock_klayout_test
+# Builds the example's GDS and reads the stream file back
+bazel test //examples:mac_gds_test
 
-# End-to-end macro assembly test (uses mock klayout for GDS)
+# End-to-end macro assembly test
 bazel test //test:lb_32x128_sky130hd_macro_test
 
 # Smoke test (flow without GDS)

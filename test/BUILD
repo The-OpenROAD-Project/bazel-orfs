@@ -1903,9 +1903,15 @@ build_test(
     targets = [":sta"],
 )
 
-# orfs_flow() creates <name>_gds; gds_klayout_* assert which klayout it
-# runs: orfs.default()'s (the mock here), --@bazel-orfs//:klayout_tool,
-# and the flow's own klayout = ..., which wins over the flag.
+# orfs_flow() creates <name>_gds; gds_klayout_* assert which klayout
+# binary it is given: the default (//:klayout, the one on PATH),
+# --@bazel-orfs//:klayout_tool, and the flow's own klayout = ..., which
+# wins over the flag.
+sh_binary(
+    name = "own_klayout",
+    srcs = ["own_klayout.sh"],
+)
+
 # buildifier: disable=duplicated-name
 orfs_flow(
     name = "lb_32x128",
@@ -1916,7 +1922,7 @@ orfs_flow(
         "DIE_AREA": "0 0 7.400 4.700",
         "PDN_TCL": "$(PLATFORM_DIR)/openRoad/pdn/BLOCK_grid_strategy.tcl",
     },
-    klayout = "@mock-klayout//src/bin:klayout",
+    klayout = "//:klayout",
     previous_stage = {"floorplan": ":lb_32x128_synth"},
     sources = {
         "IO_CONSTRAINTS": [":lb_32x128_io-placement.tcl"],
@@ -1929,26 +1935,25 @@ orfs_flow(
 
 gds_klayout_test(
     name = "gds_klayout_default_test",
-    klayout = "mock_klayout/klayout",
-    target_under_test = "//test/smoketest:lb_32x128_sky130hd_gds",
-)
-
-gds_klayout_flag_test(
-    name = "gds_klayout_flag_test",
     klayout = "bin/klayout",
     target_under_test = "//test/smoketest:lb_32x128_sky130hd_gds",
 )
 
 gds_klayout_flag_test(
+    name = "gds_klayout_flag_test",
+    klayout = "test/own_klayout",
+    target_under_test = "//test/smoketest:lb_32x128_sky130hd_gds",
+)
+
+gds_klayout_flag_test(
     name = "gds_klayout_own_test",
-    klayout = "mock-klayout",
+    klayout = "bin/klayout",
     target_under_test = ":lb_32x128_own_klayout_gds",
 )
 
 orfs_gds(
     name = "lb_32x128_sky130hd_gds",
     src = "//test/smoketest:lb_32x128_sky130hd_final",
-    klayout = "@mock-klayout//src/bin:klayout",
     tags = ["manual"],
     variant = "base",
 )
@@ -2157,16 +2162,6 @@ py_test(
         "//mock/openroad/src/bin:openroad_commands.py",
         "//mock/openroad/src/bin:tcl_interpreter.py",
     ],
-    imports = ["."],
-)
-
-py_test(
-    name = "mock_klayout_test",
-    srcs = [
-        "mock_helpers.py",
-        "mock_klayout_test.py",
-    ],
-    data = ["@mock-klayout//src/bin:klayout.py"],
     imports = ["."],
 )
 

@@ -40,9 +40,9 @@ def _runtime_path_handles_repo_with_plus_test_impl(ctx):
     # repo name shape, only on the leading "../".
     asserts.equals(
         env,
-        "external/bazel-orfs++orfs_repositories+mock_klayout/klayout.sh",
+        "external/bazel-orfs++orfs_repositories+gnumake/make",
         runtime_path(
-            "../bazel-orfs++orfs_repositories+mock_klayout/klayout.sh",
+            "../bazel-orfs++orfs_repositories+gnumake/make",
         ),
     )
     return unittest.end(env)

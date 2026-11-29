@@ -4255,7 +4255,7 @@ orfs_gds_rule = rule(
                     default = "final",
                 ),
                 "klayout": attr.label(
-                    doc = "KLayout binary. Override to use a custom or mock klayout.",
+                    doc = "KLayout binary (KLAYOUT_CMD), for ORFS's Ruby DRC/LVS decks and viewer.",
                     executable = True,
                     allow_files = True,
                     cfg = "exec",

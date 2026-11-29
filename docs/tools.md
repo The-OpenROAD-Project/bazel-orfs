@@ -6,9 +6,9 @@ This page covers the knobs; [openroad.md](openroad.md) covers the
 from-source OpenROAD build in depth.
 
 
-The klayout binary defaults to a mock. The GDS merge does not use it: it
-runs on the klayout Python module in the flow's Python. A real klayout
-binary is for ORFS's Ruby DRC/LVS decks and the layout viewer.
+The GDS merge runs on the klayout Python module in the flow's Python. A
+klayout binary is only for ORFS's Ruby DRC/LVS decks and the layout
+viewer, and defaults to the one on `PATH`.
 
 #### Build OpenROAD from source (default)
 
@@ -38,25 +38,22 @@ wrappers that `exec` the corresponding binary from PATH.
 
 #### Configure klayout
 
-The klayout binary defaults to mock-klayout. To use a real klayout
-binary for one build, without touching `MODULE.bazel` (handy when
-hacking on bazel-orfs itself), pass the flag on the command line or put
-it in `user.bazelrc`:
+The klayout binary defaults to `@bazel-orfs//:klayout`, which runs
+`klayout` from the action's `PATH`; `--incompatible_strict_action_env`
+sets that to `/bin:/usr/bin:/usr/local/bin`. For an install elsewhere,
+or a pinned klayout, point the flag at a label of your own for one build,
+without touching `MODULE.bazel` (handy when hacking on bazel-orfs
+itself), on the command line or in `user.bazelrc`:
 
 ```
-build --@bazel-orfs//:klayout_tool=@bazel-orfs//:klayout
+build --@bazel-orfs//:klayout_tool=@my_klayout//:klayout
 ```
-
-`@bazel-orfs//:klayout` runs `klayout` from the action's `PATH`, which
-`--incompatible_strict_action_env` sets to `/bin:/usr/bin:/usr/local/bin`;
-for an install elsewhere, point the flag at a label of your own that
-runs it.
 
 To make it the default, override it globally in `MODULE.bazel`:
 
 ```starlark
 orfs.default(
-    klayout = "@bazel-orfs//:klayout",  # system klayout from PATH
+    klayout = "@my_klayout//:klayout",
 )
 ```
 
@@ -68,7 +65,7 @@ Any tool can be overridden on individual targets:
 orfs_flow(
     name = "my_design",
     openroad = "@openroad//:openroad",
-    klayout = "@bazel-orfs//:klayout",
+    klayout = "@my_klayout//:klayout",
     verilog_files = ["my_design.v"],
 )
 ```
