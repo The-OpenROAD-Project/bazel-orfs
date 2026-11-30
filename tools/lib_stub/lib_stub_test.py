@@ -82,7 +82,13 @@ class StubTest(unittest.TestCase):
 
     def test_drops_timing_and_power(self):
         out, dropped = _stub(LIB)
-        for gone in (b"timing ()", b"internal_power", b"leakage_power", b"related_pin", b"values"):
+        for gone in (
+            b"timing ()",
+            b"internal_power",
+            b"leakage_power",
+            b"related_pin",
+            b"values",
+        ):
             self.assertNotIn(gone, out)
         self.assertEqual(dropped, 18)
 
