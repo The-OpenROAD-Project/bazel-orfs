@@ -838,6 +838,7 @@ def _arguments_impl(ctx):
             additional_lefs = src_info.additional_lefs,
             additional_libs = src_info.additional_libs,
             additional_libs_pre_layout = src_info.additional_libs_pre_layout,
+            lib_stubs = getattr(src_info, "lib_stubs", None),
             memories = src_info.memories,
             arguments = depset(
                 [computed_json],
@@ -3263,6 +3264,7 @@ def _yosys_impl(ctx):
             pdk_inputs(ctx),
         ],
     )
+    lib_stubs = _declare_lib_stubs(ctx)
     return [
         DefaultInfo(
             executable = exe,
@@ -3361,6 +3363,7 @@ def _yosys_impl(ctx):
                     if (dep[OrfsInfo].lib_pre_layout or dep[OrfsInfo].lib)
                 ],
             ),
+            lib_stubs = lib_stubs,
             # The generated AUTO_MEMORIES views enter the graph here, at
             # the one stage that produces them; every later stage carries
             # them forward unchanged.
@@ -3492,6 +3495,92 @@ orfs_synth_rule = rule(
 # --- Make-based stage implementation ---
 
 _PRE_LAYOUT_STAGES = ("2_floorplan", "3_place")
+
+# The variables under which a stage reads its macros' liberty only to link
+# them, never to time against them: {variable: (the value it must have,
+# its ORFS default)}. Macro placement (RTL-MP or MACRO_PLACEMENT_TCL) and
+# global placement without -timing_driven read no arcs; report_metrics
+# and replace_arith_modules do.
+_NO_TIMING_VARIABLES = {
+    "floorplan": {
+        "SKIP_FLOORPLAN_REPAIR_TIMING": ("1", "0"),
+        "SKIP_REPORT_METRICS": ("1", "0"),
+        "SWAP_ARITH_OPERATORS": ("0", "0"),
+    },
+    "place": {
+        "ENABLE_PLACE_REPAIR_TIMING": ("0", "0"),
+        "GPL_TIMING_DRIVEN": ("0", "1"),
+        "SKIP_REPORT_METRICS": ("1", "0"),
+        "SWAP_ARITH_OPERATORS": ("0", "0"),
+    },
+}
+
+def _declare_lib_stubs(ctx):
+    """Declares the pins-only stub of each macro's pre-layout liberty.
+
+    An action runs only for a stage that reads the stubs; one per liberty,
+    shared by floorplan and place.
+
+    Returns:
+      {path of the liberty: its stub}
+    """
+    stubs = {}
+    for dep in ctx.attr.deps:
+        lib = dep[OrfsInfo].lib_pre_layout or dep[OrfsInfo].lib
+        if not lib or lib.path in stubs:
+            continue
+        path = lib.short_path.replace("../", "external/", 1)
+        if path.endswith(".gz"):
+            path = path[:-len(".gz")]
+        stub = ctx.actions.declare_file("{}_lib_stubs/{}".format(ctx.label.name, path))
+        ctx.actions.run(
+            executable = ctx.executable._python,
+            arguments = [ctx.file._lib_stub.path, lib.path, stub.path],
+            inputs = [ctx.file._lib_stub, lib],
+            outputs = [stub],
+            mnemonic = "LibStub",
+            progress_message = "Writing the pins-only stub of {}".format(lib.short_path),
+        )
+        stubs[lib.path] = stub
+    return stubs
+
+def _stage_lib_stubs(ctx, filter_stages, arguments, extra_arg_files):
+    """The stubs this stage reads in place of its macros' liberty, or None.
+
+    Only where the flow asks for them (macro_lib_stubs) and the stage's own
+    variables say it does no timing. A user .json given to the stage
+    (extra_arguments) can change those variables after analysis, so a stage
+    that has one reads the full models.
+    """
+    if not getattr(ctx.attr, "macro_lib_stubs", False) or extra_arg_files:
+        return None
+    if len(filter_stages) != 1 or filter_stages[0] not in _NO_TIMING_VARIABLES:
+        return None
+    for variable, (value, default) in _NO_TIMING_VARIABLES[filter_stages[0]].items():
+        if arguments.get(variable, default) != value:
+            return None
+    return getattr(ctx.attr.src[OrfsInfo], "lib_stubs", None) or None
+
+_MACRO_LIB_STUBS_ATTR = {
+    "macro_lib_stubs": attr.bool(
+        default = False,
+        doc = "Read the pins-only stubs of the macros' liberty instead of " +
+              "their timing models when this stage's variables say it " +
+              "does no timing (_NO_TIMING_VARIABLES). The stage's config " +
+              "then lists the stubs in ADDITIONAL_LIBS. Place's " +
+              "repair_design sees a macro output pin as an ideal driver.",
+    ),
+}
+
+def _stub_arguments(arguments, lib_stubs):
+    """ADDITIONAL_LIBS with each stubbed liberty replaced by its stub."""
+    return {
+        "ADDITIONAL_LIBS": " ".join(sorted([
+            lib_stubs[path].path if path in lib_stubs else path
+            for path in arguments.get("ADDITIONAL_LIBS", "").split(" ")
+            if path
+        ])),
+    }
 
 # The previous stage's result each stage reads with ORFS's
 # load_stage_input, from the variant FLOW_INPUT_VARIANT names.
@@ -3643,6 +3732,18 @@ def _make_impl(
             "one of: {known}.".format(known = ", ".join(ALL_STAGES)),
         )
 
+    # The stubs go into this stage's own config only: analysis_json, which
+    # the stages and runs after it inherit, keeps the full models.
+    lib_stubs = _stage_lib_stubs(ctx, filter_stages, all_arguments, extra_arg_files)
+    stub_arguments = _stub_arguments(all_arguments, lib_stubs) if lib_stubs else {}
+    if lib_stubs:
+        stub_json = declare_artifact(ctx, "results", stage + ".lib_stubs.json")
+        ctx.actions.write(
+            output = stub_json,
+            content = json.encode(stub_arguments),
+        )
+        all_jsons = inherited_jsons + [analysis_json, stub_json] + extra_arg_files
+
     filter_json = write_stage_filter(ctx, "results", stage, filter_stages)
 
     config = declare_artifact(ctx, "results", stage + ".mk")
@@ -3732,6 +3833,7 @@ def _make_impl(
                     use_pre_layout = lib_selection,
                     gds = include_gds,
                     logging = include_logging,
+                    lib_stubs = lib_stubs,
                 ),
                 rename_inputs(ctx),
             ],
@@ -3746,7 +3848,7 @@ def _make_impl(
     # installed, in src's variant. Only this stage's deployed config says
     # so: it is not inherited, and `next <stage>` installs that stage's
     # own config.
-    short_analysis_args = config_arguments(ctx, hack_away_prefix(all_arguments, config_short.root.path)) | input_env
+    short_analysis_args = config_arguments(ctx, hack_away_prefix(all_arguments | stub_arguments, config_short.root.path)) | input_env
     short_analysis_json = declare_artifact(ctx, "results", stage + ".short.analysis.json")
     ctx.actions.write(
         output = short_analysis_json,
@@ -3807,6 +3909,7 @@ def _make_impl(
             data_inputs(ctx),
             source_inputs(ctx),
             rename_inputs(ctx),
+            depset(lib_stubs.values() if lib_stubs else []),
         ],
     )
 
@@ -3841,6 +3944,7 @@ def _make_impl(
             ctx.attr.src[OrfsInfo].additional_lefs,
             ctx.attr.src[OrfsInfo].additional_libs,
             ctx.attr.src[OrfsInfo].additional_libs_pre_layout,
+            depset(lib_stubs.values() if lib_stubs else []),
         ],
     )
     return [
@@ -3922,6 +4026,7 @@ def _make_impl(
             additional_lefs = ctx.attr.src[OrfsInfo].additional_lefs,
             additional_libs = ctx.attr.src[OrfsInfo].additional_libs,
             additional_libs_pre_layout = ctx.attr.src[OrfsInfo].additional_libs_pre_layout,
+            lib_stubs = getattr(ctx.attr.src[OrfsInfo], "lib_stubs", None),
             # Carried, not regenerated: the AUTO_MEMORIES views are made
             # once during canonicalization and every later stage reads
             # the same files.
@@ -4061,6 +4166,7 @@ orfs_floorplan_rule = rule(
         substep_names = STAGE_SUBSTEPS["floorplan"] if ctx.attr.substeps else [],
     ),
     attrs = openroad_attrs() |
+            _MACRO_LIB_STUBS_ATTR |
             renamed_inputs_attr() |
             {
                 "_stage": attr.string(
@@ -4087,6 +4193,7 @@ orfs_place_rule = rule(
         substep_names = STAGE_SUBSTEPS["place"] if ctx.attr.substeps else [],
     ),
     attrs = openroad_attrs() |
+            _MACRO_LIB_STUBS_ATTR |
             renamed_inputs_attr() |
             {
                 "_stage": attr.string(
