@@ -209,6 +209,11 @@ def synth_attrs():
             default = [],
             providers = [OrfsInfo, TopInfo],
         ),
+        "_lib_stub": attr.label(
+            doc = "Writes the pins-only stub of a macro's liberty.",
+            allow_single_file = True,
+            default = Label("@bazel-orfs//tools/lib_stub:lib_stub.py"),
+        ),
         "kept_macros": attr.string_list_dict(
             default = {},
             doc = "Per-kept-module macro allowlist. Keys are kept-module " +

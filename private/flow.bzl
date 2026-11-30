@@ -529,6 +529,7 @@ def orfs_flow(
         gds = True,
         klayout = None,
         ilm_sta = True,
+        macro_lib_stubs = False,
         **kwargs):
     # buildifier: disable=function-docstring-args
     #
@@ -655,6 +656,16 @@ def orfs_flow(
         logic (private/ilm.bzl). All are manual. False for a flow with a
         macro named <x>_generate_abstract that has no <x>_ilm_part: a
         squashed flow whose abstract is made after global route.
+      macro_lib_stubs: if True, floorplan and place read pins-only stubs of
+        the macros' liberty (their cells, pins and pin attributes, no
+        timing or power groups) instead of the timing models, each when its
+        own variables say it does no timing: floorplan with
+        SKIP_FLOORPLAN_REPAIR_TIMING=1, place with GPL_TIMING_DRIVEN=0 and
+        ENABLE_PLACE_REPAIR_TIMING=0, both with SKIP_REPORT_METRICS=1 and
+        without SWAP_ARITH_OPERATORS. The stage's config lists the stubs
+        in ADDITIONAL_LIBS; CTS onwards and every run or report on a stage
+        read the full models. Place's repair_design sees a macro output
+        pin as an ideal driver. Default False.
       **kwargs: forward named args
     """
 
@@ -735,6 +746,7 @@ def orfs_flow(
         squash = squash,
         substeps = substeps,
         save_odb = save_odb,
+        macro_lib_stubs = macro_lib_stubs,
         **kwargs
     )
 
@@ -900,6 +912,7 @@ def _orfs_pass(
         last_stage = None,
         squash = False,
         save_odb = True,
+        macro_lib_stubs = False,
         **kwargs):
     ALL_STAGES = [step.stage for step in STAGE_IMPLS]
     steps = []
@@ -1196,6 +1209,8 @@ def _orfs_pass(
         # hands over checks they are this flow's (_make_impl).
         if step.stage in previous_stage:
             more_kwargs["macros_check"] = macros
+        if macro_lib_stubs and step.stage in ("floorplan", "place"):
+            more_kwargs["macro_lib_stubs"] = True
 
         # When the abstract runs past place, also emit a sibling abstract at
         # post-place so parent flows can feed ideal-clock .lib to their

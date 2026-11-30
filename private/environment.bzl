@@ -280,7 +280,7 @@ def data_inputs_excluding(ctx, exclude_path):
         if f.path != exclude_path
     ])
 
-def source_inputs(ctx, use_pre_layout = None, gds = True, logging = True):
+def source_inputs(ctx, use_pre_layout = None, gds = True, logging = True, lib_stubs = None):
     """Inputs a stage action takes from its ``src`` stage.
 
     Args:
@@ -304,12 +304,20 @@ def source_inputs(ctx, use_pre_layout = None, gds = True, logging = True):
             that — consumers declare the dependency instead of being fed
             it for convenience. Default True for orfs_run/orfs_test/
             orfs_arguments, whose user scripts may read them.
+        lib_stubs: {path of a pre-layout .lib: its pins-only stub}, staged
+            in place of those libs (orfs_flow macro_lib_stubs).
     Returns:
         A depset of files.
     """
     lib_depsets = []
     if use_pre_layout != False:
-        lib_depsets.append(ctx.attr.src[OrfsInfo].additional_libs_pre_layout)
+        pre_layout = ctx.attr.src[OrfsInfo].additional_libs_pre_layout
+        if lib_stubs:
+            pre_layout = depset(
+                [f for f in pre_layout.to_list() if f.path not in lib_stubs] +
+                lib_stubs.values(),
+            )
+        lib_depsets.append(pre_layout)
     if use_pre_layout != True:
         lib_depsets.append(ctx.attr.src[OrfsInfo].additional_libs)
 

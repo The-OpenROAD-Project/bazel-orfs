@@ -1,0 +1,18 @@
+# The pins-only stub of a macro's liberty that floorplan and place read
+# when they do no timing (orfs_flow macro_lib_stubs).
+load("@rules_python//python:defs.bzl", "py_test")
+
+exports_files(
+    ["lib_stub.py"],
+    visibility = ["//visibility:public"],
+)
+
+py_test(
+    name = "lib_stub_test",
+    size = "small",
+    srcs = [
+        "lib_stub.py",
+        "lib_stub_test.py",
+    ],
+    main = "lib_stub_test.py",
+)

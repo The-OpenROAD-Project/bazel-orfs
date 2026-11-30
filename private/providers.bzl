@@ -16,6 +16,11 @@ OrfsInfo = provider(
         "additional_lefs",
         "additional_libs",
         "additional_libs_pre_layout",
+        # {path of an additional_libs_pre_layout file: its pins-only stub},
+        # made by synthesis and read in its place by the stages that do
+        # no timing (orfs_flow macro_lib_stubs). None where nothing made
+        # them.
+        "lib_stubs",
         # AUTO_MEMORIES: results/memories.json plus the directory of
         # generated .lib/.lef macro views. Produced during
         # canonicalization and read out of the results dir by every
