@@ -32,10 +32,6 @@
 # `yosys::` namespace prefix; normally synth_preamble.tcl does it for us.
 yosys -import
 
-proc env_var_set_nonempty {name} {
-    return [expr {[info exists ::env($name)] && $::env($name) ne ""}]
-}
-
 # Resolve a bare module name (e.g. "Foo") to its canonical form by
 # scanning the checkpoint RTLIL for `module` lines. Same algorithm as
 # synth_partition.sh, kept here so this script is self-contained.
@@ -111,11 +107,9 @@ hierarchy -check -top $canonical_design
 # the partition boundary is preserved (each kept module is its own synth
 # partition; the slice shouldn't pull in their bodies). `catch` silently
 # skips names that aren't in X's call tree — they were pruned in step 1.
-if { [env_var_set_nonempty MODULE_BLACKBOXES] } {
-    foreach m $::env(MODULE_BLACKBOXES) {
-        set canonical [resolve_canonical $m $rtlil_modules]
-        catch { blackbox $canonical }
-    }
+foreach m $::env(MODULE_BLACKBOXES) {
+    set canonical [resolve_canonical $m $rtlil_modules]
+    catch { blackbox $canonical }
 }
 
 opt_clean -purge
@@ -135,7 +129,7 @@ opt_clean -purge
 # SYNTH_REPEATABLE_BUILD is forced to "1" by the parallel-synth Bazel
 # action, even for a design that sets 0, because byte-stability IS this
 # action's reason for existing.
-if { [env_var_set_nonempty SYNTH_REPEATABLE_BUILD] && $::env(SYNTH_REPEATABLE_BUILD) != "0" } {
+if { $::env(SYNTH_REPEATABLE_BUILD) } {
     # The `=*` selection includes blackbox modules; default `*` skips
     # them, which is wrong here because the SHARED_LOGIC_MACRO .lib
     # stubs are
@@ -177,7 +171,7 @@ write_rtlil $::env(MODULE_RTLIL_OUT)
 # The renamed objects become private again. The autoidx line is that
 # whole-design counter. Nothing in the renamed slice depends on its
 # value, and a later pass never generates a bare $<n>, so the line goes.
-if { [env_var_set_nonempty SYNTH_REPEATABLE_BUILD] && $::env(SYNTH_REPEATABLE_BUILD) != "0" } {
+if { $::env(SYNTH_REPEATABLE_BUILD) } {
     set fp [open $::env(MODULE_RTLIL_OUT) r]
     set text [read $fp]
     close $fp

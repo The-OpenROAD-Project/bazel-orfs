@@ -14,12 +14,13 @@
 #   MODULE_SLICE_CHECKPOINT        - where the slice's canonicalized RTLIL goes
 #   SYNTH_CANONICALIZE_MODULE_TCL  - synth_canonicalize_module.tcl
 #   MODULE_MEMORIES_DIR            - with AUTO_MEMORIES, the directory whose
-#                                    memories/ holds the slice's memories
+#                                    memories/ holds the slice's memories;
+#                                    empty without
 
 set slice $::env(MODULE_VERILOG_SLICE)
 set target $::env(MODULE_TARGET_NAME)
 set checkpoint $::env(MODULE_SLICE_CHECKPOINT)
-set blackboxes [expr { [info exists ::env(MODULE_BLACKBOXES)] ? $::env(MODULE_BLACKBOXES) : {} }]
+set blackboxes $::env(MODULE_BLACKBOXES)
 set module_tcl $::env(SYNTH_CANONICALIZE_MODULE_TCL)
 
 source $::env(SCRIPTS_DIR)/synth_preamble.tcl
@@ -54,7 +55,7 @@ set ::env(VERILOG_FILES) $slice
 # AUTO_MEMORIES: the slice's own memories (slice_memories.py), where
 # read_design_sources looks for them: AUTO_MEMORIES_DIR, which synthesis
 # sets to the whole design's memories.
-if { [info exists ::env(MODULE_MEMORIES_DIR)] } {
+if { $::env(MODULE_MEMORIES_DIR) ne "" } {
   set ::env(RESULTS_DIR) $::env(MODULE_MEMORIES_DIR)
   set ::env(AUTO_MEMORIES_DIR) $::env(MODULE_MEMORIES_DIR)/memories
 }
