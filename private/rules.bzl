@@ -7,12 +7,10 @@ load(
     "flow_provides",
     "fork_attrs",
     "openroad_attrs",
-    "openroad_only_attrs",
     "orfs_attrs",
     "renamed_inputs_attr",
     "synth_attrs",
     "yosys_attrs",
-    "yosys_only_attrs",
 )
 load(
     "//private:environment.bzl",
@@ -433,31 +431,6 @@ orfs_macro = rule(
                     "lib",
                 ]
             },
-)
-
-# --- Deps rule ---
-
-def _deps_impl(ctx):
-    return [
-        DefaultInfo(
-            runfiles = ctx.attr.src[OrfsDepInfo].runfiles,
-        ),
-        ctx.attr.src[OrfsInfo],
-        ctx.attr.src[PdkInfo],
-        ctx.attr.src[TopInfo],
-        LoggingInfo(
-            log_dir = ctx.attr.src[LoggingInfo].log_dir,
-            logs = depset(),
-            reports = depset(),
-            drcs = depset([]),
-            jsons = depset([]),
-        ),
-        ctx.attr.src[OrfsDepInfo],
-    ]
-
-orfs_deps = rule(
-    implementation = _deps_impl,
-    attrs = flow_attrs() | openroad_only_attrs() | yosys_only_attrs(),
 )
 
 # --- Run rule ---
@@ -4050,69 +4023,6 @@ def _make_impl(
         ctx.attr.src[PdkInfo],
         ctx.attr.src[TopInfo],
     ]
-
-# --- Substep deploy-and-run rule ---
-
-def _step_impl(ctx):
-    """Deploys stage artifacts and runs a specific substep make target."""
-    exe = declare_artifact(ctx, "results", ctx.attr.name + ".sh")
-
-    # All substep targets for a stage share the same deploy directory
-    # so that substep N can read the ODB written by substep N-1.
-    deploy_name = ctx.attr.deploy_name if ctx.attr.deploy_name else ctx.attr.name
-    _expand_deploy_template(
-        ctx,
-        exe,
-        config = ctx.attr.src[OrfsDepInfo].config,
-        make = ctx.attr.src[OrfsDepInfo].make,
-        genfiles = ctx.attr.src[OrfsDepInfo].files.to_list(),
-        name = deploy_name,
-        renames = ctx.attr.src[OrfsDepInfo].renames,
-    )
-
-    # Wrapper that symlinks runfiles so the deploy script can find them,
-    # then invokes deploy with the baked-in make target.
-    wrapper = ctx.actions.declare_file(ctx.attr.name + "_run.sh")
-    ctx.actions.write(
-        output = wrapper,
-        is_executable = True,
-        content = """\
-#!/bin/bash
-RUNFILES="${{RUNFILES_DIR:-$0.runfiles}}"
-DEPLOY="$RUNFILES/_main/{deploy}"
-# deploy.tpl expects $0.runfiles to exist
-ln -sfn "$RUNFILES" "$DEPLOY.runfiles"
-exec "$DEPLOY" do-{make_target} "$@"
-""".format(
-            deploy = exe.short_path,
-            make_target = ctx.attr.stage_name,
-        ),
-    )
-    return [
-        DefaultInfo(
-            executable = wrapper,
-            files = ctx.attr.src[OrfsDepInfo].files,
-            runfiles = ctx.runfiles(files = [exe]).merge(
-                ctx.attr.src[OrfsDepInfo].runfiles,
-            ),
-        ),
-    ]
-
-orfs_step = rule(
-    implementation = _step_impl,
-    attrs = flow_attrs() | openroad_only_attrs() | yosys_only_attrs() | {
-        "stage_name": attr.string(
-            doc = "ORFS substep name, e.g. '3_4_place_resized'. " +
-                  "Used to derive the make target (do-{stage_name}).",
-            mandatory = True,
-        ),
-        "deploy_name": attr.string(
-            doc = "Deploy folder name. All substeps for a stage share " +
-                  "the same deploy_name so they read/write the same ODB files.",
-        ),
-    },
-    executable = True,
-)
 
 # --- Squashed multi-stage rule ---
 
