@@ -24,14 +24,14 @@ load_design $::env(STAGE_STEM).odb
 # tree would fix that slew; CLOCK_TRANSITION_PS stands in for the one
 # this netlist does not have yet, and is applied here, at power time,
 # so the netlist and the SAIF are the ones the other arms measured.
-if { [info exists ::env(CLOCK_TRANSITION_PS)] && $::env(CLOCK_TRANSITION_PS) ne "" } {
+if { $::env(CLOCK_TRANSITION_PS) ne "" } {
     log_cmd set_clock_transition $::env(CLOCK_TRANSITION_PS) [all_clocks]
 }
 
 log_cmd report_power
 report_power -format json > $::env(VECTORLESS_POWER_JSON)
 
-if { ![info exists ::env(SAIF_SCOPE)] || $::env(SAIF_SCOPE) eq "" } {
+if { $::env(SAIF_SCOPE) eq "" } {
     error "SAIF_SCOPE is required to read the SAIF onto the linked design"
 }
 log_cmd read_saif -scope $::env(SAIF_SCOPE) $::env(SAIF_STIMULI)

@@ -62,15 +62,13 @@ proc sweep_arm { arm points digits } {
 
 set points $::env(SWEEP_POINTS)
 
-# Enough figures that the difference the test looks for is resolvable.
-set digits 10
-if { [info exists ::env(POWER_DIGITS)] && $::env(POWER_DIGITS) ne "" } {
-    set digits $::env(POWER_DIGITS)
-}
+# Enough figures that the difference the test looks for is resolvable
+# (stage_activity_sweep in power.bzl: 10).
+set digits $::env(POWER_DIGITS)
 
 sweep_arm "vectorless" $points $digits
 
-if { ![info exists ::env(SAIF_SCOPE)] || $::env(SAIF_SCOPE) eq "" } {
+if { $::env(SAIF_SCOPE) eq "" } {
     error "SAIF_SCOPE is required to read the SAIF onto the linked design"
 }
 log_cmd read_saif -scope $::env(SAIF_SCOPE) $::env(SAIF_STIMULI)

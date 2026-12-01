@@ -44,7 +44,7 @@ load_design $::env(STAGE_STEM).odb
 # is trying to rule out.
 log_cmd estimate_parasitics -global_routing
 
-if { ![info exists ::env(SAIF_SCOPE)] || $::env(SAIF_SCOPE) eq "" } {
+if { $::env(SAIF_SCOPE) eq "" } {
     error "SAIF_SCOPE is required to read the SAIF onto the linked design"
 }
 log_cmd read_saif -scope $::env(SAIF_SCOPE) $::env(SAIF_STIMULI)
@@ -189,23 +189,16 @@ proc clock_json { } {
     return [join $out ",\n"]
 }
 
-proc env_or_empty { name } {
-    if { [info exists ::env($name)] } {
-        return $::env($name)
-    }
-    return ""
-}
-
 set libs {}
-foreach lib [env_or_empty LIB_FILES] {
+foreach lib $::env(LIB_FILES) {
     lappend libs "\"[file tail $lib]\""
 }
 
 set fh [open $::env(DESIGN_JSON) w]
 puts $fh "\{"
 puts $fh "  \"stage\": \"$::env(STAGE_STEM)\","
-puts $fh "  \"design\": \"[env_or_empty DESIGN_NAME]\","
-puts $fh "  \"platform\": \"[env_or_empty PLATFORM]\","
+puts $fh "  \"design\": \"$::env(DESIGN_NAME)\","
+puts $fh "  \"platform\": \"$::env(PLATFORM)\","
 puts $fh "  \"saif\": \"[file tail $::env(SAIF_STIMULI)]\","
 puts $fh "  \"saif_scope\": \"$::env(SAIF_SCOPE)\","
 puts $fh "  \"pin_count\": $pin_count,"

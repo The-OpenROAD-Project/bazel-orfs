@@ -59,11 +59,7 @@ if { $macros != 0 } {
 }
 puts "power_flat: [llength [$block getInsts]] instances, [llength [$block getNets]] nets"
 
-set parasitics global_routing
-if { [info exists ::env(POWER_PARASITICS)] } {
-    set parasitics $::env(POWER_PARASITICS)
-}
-log_cmd estimate_parasitics -$parasitics
+log_cmd estimate_parasitics -$::env(POWER_PARASITICS)
 
 set digits 6
 report_power -digits $digits

@@ -193,6 +193,9 @@ def stage_power(
         arguments["POWER_SPEF"] = spef
     if clock_transition_ps:
         arguments["CLOCK_TRANSITION_PS"] = str(clock_transition_ps)
+    elif stage == "synth":
+        # power_synth.tcl reads it: no ideal-clock transition
+        arguments["CLOCK_TRANSITION_PS"] = ""
     orfs_run(
         name = name,
         src = src,
@@ -1103,6 +1106,9 @@ def stage_activity_sweep(
         user_arguments = {
             "STAGE_STEM": STAGE_STEM[stage],
             "SAIF_STIMULI": "$(location {})".format(saif),
+            # enough figures that the difference the check looks for is
+            # resolvable
+            "POWER_DIGITS": "10",
             "SAIF_SCOPE": saif_scope,
             "SWEEP_POINTS": " ".join(points),
         },
