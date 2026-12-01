@@ -16,8 +16,8 @@ global_route -no_incremental frees them once the routes are saved; the
 routes, which parasitics estimation reads, stay, and the result is the
 same. A later -start_incremental rebuilds the router from the routes, as
 it does on a design read from odb. Graph2D::clear now also frees the
-capacity per layer and the NDR nets per edge, which initCap3D allocates
-again.
+NDR nets per edge, which initCap3D allocates again; upstream's clear
+already frees the capacity per layer.
 
 gcd_no_incremental routes gcd with -no_incremental, then incrementally,
 and expects gcd's guides.
@@ -29,20 +29,20 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
 ---
  openroad/grt/README.md                     |  2 +
- openroad/grt/include/grt/GlobalRouter.h    |  6 ++
+ openroad/grt/include/grt/GlobalRouter.h    |  6 +++
  openroad/grt/src/GlobalRouter.cpp          |  7 +++
- openroad/grt/src/GlobalRouter.i            |  6 ++
- openroad/grt/src/GlobalRouter.tcl          |  5 +-
- openroad/grt/src/fastroute/src/graph2d.cpp |  4 ++
+ openroad/grt/src/GlobalRouter.i            |  6 +++
+ openroad/grt/src/GlobalRouter.tcl          |  5 ++-
+ openroad/grt/src/fastroute/src/graph2d.cpp |  2 +
  openroad/grt/test/BUILD                    |  1 +
- openroad/grt/test/gcd_no_incremental.ok    | 68 ++++++++++++++++++++++
- openroad/grt/test/gcd_no_incremental.tcl   | 15 +++++
- 9 files changed, 113 insertions(+), 1 deletion(-)
+ openroad/grt/test/gcd_no_incremental.ok    | 68 ++++++++++++++++++++++++++++++
+ openroad/grt/test/gcd_no_incremental.tcl   | 15 +++++++
+ 9 files changed, 111 insertions(+), 1 deletion(-)
  create mode 100644 openroad/grt/test/gcd_no_incremental.ok
  create mode 100644 openroad/grt/test/gcd_no_incremental.tcl
 
 diff --git a/openroad/grt/README.md b/openroad/grt/README.md
-index ae4ed8cb94..571b375936 100644
+index 89b27a686b..41348e4fff 100644
 --- a/openroad/grt/README.md
 +++ b/openroad/grt/README.md
 @@ -29,6 +29,7 @@ global_route
@@ -62,7 +62,7 @@ index ae4ed8cb94..571b375936 100644
  ### Set Routing Layers
  
 diff --git a/openroad/grt/include/grt/GlobalRouter.h b/openroad/grt/include/grt/GlobalRouter.h
-index d4d7d0c5fc..45120b25cf 100644
+index 50d08f3f5f..52905ff6af 100644
 --- a/openroad/grt/include/grt/GlobalRouter.h
 +++ b/openroad/grt/include/grt/GlobalRouter.h
 @@ -161,6 +161,11 @@ class GlobalRouter
@@ -77,7 +77,7 @@ index d4d7d0c5fc..45120b25cf 100644
    int getSnapshotBatchedWidth() const;
    int getSnapshotBatchCount() const;
    void setCongestionOnly(bool congestion_only)
-@@ -667,6 +672,7 @@ class GlobalRouter
+@@ -665,6 +670,7 @@ class GlobalRouter
    int snapshot_batched_width_{0};
    bool congestion_only_ = false;
    std::string backing_file_;
@@ -86,10 +86,10 @@ index d4d7d0c5fc..45120b25cf 100644
    std::vector<int> vertical_capacities_;
    std::vector<int> horizontal_capacities_;
 diff --git a/openroad/grt/src/GlobalRouter.cpp b/openroad/grt/src/GlobalRouter.cpp
-index 4ca381af36..916ed57e85 100644
+index d6a8e4630f..0651fc6451 100644
 --- a/openroad/grt/src/GlobalRouter.cpp
 +++ b/openroad/grt/src/GlobalRouter.cpp
-@@ -627,6 +627,13 @@ void GlobalRouter::globalRoute(bool save_guides)
+@@ -624,6 +624,13 @@ void GlobalRouter::globalRoute(bool save_guides)
    }
  
    finishGlobalRouting(save_guides && !congestion_only_);
@@ -104,7 +104,7 @@ index 4ca381af36..916ed57e85 100644
      const int elapsed = static_cast<int>(timer.elapsed());
      const int hour = elapsed / 3600;
 diff --git a/openroad/grt/src/GlobalRouter.i b/openroad/grt/src/GlobalRouter.i
-index b0e4b88360..9c61891535 100644
+index d53916e43d..8fa6f36126 100644
 --- a/openroad/grt/src/GlobalRouter.i
 +++ b/openroad/grt/src/GlobalRouter.i
 @@ -167,6 +167,12 @@ set_backing_file(const char* path)
@@ -121,7 +121,7 @@ index b0e4b88360..9c61891535 100644
  get_snapshot_batched_width()
  {
 diff --git a/openroad/grt/src/GlobalRouter.tcl b/openroad/grt/src/GlobalRouter.tcl
-index 1a5582d467..6de958c50f 100644
+index d94741094b..46130d1b2a 100644
 --- a/openroad/grt/src/GlobalRouter.tcl
 +++ b/openroad/grt/src/GlobalRouter.tcl
 @@ -152,6 +152,7 @@ sta::define_cmd_args "global_route" {[-guide_file out_file] \
@@ -141,7 +141,7 @@ index 1a5582d467..6de958c50f 100644
  
    sta::check_argc_eq0 "global_route" $args
  
-@@ -279,6 +280,8 @@ proc global_route { args } {
+@@ -289,6 +290,8 @@ proc global_route { args } {
    }
    grt::set_congestion_only [info exists flags(-congestion_only)]
  
@@ -151,22 +151,20 @@ index 1a5582d467..6de958c50f 100644
      grt::set_backing_file $keys(-backing_file)
    } else {
 diff --git a/openroad/grt/src/fastroute/src/graph2d.cpp b/openroad/grt/src/fastroute/src/graph2d.cpp
-index 87c9c525da..7ee7a19f6c 100644
+index 08476b086a..6052bc8608 100644
 --- a/openroad/grt/src/fastroute/src/graph2d.cpp
 +++ b/openroad/grt/src/fastroute/src/graph2d.cpp
-@@ -247,6 +247,10 @@ void Graph2D::clear()
-   v_dirty_used_grids_.clear();
-   h_edges_.resize(boost::extents[0][0]);
+@@ -230,6 +230,8 @@ void Graph2D::clear()
    v_edges_.resize(boost::extents[0][0]);
-+  h_cap_3D_.resize(boost::extents[0][0][0]);
-+  v_cap_3D_.resize(boost::extents[0][0][0]);
+   h_cap_3D_.resize(boost::extents[0][0][0]);
+   v_cap_3D_.resize(boost::extents[0][0][0]);
 +  ndr_nets_ = {};
 +  ndr_debit_ = {};
    h_dirty_est_edges_.clear();
    v_dirty_est_edges_.clear();
    h_dirty_history_edges_.clear();
 diff --git a/openroad/grt/test/BUILD b/openroad/grt/test/BUILD
-index ca4f780595..4c0a24e9f2 100644
+index a99b4a4433..acd8333369 100644
 --- a/openroad/grt/test/BUILD
 +++ b/openroad/grt/test/BUILD
 @@ -44,6 +44,7 @@ TESTS = [

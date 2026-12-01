@@ -28,21 +28,21 @@ the //:bump onto an OpenROAD that has it.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
 ---
- openroad/grt/BUILD                            |   2 +
- openroad/grt/README.md                        |   2 +
- openroad/grt/include/grt/GlobalRouter.h       |   2 +
- openroad/grt/src/GlobalRouter.cpp             |   7 +
- openroad/grt/src/GlobalRouter.i               |   6 +
- openroad/grt/src/GlobalRouter.tcl             |   9 +-
- .../grt/src/fastroute/include/FastRoute.h     |   5 +
- .../grt/src/fastroute/include/FileBacking.h   |  54 ++++++++
- openroad/grt/src/fastroute/include/Graph2D.h  |   6 +
- openroad/grt/src/fastroute/src/FastRoute.cpp  |  18 +++
- .../grt/src/fastroute/src/FileBacking.cpp     | 123 ++++++++++++++++++
- openroad/grt/src/fastroute/src/graph2d.cpp    |  25 ++++
- openroad/grt/test/BUILD                       |   1 +
- openroad/grt/test/gcd_backing_file.ok         |  68 ++++++++++
- openroad/grt/test/gcd_backing_file.tcl        |  12 ++
+ openroad/grt/BUILD                               |   2 +
+ openroad/grt/README.md                           |   2 +
+ openroad/grt/include/grt/GlobalRouter.h          |   2 +
+ openroad/grt/src/GlobalRouter.cpp                |   7 ++
+ openroad/grt/src/GlobalRouter.i                  |   6 ++
+ openroad/grt/src/GlobalRouter.tcl                |   9 +-
+ openroad/grt/src/fastroute/include/FastRoute.h   |   5 +
+ openroad/grt/src/fastroute/include/FileBacking.h |  54 ++++++++++
+ openroad/grt/src/fastroute/include/Graph2D.h     |   6 ++
+ openroad/grt/src/fastroute/src/FastRoute.cpp     |  18 ++++
+ openroad/grt/src/fastroute/src/FileBacking.cpp   | 123 +++++++++++++++++++++++
+ openroad/grt/src/fastroute/src/graph2d.cpp       |  25 +++++
+ openroad/grt/test/BUILD                          |   1 +
+ openroad/grt/test/gcd_backing_file.ok            |  68 +++++++++++++
+ openroad/grt/test/gcd_backing_file.tcl           |  12 +++
  15 files changed, 339 insertions(+), 1 deletion(-)
  create mode 100644 openroad/grt/src/fastroute/include/FileBacking.h
  create mode 100644 openroad/grt/src/fastroute/src/FileBacking.cpp
@@ -70,7 +70,7 @@ index 12b555d7b0..835802cdd3 100644
          "src/fastroute/include/Overflow.h",
      ],
 diff --git a/openroad/grt/README.md b/openroad/grt/README.md
-index 294fb74934..ae4ed8cb94 100644
+index 58fd62f02f..89b27a686b 100644
 --- a/openroad/grt/README.md
 +++ b/openroad/grt/README.md
 @@ -28,6 +28,7 @@ global_route
@@ -90,7 +90,7 @@ index 294fb74934..ae4ed8cb94 100644
  ### Set Routing Layers
  
 diff --git a/openroad/grt/include/grt/GlobalRouter.h b/openroad/grt/include/grt/GlobalRouter.h
-index 71423c5a0b..31d9a3233b 100644
+index 08ae20dff6..d592bc66da 100644
 --- a/openroad/grt/include/grt/GlobalRouter.h
 +++ b/openroad/grt/include/grt/GlobalRouter.h
 @@ -160,6 +160,7 @@ class GlobalRouter
@@ -101,7 +101,7 @@ index 71423c5a0b..31d9a3233b 100644
    int getSnapshotBatchedWidth() const;
    int getSnapshotBatchCount() const;
    void setCongestionOnly(bool congestion_only)
-@@ -659,6 +660,7 @@ class GlobalRouter
+@@ -657,6 +658,7 @@ class GlobalRouter
    bool resistance_aware_{false};
    int snapshot_batched_width_{0};
    bool congestion_only_ = false;
@@ -110,7 +110,7 @@ index 71423c5a0b..31d9a3233b 100644
    std::vector<int> vertical_capacities_;
    std::vector<int> horizontal_capacities_;
 diff --git a/openroad/grt/src/GlobalRouter.cpp b/openroad/grt/src/GlobalRouter.cpp
-index c505f2c92c..5cb14dcf84 100644
+index a279b9897b..84c791be9c 100644
 --- a/openroad/grt/src/GlobalRouter.cpp
 +++ b/openroad/grt/src/GlobalRouter.cpp
 @@ -129,6 +129,12 @@ void GlobalRouter::setSnapshotBatchedWidth(int snapshot_batched_width)
@@ -126,7 +126,7 @@ index c505f2c92c..5cb14dcf84 100644
  int GlobalRouter::getSnapshotBatchedWidth() const
  {
    return fastroute_->getSnapshotBatchedWidth();
-@@ -3315,6 +3321,7 @@ void GlobalRouter::configFastRoute()
+@@ -3359,6 +3365,7 @@ void GlobalRouter::configFastRoute()
    fastroute_->setResistanceAware(resistance_aware_);
    fastroute_->setSnapshotBatchedWidth(snapshot_batched_width_);
    fastroute_->setCongestionOnly(congestion_only_);
@@ -135,7 +135,7 @@ index c505f2c92c..5cb14dcf84 100644
    if (congestion_file_name_ != nullptr) {
      fastroute_->setCongestionReportFile(congestion_file_name_);
 diff --git a/openroad/grt/src/GlobalRouter.i b/openroad/grt/src/GlobalRouter.i
-index 51174477ef..b0e4b88360 100644
+index 33c7108c54..d53916e43d 100644
 --- a/openroad/grt/src/GlobalRouter.i
 +++ b/openroad/grt/src/GlobalRouter.i
 @@ -161,6 +161,12 @@ set_congestion_only(bool congestion_only)
@@ -152,7 +152,7 @@ index 51174477ef..b0e4b88360 100644
  get_snapshot_batched_width()
  {
 diff --git a/openroad/grt/src/GlobalRouter.tcl b/openroad/grt/src/GlobalRouter.tcl
-index 3dac7e75b0..1a5582d467 100644
+index 43c02f219b..d94741094b 100644
 --- a/openroad/grt/src/GlobalRouter.tcl
 +++ b/openroad/grt/src/GlobalRouter.tcl
 @@ -151,6 +151,7 @@ sta::define_cmd_args "global_route" {[-guide_file out_file] \
@@ -172,7 +172,7 @@ index 3dac7e75b0..1a5582d467 100644
           } \
      flags {-allow_congestion -resistance_aware -infinite_cap -verbose -start_incremental \
            -end_incremental -use_cugr -congestion_only}
-@@ -278,6 +279,12 @@ proc global_route { args } {
+@@ -288,6 +289,12 @@ proc global_route { args } {
    }
    grt::set_congestion_only [info exists flags(-congestion_only)]
  
@@ -186,7 +186,7 @@ index 3dac7e75b0..1a5582d467 100644
    grt::set_infinite_cap $infinite_cap
  
 diff --git a/openroad/grt/src/fastroute/include/FastRoute.h b/openroad/grt/src/fastroute/include/FastRoute.h
-index bdb1487304..bdecc31adf 100644
+index 424bdd3b65..d611b1c96f 100644
 --- a/openroad/grt/src/fastroute/include/FastRoute.h
 +++ b/openroad/grt/src/fastroute/include/FastRoute.h
 @@ -16,6 +16,7 @@
@@ -197,16 +197,16 @@ index bdb1487304..bdecc31adf 100644
  #include "Graph2D.h"
  #include "Overflow.h"
  #include "boost/functional/hash.hpp"
-@@ -243,6 +244,8 @@ class FastRouteCore
+@@ -246,6 +247,8 @@ class FastRouteCore
    void setEdgeCapacity(int x1, int y1, int x2, int y2, int layer, int capacity);
    int getDbNetLayerEdgeCost(odb::dbNet* db_net, int layer);
    void initEdgesCapacityPerLayer();
 +  // Backs the routing grid with a file at path; empty for memory only.
 +  void setBackingFile(const std::string& path) { backing_file_ = path; }
+   void clearEdgesCapacityPerLayer();
+   bool hasEdgesCapacityPerLayer() const { return graph2d_.hasCap3D(); }
    void setNumAdjustments(int nAdjustments);
-   void addAdjustment(int x1,
-                      int y1,
-@@ -1071,6 +1074,8 @@ class FastRouteCore
+@@ -1084,6 +1087,8 @@ class FastRouteCore
    bool snapshot_batch_disabled_for_run_ = false;
    bool snapshot_cleanup_active_ = false;
    bool has_non_soft_ndr_nets_ = false;
@@ -276,7 +276,7 @@ index 0000000000..eb5d248eb6
 +
 +}  // namespace grt
 diff --git a/openroad/grt/src/fastroute/include/Graph2D.h b/openroad/grt/src/fastroute/include/Graph2D.h
-index d1a274930b..6943770f0b 100644
+index b989f64029..f06cc21f70 100644
 --- a/openroad/grt/src/fastroute/include/Graph2D.h
 +++ b/openroad/grt/src/fastroute/include/Graph2D.h
 @@ -15,6 +15,7 @@
@@ -287,7 +287,7 @@ index d1a274930b..6943770f0b 100644
  #include "Overflow.h"
  #include "boost/multi_array.hpp"
  #include "utl/Logger.h"
-@@ -119,6 +120,11 @@ class Graph2D
+@@ -157,6 +158,11 @@ class Graph2D
    void updateUsageV(int x, const Interval& yi, FrNet* net, int usage);
    void updateUsageV(int x, int y, FrNet* net, int usage);
    void initCap3D();
@@ -296,14 +296,14 @@ index d1a274930b..6943770f0b 100644
 +  void mapEdges(FileBacking& backing, utl::Logger* logger);
 +  void mapCap3D(FileBacking& backing, utl::Logger* logger);
 +  static size_t backingBytes(int x_grid, int y_grid, int num_layers);
+   void clearCap3D();
+   bool hasCap3D() const { return !h_cap_3D_.empty() && !v_cap_3D_.empty(); }
    void updateCap3D(int x,
-                    int y,
-                    int layer,
 diff --git a/openroad/grt/src/fastroute/src/FastRoute.cpp b/openroad/grt/src/fastroute/src/FastRoute.cpp
-index 205eabdf68..3bea1af385 100644
+index 61aabdae78..6eab7cfc5c 100644
 --- a/openroad/grt/src/fastroute/src/FastRoute.cpp
 +++ b/openroad/grt/src/fastroute/src/FastRoute.cpp
-@@ -143,6 +143,7 @@ FastRouteCore::~FastRouteCore()
+@@ -145,6 +145,7 @@ FastRouteCore::~FastRouteCore()
  
  void FastRouteCore::clear()
  {
@@ -311,7 +311,7 @@ index 205eabdf68..3bea1af385 100644
    clearNets();
  
    num_adjust_ = 0;
-@@ -546,13 +547,29 @@ void FastRouteCore::clearNDRnets()
+@@ -544,13 +545,29 @@ void FastRouteCore::clearNDRnets()
  void FastRouteCore::initEdges()
  {
    // allocate memory and initialize for edges
@@ -341,7 +341,7 @@ index 205eabdf68..3bea1af385 100644
    invalidateOverflow3D();
    v_edges_3D_.resize(boost::extents[num_layers_][y_grid_][x_grid_]);
    h_edges_3D_.resize(boost::extents[num_layers_][y_grid_][x_grid_]);
-@@ -698,6 +715,7 @@ void FastRouteCore::setEdgeCapacity(int x1,
+@@ -730,6 +747,7 @@ void FastRouteCore::setEdgeCapacity(int x1,
  void FastRouteCore::initEdgesCapacityPerLayer()
  {
    graph2d_.initCap3D();
@@ -479,10 +479,10 @@ index 0000000000..ca999b308e
 +
 +}  // namespace grt
 diff --git a/openroad/grt/src/fastroute/src/graph2d.cpp b/openroad/grt/src/fastroute/src/graph2d.cpp
-index 442b0bc6d5..87c9c525da 100644
+index 05ff012a02..08476b086a 100644
 --- a/openroad/grt/src/fastroute/src/graph2d.cpp
 +++ b/openroad/grt/src/fastroute/src/graph2d.cpp
-@@ -1353,4 +1353,29 @@ void Graph2D::resetNDRCap()
+@@ -1402,4 +1402,29 @@ void Graph2D::resetNDRCap()
    ndr_debit_.clear();
  }
  
@@ -513,7 +513,7 @@ index 442b0bc6d5..87c9c525da 100644
 +
  }  // namespace grt
 diff --git a/openroad/grt/test/BUILD b/openroad/grt/test/BUILD
-index d93078dee2..ca4f780595 100644
+index 10dc54e563..a99b4a4433 100644
 --- a/openroad/grt/test/BUILD
 +++ b/openroad/grt/test/BUILD
 @@ -43,6 +43,7 @@ TESTS = [

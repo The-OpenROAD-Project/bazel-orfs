@@ -23,19 +23,19 @@ the //:bump onto an OpenROAD that has it.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
 ---
- openroad/grt/src/GlobalRouter.cpp             |  4 ++
- .../grt/src/fastroute/include/FastRoute.h     |  3 +
- .../grt/src/fastroute/include/FileBacking.h   | 19 ++++--
- .../grt/src/fastroute/src/FileBacking.cpp     | 64 +++++++++++++------
+ openroad/grt/src/GlobalRouter.cpp                |  4 ++
+ openroad/grt/src/fastroute/include/FastRoute.h   |  3 ++
+ openroad/grt/src/fastroute/include/FileBacking.h | 19 ++++---
+ openroad/grt/src/fastroute/src/FileBacking.cpp   | 64 ++++++++++++++++--------
  4 files changed, 64 insertions(+), 26 deletions(-)
 
 diff --git a/openroad/grt/src/GlobalRouter.cpp b/openroad/grt/src/GlobalRouter.cpp
-index 916ed57e85..f5f7f39e55 100644
+index 0651fc6451..b0d62954ba 100644
 --- a/openroad/grt/src/GlobalRouter.cpp
 +++ b/openroad/grt/src/GlobalRouter.cpp
-@@ -275,8 +275,12 @@ std::vector<Net*> GlobalRouter::initFastRoute(int min_routing_layer,
-   // rule takes more than one track reserves its capacity per layer.
-   fastroute_->initEdgesCapacityPerLayer();
+@@ -272,8 +272,12 @@ std::vector<Net*> GlobalRouter::initFastRoute(int min_routing_layer,
+     fastroute_->clearEdgesCapacityPerLayer();
+   }
  
 +  // The nets are built from the database, not the grid: with a backing file
 +  // the grid waits in it meanwhile, and is read back for routing.
@@ -47,10 +47,10 @@ index 916ed57e85..f5f7f39e55 100644
    initialized_ = true;
    return nets;
 diff --git a/openroad/grt/src/fastroute/include/FastRoute.h b/openroad/grt/src/fastroute/include/FastRoute.h
-index e08b5ecd04..45669a3825 100644
+index e855e66bbc..2a69aaf66d 100644
 --- a/openroad/grt/src/fastroute/include/FastRoute.h
 +++ b/openroad/grt/src/fastroute/include/FastRoute.h
-@@ -299,6 +299,9 @@ class FastRouteCore
+@@ -304,6 +304,9 @@ class FastRouteCore
    {
      route_finisher_ = std::move(finisher);
    }

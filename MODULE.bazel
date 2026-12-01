@@ -120,7 +120,7 @@ bazel_dep(name = "aspect_rules_js", version = "3.5.1")
 bazel_dep(name = "openroad")
 archive_override(
     module_name = "openroad",
-    integrity = "sha256-t1wTszCTAbjLO431bThWyJ17Ud9o2rzsOAD1x46APKA=",
+    integrity = "sha256-QYI48hfPPKe7CXiku1qKjs7vQNpdcjVlWJRFL964TTU=",
     # GitHub /archive/<sha>.tar.gz tarballs don't carry submodules,
     # so vendor openroad/sta (OpenSTA) and the other submodules from their own
     # GitHub auto-archives at the SHAs OpenROAD's .gitmodules pins
@@ -213,9 +213,6 @@ archive_override(
         # an OpenROAD that has them.
         "//patches:0197-openroad-odb-backing-file.patch",
         "//patches:0198-openroad-grt-page-out-database.patch",
-        # 0209: repair_timing -path_group takes a group the SDC defines.
-        # Not upstreamed.
-        "//patches:0209-openroad-rsz-sdc-path-group.patch",
         # 0216: CTS clustering's min-cost flow costs are int64_t. With int,
         # a reduced cost near INT_MAX wrapped in LEMON's network simplex and
         # XSTile's parent CTS never returned. Not upstreamed; retires at a
@@ -260,13 +257,6 @@ archive_override(
         # (DPL-0704). The recovery itself is upstream (#12233). Not
         # upstreamed; retires at a //:bump onto an OpenROAD that has it.
         "//patches:0216-openroad-dpl-recovery-diagnosis.patch",
-        # 0220: CTS connects every sink when two share a location. A
-        # second sink at a point overwrote the first in HTreeBuilder's map
-        # and was left with its clock pin on no net, silently (XSTile's
-        # Top, 7 registers); a sink in no subnet is now CTS-0138. Test
-        # colocated_registers. Not upstreamed; retires at a //:bump onto an
-        # OpenROAD that has it.
-        "//patches:0220-openroad-cts-coincident-sinks.patch",
         # 0223: replace_hier_module copies a module's child module instances,
         # recursively, with net names relative to the copied module's root,
         # so a module that has children of its own can be swapped (odb's
@@ -340,8 +330,8 @@ archive_override(
         # a //:bump onto an OpenROAD whose Bazel build makes Qt optional.
         "//patches:0251-openroad-no-qt.patch",
     ],
-    strip_prefix = "OpenROAD-8a66ab1e9c497f70a12b796c7fe875e2098dbad2",
-    urls = ["https://github.com/The-OpenROAD-Project/OpenROAD/archive/8a66ab1e9c497f70a12b796c7fe875e2098dbad2.tar.gz"],
+    strip_prefix = "OpenROAD-88ab6ef743d37bc0bd0cfdf95445cd364ed11aa3",
+    urls = ["https://github.com/The-OpenROAD-Project/OpenROAD/archive/88ab6ef743d37bc0bd0cfdf95445cd364ed11aa3.tar.gz"],
 )
 
 # --- hermetic-llvm compatibility (mirrored from OpenROAD's root MODULE.bazel) ---
@@ -682,8 +672,8 @@ orfs = use_extension("//:extension.bzl", "orfs_repositories")
 # `patches` on an override is honoured only from the root module and
 # would therefore land on whoever is root. Rewritten by //:bump.
 orfs.source(
-    commit = "9707faf5c5f2c811fcd2cafe7c35d65ccb512bd1",
-    integrity = "sha256-ueqdBibx8t9Q0emxWmRgg/c9jBdIAt93zPXUj20ckXM=",
+    commit = "58710a4b342a6f8b3e4b1a87b51def0e2121bcc6",
+    integrity = "sha256-m/UkLcG1kGMFmjrOZkd/9qNovxIfnfKU1IQIr2piork=",
 )
 orfs.default(
     # Expose the slang yosys plugin (from @sv-elab, above) via
