@@ -7,16 +7,14 @@
 source $::env(SCRIPTS_DIR)/load.tcl
 load_design 4_cts.odb
 set_routing_layers -signal $::env(MIN_ROUTING_LAYER)-$::env(MAX_ROUTING_LAYER)
-if { [info exists ::env(ROUTING_LAYER_ADJUSTMENT)] } {
-  set_global_routing_layer_adjustment $::env(MIN_ROUTING_LAYER)-$::env(MAX_ROUTING_LAYER) $::env(ROUTING_LAYER_ADJUSTMENT)
-}
+set_global_routing_layer_adjustment $::env(MIN_ROUTING_LAYER)-$::env(MAX_ROUTING_LAYER) $::env(ROUTING_LAYER_ADJUSTMENT)
 utl::redirectStringBegin
 set route_args {-congestion_iterations 0 -allow_congestion -verbose}
-if { [info exists ::env(CONGESTION_REPORT)] && $::env(CONGESTION_REPORT) ne "" } {
+if { $::env(CONGESTION_REPORT) ne "" } {
   lappend route_args -congestion_report_file $::env(CONGESTION_REPORT)
 }
 set ok [expr { ![catch { global_route {*}$route_args } err] }]
-if { [info exists ::env(CONGESTION_REPORT)] && $::env(CONGESTION_REPORT) ne "" && ![file exists $::env(CONGESTION_REPORT)] } {
+if { $::env(CONGESTION_REPORT) ne "" && ![file exists $::env(CONGESTION_REPORT)] } {
   set f [open $::env(CONGESTION_REPORT) w]; puts $f "no congestion regions reported"; close $f
 }
 set text [utl::redirectStringEnd]

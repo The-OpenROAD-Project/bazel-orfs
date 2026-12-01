@@ -21,6 +21,9 @@ exports_files(
     visibility = ["//test/tpu/sim:__pkg__"],
 )
 
+# Read by constraints.sdc: the clock period repair aims at, in ps.
+SDC_ARGUMENTS = {"CLK_PERIOD": "450"}
+
 # every macro routes on M2-M8; M9 is the top level's power
 ARGS = {
     "IO_PLACER_H": "M2 M4",
@@ -80,11 +83,18 @@ TILE_W = "24.336"
 
 TILE_H = "25.92"
 
+# The notch scripts' variables (//test/abutment): the notch, the rows
+# kept off it (io_notch.tcl), and no strip under the macros: no lift
+# (place_notch.tcl, grt_notch.tcl) and no rows of the top level's own
+# (pdn_top.tcl) unless a flow sets them.
 NOTCH = {
+    "NOTCH_HALO": "0.54",
     "NOTCH_X0": "6.336",
     "NOTCH_X1": "103.68",
     "NOTCH_Y0": "10.8",
     "NOTCH_Y1": "114.48",
+    "PARENT_Y": "0",
+    "TOP_ROWS": "0",
 }
 
 DIE = "0 0 103.68 120.96"
@@ -149,7 +159,7 @@ orfs_flow(
         "SDC_FILE": [":constraints.sdc"],
     },
     tags = ["manual"],
-    user_arguments = NOTCH | {
+    user_arguments = SDC_ARGUMENTS | NOTCH | {
         # the weights go up the west arm to the top one
         "PINS_WEST": "^w_data",
         "TILE_H": TILE_H,
@@ -201,7 +211,7 @@ orfs_flow(
         "TAPCELL_TCL": ["//test/abutment:tapcell_none.tcl"],
     },
     tags = ["manual"],
-    user_arguments = NOTCH | {"PARENT_INST": "u_rest"},
+    user_arguments = SDC_ARGUMENTS | NOTCH | {"PARENT_INST": "u_rest"},
     verilog_files = [":tpu_top.v"],
 )
 
@@ -238,6 +248,7 @@ orfs_flow(
         "SDC_FILE": [":constraints.sdc"],
     },
     tags = ["manual"],
+    user_arguments = SDC_ARGUMENTS,
     # tpu_flat_*: its results apart from the top level's, the same module
     variant = "flat",
     verilog_files = TPU_RTL,
@@ -357,7 +368,7 @@ orfs_flow(
         "SDC_FILE": [":constraints.sdc"],
     },
     tags = ["manual"],
-    user_arguments = NOTCH | {
+    user_arguments = SDC_ARGUMENTS | NOTCH | {
         "PINS_WEST": "^w_data",
         "TILE_H": TILE_H,
         "TILE_W": TILE_W,
@@ -448,7 +459,7 @@ orfs_flow(
         "SDC_FILE": [":constraints.sdc"],
     },
     tags = ["manual"],
-    user_arguments = NOTCH | {
+    user_arguments = SDC_ARGUMENTS | NOTCH | {
         "PARENT_INST": "u_rest",
         "PARENT_Y": STRIP_H,
         "TOP_ROWS": "1",
@@ -513,7 +524,7 @@ orfs_flow(
         "SDC_FILE": [":constraints.sdc"],
     },
     tags = ["manual"],
-    user_arguments = NOTCH | {
+    user_arguments = SDC_ARGUMENTS | NOTCH | {
         "PARENT_INST": "u_tpu.u_rest",
         "PARENT_Y": RIG_STRIP_H,
         "TOP_ROWS": "1",
@@ -555,6 +566,7 @@ orfs_flow(
         "SDC_FILE": [":constraints.sdc"],
     },
     tags = ["manual"],
+    user_arguments = SDC_ARGUMENTS,
     variant = "flat",
     verilog_files = TPU_RTL + [
         ":meso_fifo.sv",
@@ -673,7 +685,7 @@ orfs_flow(
         "SDC_FILE": [":constraints.sdc"],
     },
     tags = ["manual"],
-    user_arguments = DISSOLVE_ARRAY | {
+    user_arguments = SDC_ARGUMENTS | DISSOLVE_ARRAY | {
         "CHAIN_BUFFER": "BUFx4_ASAP7_75t_R",
         # column 0's registers this far after the parent's, which launch
         # into it (with the head alone, CTS put them 89 ps before)

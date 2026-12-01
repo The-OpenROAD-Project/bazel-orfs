@@ -71,14 +71,11 @@ set wns [dict get $sample wns]
 # shape, and the numbers would be answers to a question nobody asked.
 # Tolerance is loose because the comparison is between the requested
 # period in picoseconds and STA's own units, not between two floats.
-if { [info exists ::env(WIREBOUND_CLK_PERIOD_PS)]
-     && $::env(WIREBOUND_CLK_PERIOD_PS) ne "" } {
-    set requested $::env(WIREBOUND_CLK_PERIOD_PS)
-    if { abs($clock_period - $requested) > 0.01 * $requested } {
-        error "clock period did not take: asked for $requested\
+set requested $::env(WIREBOUND_CLK_PERIOD_PS)
+if { abs($clock_period - $requested) > 0.01 * $requested } {
+    error "clock period did not take: asked for $requested\
  ([sta::unit_scale_abbreviation time][sta::unit_suffix time]),\
  STA reports $clock_period"
-    }
 }
 
 # And assert there is something to repair. A design that closes reports a

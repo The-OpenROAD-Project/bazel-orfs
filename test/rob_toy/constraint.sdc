@@ -5,5 +5,5 @@
 set clk_name clock
 set clk_port_name clock
 set clk_period 473
-source $env(PLATFORM_DIR)/constraints.sdc
+source $::env(PLATFORM_DIR)/constraints.sdc
 set_max_fanout 32 [current_design]

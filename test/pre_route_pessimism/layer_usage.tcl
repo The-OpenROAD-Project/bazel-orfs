@@ -102,11 +102,9 @@ set core_w [expr { ([$core xMax] - [$core xMin]) * 1.0 / $dbu }]
 set core_h [expr { ([$core yMax] - [$core yMin]) * 1.0 / $dbu }]
 
 # The routable window and the derate the router applies inside it.
-set min_layer [expr { [info exists ::env(MIN_ROUTING_LAYER)] ? $::env(MIN_ROUTING_LAYER) : "" }]
-set max_layer [expr { [info exists ::env(MAX_ROUTING_LAYER)] ? $::env(MAX_ROUTING_LAYER) : "" }]
-set adjustment [expr { [info exists ::env(ROUTING_LAYER_ADJUSTMENT)] \
-    && $::env(ROUTING_LAYER_ADJUSTMENT) ne "" \
-    ? $::env(ROUTING_LAYER_ADJUSTMENT) : 0.0 }]
+set min_layer $::env(MIN_ROUTING_LAYER)
+set max_layer $::env(MAX_ROUTING_LAYER)
+set adjustment $::env(ROUTING_LAYER_ADJUSTMENT)
 set min_idx [lsearch -exact $layer_order $min_layer]
 set max_idx [lsearch -exact $layer_order $max_layer]
 if { $min_idx < 0 } { set min_idx 0 }

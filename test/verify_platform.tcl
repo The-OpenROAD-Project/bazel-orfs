@@ -1,5 +1,5 @@
-if {![info exists ::env(PLATFORM)] || $::env(PLATFORM) == ""} {
-    puts "FAIL: PLATFORM is not set or empty!"
+if {$::env(PLATFORM) eq ""} {
+    puts "FAIL: PLATFORM is empty!"
     exit 1
 }
 puts "PASS: PLATFORM is set to $::env(PLATFORM)"

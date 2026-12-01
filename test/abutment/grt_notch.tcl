@@ -5,9 +5,9 @@
 # at the top gets no capacity there, so its wires cross the tiles on
 # the clock's layers only. Its clock tree's leaves are signals to grt
 # (only inner clock nets get the clock's layers), hence the region and
-# not the layer range. PARENT_Y, when set, is how far the macros sit
+# not the layer range. PARENT_Y is how far the macros sit
 # off the die's bottom edge (place_notch.tcl).
-set py [expr { [info exists ::env(PARENT_Y)] ? $::env(PARENT_Y) : 0 }]
+set py $::env(PARENT_Y)
 set box [list $::env(NOTCH_X0) [expr { $py + $::env(NOTCH_Y0) }] \
   $::env(NOTCH_X1) [expr { $py + $::env(NOTCH_Y1) }]]
 set tech [ord::get_db_tech]

@@ -23,7 +23,7 @@ foreach layer [$tech getLayers] {
 # as MACRO_ROWS_HALO_Y keeps an ordinary parent's rows off its macros:
 # room for the wires to the tiles' pins): cut_rows cuts around macros,
 # not around blockages, so a row that does is split at the notch's edges
-set halo [expr { int(round([expr { [info exists ::env(NOTCH_HALO)] ? $::env(NOTCH_HALO) : 0.54 }] * $dbu)) }]
+set halo [expr { int(round($::env(NOTCH_HALO) * $dbu)) }]
 foreach row [$block getRows] {
   set b [$row getBBox]
   if { [$b yMax] <= $nY0 - $halo || [$b yMin] >= $nY1 + $halo } { continue }
@@ -49,7 +49,7 @@ foreach row [$block getRows] {
 # the tiles' pin plan (PIN_PLAN, TILE_W, TILE_H; tools/carve/pin_plan.py),
 # so the parent waits for no tile, or from the tile's LEF (TILE_MASTER).
 set boxes [dict create]
-if { [info exists ::env(PIN_PLAN)] && $::env(PIN_PLAN) ne "" } {
+if { $::env(PIN_PLAN) ne "" } {
   set tw [expr { int(round($::env(TILE_W) * $dbu)) }]
   set th [expr { int(round($::env(TILE_H) * $dbu)) }]
   set f [open $::env(PIN_PLAN)]
@@ -112,7 +112,7 @@ foreach bt [$block getBTerms] {
 # straight through the notch, where nothing can go, and the way round
 # outside it.
 set west {}
-if { [info exists ::env(PINS_WEST)] && $::env(PINS_WEST) ne "" } {
+if { $::env(PINS_WEST) ne "" } {
   set west [lsearch -all -inline -regexp $own $::env(PINS_WEST)]
   set own [lsearch -all -inline -not -regexp $own $::env(PINS_WEST)]
   set_io_pin_constraint -region bottom:0-[expr { 2 * $::env(NOTCH_X0) }] -pin_names $west
