@@ -31,15 +31,15 @@ proc probe_fanout {pin} {
   set name [sta::get_full_name $pin]
   set block [ord::get_db_block]
   set it [$block findITerm $name]
-  if { $it != "NULL" } {
+  if { $it ne "NULL" } {
     set net [$it getNet]
-    if { $net == "NULL" } { return 0 }
+    if { $net eq "NULL" } { return 0 }
     return [expr { [llength [$net getITerms]] - 1 + [llength [$net getBTerms]] }]
   }
   set bt [$block findBTerm $name]
-  if { $bt != "NULL" } {
+  if { $bt ne "NULL" } {
     set net [$bt getNet]
-    if { $net == "NULL" } { return 0 }
+    if { $net eq "NULL" } { return 0 }
     return [llength [$net getITerms]]
   }
   return 0

@@ -32,10 +32,10 @@ foreach inst [$block getInsts] {
     set net [$it getNet]
     set partner "unconnected"
     set ppin "-"
-    if { $net != "NULL" } {
+    if { $net ne "NULL" } {
       set partner "logic"
       foreach other [$net getITerms] {
-        if { $other == $it } { continue }
+        if { $other eq $it } { continue }
         set oi [$other getInst]
         if { [[$oi getMaster] isBlock] } {
           set partner [[$oi getMaster] getName]

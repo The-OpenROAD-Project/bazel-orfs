@@ -23,7 +23,7 @@ proc facts { path move } {
   set block [[$db getChip] getBlock]
   if { $move ne "" } {
     set inst [$block findInst $move]
-    if { $inst == "NULL" } {
+    if { $inst eq "NULL" } {
       error "roundtrip_compare.tcl: no instance $move to move"
     }
     set loc [$inst getLocation]
@@ -43,7 +43,7 @@ proc facts { path move } {
   foreach b [$block getBlockages] {
     set i [$b getInstance]
     set r [$b getBBox]
-    lappend out [list blockage [expr { $i == "NULL" ? "-" : [$i getName] }] \
+    lappend out [list blockage [expr { $i eq "NULL" ? "-" : [$i getName] }] \
       [list [$r xMin] [$r yMin] [$r xMax] [$r yMax]] [$b isSoft] \
       [$b getMaxDensity]]
   }

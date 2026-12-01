@@ -13,7 +13,7 @@ proc parse_json {json_str} {
             set end ""
             if {[regexp {"start":\s*"([^"]+)"} $path_obj match s]} { set start $s }
             if {[regexp {"end":\s*"([^"]+)"} $path_obj match e]} { set end $e }
-            if {$start != "" && $end != ""} {
+            if {$start ne "" && $end ne ""} {
                 lappend paths_list [list $start $end]
             }
         }
