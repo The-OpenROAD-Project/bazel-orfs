@@ -63,6 +63,9 @@ Revived from bazel-orfs's unmerged xs-dissolve branch (patch 0100 there,
 dissolving after placement) and extended with the guides and the clock
 strip for the parent as a macro (//tools/carve). Carried by bazel-orfs;
 not upstreamed. Retires on a //:bump onto an OpenROAD that carries it.
+
+ODB-1235 and 1239-1244 renumbered from 1221-1227: upstream took 1221
+(dbRow.cpp) and patch 0197 uses 1222-1227.
 ---
  openroad/odb/README.md                 |   58 ++
  openroad/odb/include/odb/db.h          |   38 +
@@ -294,7 +297,7 @@ index 0000000..48e85c2
 +    dbMaster* master = target_->findMaster(src_master->getName().c_str());
 +    if (master == nullptr) {
 +      logger_->error(utl::ODB,
-+                     1221,
++                     1235,
 +                     "dissolve: master {} of {} is not in the parent's "
 +                     "libraries.",
 +                     src_master->getName(),
@@ -313,7 +316,7 @@ index 0000000..48e85c2
 +    dbMTerm* mterm = master->findMTerm(src_mterm->getName().c_str());
 +    if (mterm == nullptr) {
 +      logger_->error(utl::ODB,
-+                     1222,
++                     1239,
 +                     "dissolve: master {} has no pin {}.",
 +                     master->getName(),
 +                     src_mterm->getName());
@@ -341,7 +344,7 @@ index 0000000..48e85c2
 +  dbMaster* macro = inst->getMaster();
 +
 +  if (!inst->isPlaced()) {
-+    logger->error(utl::ODB, 1223, "dissolve: {} is not placed.", inst_name);
++    logger->error(utl::ODB, 1240, "dissolve: {} is not placed.", inst_name);
 +  }
 +  // Standard cells sit in rows: a quarter turn of the block would turn its
 +  // cells across them.
@@ -349,7 +352,7 @@ index 0000000..48e85c2
 +  if (orient != dbOrientType::R0 && orient != dbOrientType::MX
 +      && orient != dbOrientType::MY && orient != dbOrientType::R180) {
 +    logger->error(utl::ODB,
-+                  1224,
++                  1241,
 +                  "dissolve: {} has orientation {}; only R0, MX, MY and R180 "
 +                  "keep the block's cells in rows.",
 +                  inst_name,
@@ -360,7 +363,7 @@ index 0000000..48e85c2
 +  if (static_cast<int64_t>(macro->getWidth()) != die.dx()
 +      || static_cast<int64_t>(macro->getHeight()) != die.dy()) {
 +    logger->error(utl::ODB,
-+                  1225,
++                  1242,
 +                  "dissolve: master {} is {} x {}, block {}'s die {} x {}.",
 +                  macro->getName(),
 +                  macro->getWidth(),
@@ -558,7 +561,7 @@ index 0000000..48e85c2
 +    }
 +    if (!parent_conns.contains(bterm->getName())) {
 +      logger->error(utl::ODB,
-+                    1226,
++                    1243,
 +                    "dissolve: master {} has no pin for {}'s port {}.",
 +                    macro->getName(),
 +                    source->getName(),
@@ -573,7 +576,7 @@ index 0000000..48e85c2
 +      = dbModInst::create(parent, module, base_name.c_str());
 +  if (mod_inst == nullptr) {
 +    logger->error(utl::ODB,
-+                  1227,
++                  1244,
 +                  "dissolve: cannot create module instance {} in {}.",
 +                  base_name,
 +                  parent->getName());
@@ -1522,7 +1525,7 @@ index 0000000..5445dbb
 +TEST_F(DissolveTest, RotatedMacroIsRefused)
 +{
 +  dbInst* m = makeMacro(block_->getTopModule(), "m", dbOrientType::R90);
-+  EXPECT_EQ(refusal(m), "ODB-1224");
++  EXPECT_EQ(refusal(m), "ODB-1241");
 +  EXPECT_EQ(block_->findInst("m"), m);
 +}
 +
