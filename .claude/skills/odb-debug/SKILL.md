@@ -350,7 +350,7 @@ its rounds; a peel whose first rounds repeat one startpoint is broken,
 not a mass.
 
 Not to be confused with peeling a block's boundary flops into its parent
-(`tools/macro_select/probe_peel.tcl`, ideas entry 41), which moves logic;
+which moves logic;
 this peel moves nothing.
 
 **What it costs.** It is a timing session at the stage that is measured,

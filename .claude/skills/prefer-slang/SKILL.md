@@ -21,7 +21,7 @@ yosys's own Verilog frontend (`read_verilog -sv`) is effectively deprecated for 
 
 - New design: `export SYNTH_HDL_FRONTEND = slang`. `SYNTH_SLANG_ARGS` takes extra frontend arguments.
 - Existing design on the yosys frontend: switch it, rebuild synthesis, and compare cell and flop counts before trusting anything downstream. A difference is a real elaboration difference, usually one the yosys frontend was silently permissive about.
-- When slang refuses a file the yosys frontend accepted (firtool output with constructs slang rejects, or vendor Verilog-2005 with non-standard extensions), keep the yosys frontend and record the reason next to the setting, as `test/coremark_joule/designs/asap7/xiangshan/config.mk` does.
+- When slang refuses a file the yosys frontend accepted (firtool output with constructs slang rejects, or vendor Verilog-2005 with non-standard extensions), keep the yosys frontend and record the reason next to the setting, as the `yosys_frontend_reason` argument of `orfs_flow` does (see `test/coremark_joule/designs/asap7/xiangshan/arrays/BUILD.bazel`).
 - A canonicalisation step that takes minutes on a small netlist is this until proven otherwise; check the frontend before profiling anything else.
 
 ## What this does not decide
