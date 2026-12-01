@@ -160,7 +160,7 @@ if { $::env(SYNTH_MOCK_LARGE_MEMORIES) } {
 
     set width [rtlil::get_param -uint $module $instance WIDTH]
     set size [rtlil::get_param -uint $module $instance SIZE]
-    set nbits [expr $width * $size]
+    set nbits [expr { $width * $size }]
     puts "Memory $path has dimensions $size x $width = $nbits"
     if { $nbits > $::env(SYNTH_MEMORY_MAX_BITS) } {
       rtlil::set_param -uint $module $instance SIZE 1

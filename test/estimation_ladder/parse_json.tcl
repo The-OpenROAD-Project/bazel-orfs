@@ -3,7 +3,7 @@ proc parse_json {json_str} {
     set paths_start [string first "\[" $clean_json]
     set paths_end [string last "\]" $clean_json]
     
-    set paths_str [string range $clean_json [expr $paths_start + 1] [expr $paths_end - 1]]
+    set paths_str [string range $clean_json [expr { $paths_start + 1 }] [expr { $paths_end - 1 }]]
     set paths_list []
     
     set path_objs [split $paths_str "\}"]
