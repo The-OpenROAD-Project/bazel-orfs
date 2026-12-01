@@ -3519,3 +3519,9 @@ sh_test(
         "@orfs//flow:scripts/check_clock_tree_paths.tcl",
     ],
 )
+
+diff_test(
+    name = "variables_yaml_test",
+    file1 = "@orfs//flow:scripts/variables.yaml",
+    file2 = "@orfs_variable_metadata//:variables.yaml",
+)

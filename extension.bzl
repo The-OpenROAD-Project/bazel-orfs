@@ -21,7 +21,9 @@ load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 load("//:config.bzl", "global_config")
 load("//:gnumake.bzl", "gnumake")
 load("//:load_json_file.bzl", "load_json_file")
-load("//:orfs_source.bzl", "orfs_archive_args")
+load("//:orfs_source.bzl", "ORFS_PATCHES", "orfs_archive_args")
+
+_ORFS_VARIABLES_YAML = Label("@orfs//flow:scripts/variables.yaml")
 
 _source_tag = tag_class(
     attrs = {
@@ -106,7 +108,7 @@ _default_tag = tag_class(
         ),
         "variables_yaml": attr.label(
             mandatory = False,
-            default = Label("@orfs//flow:scripts/variables.yaml"),
+            default = _ORFS_VARIABLES_YAML,
         ),
         "yosys_abc": attr.label(
             mandatory = False,
@@ -188,8 +190,17 @@ def _orfs_repositories_impl(module_ctx):
             yosys_plugins = default.yosys_plugins,
         )
 
+        # The file alone, unless the root module points elsewhere, the
+        # tarball comes from a mirror or fork, or patch_cmds may edit it.
+        own_yaml = (
+            default.variables_yaml == _ORFS_VARIABLES_YAML and
+            not source.urls and
+            not source.patch_cmds
+        )
         load_json_file(
             name = "orfs_variable_metadata",
+            commit = source.commit if own_yaml else "",
+            patches = ORFS_PATCHES + source.patches if own_yaml else [],
             src = default.variables_yaml,
         )
 
