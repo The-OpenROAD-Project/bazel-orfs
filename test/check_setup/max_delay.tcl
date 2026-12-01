@@ -21,7 +21,7 @@ foreach {kind pins} $expected {
       set named [lsort $msg_pins]
     }
   }
-  if { $named != [lsort $pins] } {
+  if { $named ne [lsort $pins] } {
     puts "FAIL: $kind warning names {$named}, expected {$pins}"
     set failed 1
   }

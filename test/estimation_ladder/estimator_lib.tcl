@@ -222,7 +222,7 @@ proc est_stage_pins_pre { } {
 # "synthesis only" rung silently include a full RTLMP run.
 proc est_stage_macro_place { } {
     est_perturb_clock macro_place
-    if {[est_flag RUN_MACRO_PLACE 1] == 1 && [find_macros] != ""} {
+    if {[est_flag RUN_MACRO_PLACE 1] && [llength [find_macros]] > 0} {
         time_phase macro_place {
             set mp_args [list -target_util [est_place_density]]
             append_env_var mp_args RTLMP_MIN_CHANNEL_SIZE -min_channel_size 1

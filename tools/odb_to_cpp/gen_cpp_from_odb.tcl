@@ -35,7 +35,7 @@ foreach layer [$tech getLayers] {
     set name [cstr [$layer getName]]
     set type [$layer getType]
     puts $f "  \{ auto* l = odb::dbTechLayer::create(tech, \"$name\", odb::dbTechLayerType::$type);"
-    if {$type == "ROUTING"} {
+    if {$type eq "ROUTING"} {
         puts $f "    l->setDirection(odb::dbTechLayerDir::[$layer getDirection]);"
     }
     puts $f "  \}"

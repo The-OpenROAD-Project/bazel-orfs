@@ -41,7 +41,7 @@ set blockages {}
 foreach b [$block getBlockages] {
   set i [$b getInstance]
   set r [$b getBBox]
-  lappend blockages [list [expr { $i == "NULL" ? "-" : "{[$i getName]}" }] \
+  lappend blockages [list [expr { $i eq "NULL" ? "-" : "{[$i getName]}" }] \
     [$r xMin] [$r yMin] [$r xMax] [$r yMax] [$b isSoft] [$b getMaxDensity]]
 }
 
@@ -54,7 +54,7 @@ set lines [list \
   "# MACRO_PLACEMENT_TCL; it decides nothing." \
   "proc snapshot_inst \{ name \} \{" \
   "  set inst \[\[ord::get_db_block\] findInst \$name\]" \
-  "  if \{ \$inst == \"NULL\" \} \{" \
+  "  if \{ \$inst eq \"NULL\" \} \{" \
   "    error \"macro placement snapshot: no instance \$name in this netlist\"" \
   "  \}" \
   "  return \$inst" \
