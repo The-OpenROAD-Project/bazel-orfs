@@ -90,13 +90,6 @@ proc unfirm::say { msg } {
   puts "unfirm: [format %5d [expr { [clock seconds] - $t0 }]] s  $msg"
 }
 
-proc unfirm::env_or { name default } {
-  if { [info exists ::env($name)] && $::env($name) ne "" } {
-    return $::env($name)
-  }
-  return $default
-}
-
 # a line of /proc/self/status, in kB: VmHWM is the peak resident memory
 proc unfirm::status_kb { key } {
   set f [open /proc/self/status]
@@ -880,7 +873,7 @@ proc unfirm::apply { groups deep side } {
   set block [ord::get_db_block]
   # what the selection and the timing ran with, one setting a line: a
   # setting left out is its default, named here
-  set period [env_or TOP_CLOCK_PERIOD ""]
+  set period $::env(TOP_CLOCK_PERIOD)
   foreach { name value } [list TOP_UNFIRM_DEEP $deep TOP_UNFIRM_SIDE $side \
     TOP_CLOCK_PERIOD [expr { $period eq "" ? "(the SDC's)" : "$period ps" }]] {
     puts "unfirm: setting $name $value"
@@ -1077,11 +1070,8 @@ proc unfirm::place { } {
   set gpl_args [list -density $density -pad_left $pad -pad_right $pad \
     -routability_driven -timing_driven \
     -min_phi_coef $::env(MIN_PLACE_STEP_COEF) -max_phi_coef $::env(MAX_PLACE_STEP_COEF)]
-  set keep "(not set)"
-  if { [info exists ::env(GPL_KEEP_OVERFLOW)] } {
-    set keep $::env(GPL_KEEP_OVERFLOW)
-    lappend gpl_args -keep_resize_below_overflow $keep
-  }
+  set keep $::env(GPL_KEEP_OVERFLOW)
+  lappend gpl_args -keep_resize_below_overflow $keep
   set more [env_var_or_empty GLOBAL_PLACEMENT_ARGS]
   lappend gpl_args {*}$more
   # what the placement ran with, one setting a line
@@ -1201,10 +1191,10 @@ proc unfirm::placed { place before } {
     set out $::env(RESULTS_DIR)
   }
   set holes {}
-  foreach { hname hx hy hw hh } [env_or HOLES ""] {
+  foreach { hname hx hy hw hh } $::env(HOLES) {
     lappend holes $hname $hx $hy [expr { $hx + $hw }] [expr { $hy + $hh }]
   }
-  set parent [env_or PARENT_INST u_parent]
+  set parent $::env(PARENT_INST)
   set f [open [file join $out moved.tsv] w]
   puts $f "macro\tkind\tcells\tgone\tmoved_over_1um\tleft_its_region\tmedian_um\tp90_um\tmax_um"
   set gone_all 0

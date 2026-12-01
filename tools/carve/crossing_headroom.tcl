@@ -40,26 +40,20 @@ proc hr_wires_back { rc_file mode } {
   source $rc_file
   hr_update_parasitics
 }
-if { [env_var_or_empty HR_LEAKAGE] ne "1" } {
+if { !$::env(HR_LEAKAGE) } {
   proc hr_leakage {} {
     return ""
   }
 }
 
-if { [env_var_exists_and_non_empty CONE_MACROS] } {
-  set parent [env_var_or_empty PARENT_INST]
-  if { $parent eq "" } {
-    set parent u_parent
-  }
-  sta::crossing_cones $::env(CONE_MACROS) $parent 1 1
-}
+sta::crossing_cones $::env(CONE_MACROS) $::env(PARENT_INST) 1 1
 
 set budget $::env(BUDGET_PS)
 set ::hr_target $budget
-set ends [expr { [env_var_exists_and_non_empty HR_ENDS] ? $::env(HR_ENDS) : 0 }]
-set skip [env_var_or_empty HR_SKIP]
-set skew_seconds [expr { [env_var_exists_and_non_empty HR_SKEW_SECONDS] ? $::env(HR_SKEW_SECONDS) : 0 }]
-set order [expr { [env_var_exists_and_non_empty HR_ORDER] ? $::env(HR_ORDER) : {wire vt skew cycles} }]
+set ends $::env(HR_ENDS)
+set skip $::env(HR_SKIP)
+set skew_seconds $::env(HR_SKEW_SECONDS)
+set order $::env(HR_ORDER)
 
 # crossing_paths.tcl's macro of a pin: its instance name's first level
 proc macro_of { pin } {

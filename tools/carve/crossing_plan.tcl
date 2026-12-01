@@ -11,11 +11,10 @@
 #   CROSSING_SETS   the file to write
 #   CROSSING_SIGNATURES  the signatures, with their endpoint counts
 #   TOP_DIR         the routed top level's directory (top_level.tcl's
-#                   output under Bazel); RESULTS_DIR by default
+#                   output under Bazel)
+#   PARENT_INST     the parent's instance
 source $::env(SCRIPTS_DIR)/load.tcl
-if { [env_var_exists_and_non_empty TOP_DIR] } {
-  set ::env(RESULTS_DIR) $::env(TOP_DIR)
-}
+set ::env(RESULTS_DIR) $::env(TOP_DIR)
 # top_level.tcl writes 5_top_grt.sdc beside it: the constraints it read
 load_design 5_top_grt.odb
 # Every register of every dissolved macro on the clock: this is the first
@@ -27,10 +26,7 @@ if { $clocked != $registers } {
   utl::error FLW 32 "crossing_plan: [expr { $registers - $clocked }] of $registers registers have no clock"
 }
 puts "crossing_plan: $registers registers clocked"
-set parent [env_var_or_empty PARENT_INST]
-if { $parent eq "" } {
-  set parent u_parent
-}
+set parent $::env(PARENT_INST)
 
 set signatures [sta::crossing_signatures $parent 1024]
 set f [open $::env(CROSSING_SIGNATURES) w]

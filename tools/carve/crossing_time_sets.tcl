@@ -5,7 +5,7 @@
 #
 #   CROSSING_SETS   the sets file (crossing_plan.tcl), one set per line
 #   SETS_DIR        their designs: set.<n>.odb, .sdc, .spef
-#   CROSSING_TXT    the reports, CROSSING_TXT.<n>; under Bazel
+#   CROSSING_TXT    the reports, CROSSING_TXT.<n>; empty:
 #                   RUN_OUTPUT_DIR/cross.txt.<n>
 #   CROSSING_TIME   crossing_time.tcl
 #   CROSSING_PATHS, BUDGET_PS   as crossing_time.tcl reads them
@@ -18,16 +18,12 @@ foreach line [split [read $f] "\n"] {
   }
 }
 close $f
-if { [info exists ::env(CROSSING_TXT)] && $::env(CROSSING_TXT) ne "" } {
+if { $::env(CROSSING_TXT) ne "" } {
   set crossing_txt $::env(CROSSING_TXT)
 } else {
   set crossing_txt $::env(RUN_OUTPUT_DIR)/cross.txt
 }
-set jobs 1
-if { [info exists ::env(CROSSING_JOBS)] && $::env(CROSSING_JOBS) ne "" } {
-  set jobs $::env(CROSSING_JOBS)
-}
-set statuses [fork -jobs $jobs crossing_set [lsearch -all $sets *] {
+set statuses [fork -jobs $::env(CROSSING_JOBS) crossing_set [lsearch -all $sets *] {
   set base $::env(SETS_DIR)/set_$crossing_set
   set ::env(SET_ODB) $base.odb
   set ::env(SET_SPEF) $base.spef

@@ -7,6 +7,48 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 # the settings of the Top's place step, unfirm_user_arguments (top_level.tcl)
 _UNFIRM_SETTINGS = ["TOP_UNFIRM_DEEP", "TOP_UNFIRM_SIDE", "TOP_CLOCK_PERIOD"]
 
+# Every variable of its own a carve script reads has its default here, and
+# the scripts read each plainly: one left out of a run fails at the line
+# that reads it. PARENT_INST and HOLES come from the top level's floorplan
+# (parent_macro_flow's user_arguments), which every run below starts from.
+
+# the place step's (unfirm.tcl, unfirm_check.tcl): the SDC's period, the
+# paths' own registers, both sides
+_UNFIRM_DEFAULTS = {
+    "TOP_CLOCK_PERIOD": "",
+    "TOP_UNFIRM_DEEP": "0",
+    "TOP_UNFIRM_SIDE": "both",
+}
+
+# top_level.tcl's, and crossing_paths.tcl's that it sources: from the
+# floorplan, every step, the firm pass, route only and time nothing
+_TOP_LEVEL_DEFAULTS = {
+    "CROSSING_DATA_MIN_PS": "",
+    "CROSSING_JOBS": "1",
+    "CROSSING_ODB_DIR": "",
+    "CROSSING_SETS": "",
+    "CROSSING_TXT": "",
+    "TOP_DIR": "",
+    "TOP_DPL_ARGS": "",
+    "TOP_FROM": "floorplan",
+    "TOP_GRT_ITERATIONS": "0",
+    "TOP_PARASITICS": "global_routing",
+    "TOP_TO": "",
+    "TOP_UNFIRM": "",
+}
+
+# crossing_time_sets.tcl's and crossing_headroom_sets.tcl's, and the
+# scripts they run on each set: one set at a time, the reports in the
+# run's output directory, no memory lines (crossing_time.tcl), the floor
+# not the control (crossing_floor.tcl), no leakage (crossing_headroom.tcl)
+_SETS_DEFAULTS = {
+    "CROSSING_JOBS": "1",
+    "CROSSING_TXT": "",
+    "FLOOR_CONTROL": "0",
+    "HR_LEAKAGE": "0",
+    "TOP_MEMORY": "0",
+}
+
 def parent_macro_flow(
         name,
         top,
@@ -438,7 +480,7 @@ def _top_level(pm, budget_ps, max_skew_ps, plan_budget, top_level_arguments, top
         script = "@bazel-orfs//tools/carve:top_level.tcl",
         arguments = top_arguments,
         tags = local,
-        user_arguments = top_level_user_arguments | {"MAX_SKEW_PS": max_skew_ps},
+        user_arguments = _TOP_LEVEL_DEFAULTS | top_level_user_arguments | {"MAX_SKEW_PS": max_skew_ps},
         user_sources = scripts,
     )
     firm = _crossing_report(
@@ -488,7 +530,7 @@ def _top_level(pm, budget_ps, max_skew_ps, plan_budget, top_level_arguments, top
             "GPL_KEEP_OVERFLOW": "0",
         },
         tags = local,
-        user_arguments = {
+        user_arguments = _TOP_LEVEL_DEFAULTS | _UNFIRM_DEFAULTS | {
             "TOP_TO": "place",
             "TOP_UNFIRM": "$(location %s)" % ends,
         } | unfirm_user_arguments,
@@ -510,7 +552,7 @@ def _top_level(pm, budget_ps, max_skew_ps, plan_budget, top_level_arguments, top
         script = "@bazel-orfs//tools/carve:top_level.tcl",
         arguments = top_arguments,
         tags = local,
-        user_arguments = top_level_user_arguments | {
+        user_arguments = _TOP_LEVEL_DEFAULTS | top_level_user_arguments | {
             "MAX_SKEW_PS": max_skew_ps,
             "TOP_DIR": "$(location %s)" % place,
             "TOP_FROM": "place",
@@ -545,7 +587,7 @@ def _top_level(pm, budget_ps, max_skew_ps, plan_budget, top_level_arguments, top
         data = [sets, ":%s/sets.txt" % pm],
         script = "@bazel-orfs//tools/carve:crossing_time_sets.tcl",
         tags = ["manual"],
-        user_arguments = {
+        user_arguments = _SETS_DEFAULTS | {
             "BUDGET_PS": budget_ps,
             "CROSSING_SETS": "$(location :%s/sets.txt)" % pm,
             "HOLD_TO": "600",
@@ -567,7 +609,7 @@ def _top_level(pm, budget_ps, max_skew_ps, plan_budget, top_level_arguments, top
         data = [sets, ":%s/sets.txt" % pm],
         script = "@bazel-orfs//tools/carve:crossing_headroom_sets.tcl",
         tags = ["manual"],
-        user_arguments = {
+        user_arguments = _SETS_DEFAULTS | {
             "BUDGET_PS": budget_ps,
             "CROSSING_SETS": "$(location :%s/sets.txt)" % pm,
             # skew and VT move the flops of the 200 worst crossing
@@ -606,7 +648,7 @@ def _top_level(pm, budget_ps, max_skew_ps, plan_budget, top_level_arguments, top
             data = [sets, ":%s/sets.txt" % pm],
             script = "@bazel-orfs//tools/carve:crossing_time_sets.tcl",
             tags = ["manual", "no-remote-exec"],
-            user_arguments = {
+            user_arguments = _SETS_DEFAULTS | {
                 "BUDGET_PS": budget_ps,
                 "CROSSING_DATA_MIN_PS": crossing_data_min_ps,
                 "CROSSING_SETS": "$(location :%s/sets.txt)" % pm,
@@ -629,7 +671,7 @@ def _top_level(pm, budget_ps, max_skew_ps, plan_budget, top_level_arguments, top
         data = [ends],
         script = "@bazel-orfs//tools/carve:unfirm_check.tcl",
         tags = ["manual", "no-remote-exec"],
-        user_arguments = {
+        user_arguments = _UNFIRM_DEFAULTS | {
             "TOP_UNFIRM": "$(location %s)" % ends,
             "UNFIRM_TXT": "$(location %s/unfirm.txt)" % pm,
         } | unfirm_user_arguments,
@@ -671,7 +713,7 @@ def _top_level(pm, budget_ps, max_skew_ps, plan_budget, top_level_arguments, top
         data = [top],
         script = "@bazel-orfs//tools/carve:top_level.tcl",
         tags = tags,
-        user_arguments = top_level_user_arguments | {
+        user_arguments = _TOP_LEVEL_DEFAULTS | top_level_user_arguments | {
             "BUDGET_PS": budget_ps,
             "CROSSING_TXT": "$(location %s/whole.txt)" % pm,
             "MAX_SKEW_PS": max_skew_ps,
@@ -876,7 +918,7 @@ def _crossing_report(stem, out, pm, top, budget_ps, plan_budget, crossing_data_m
         script = "@bazel-orfs//tools/carve:top_level.tcl",
         arguments = top_arguments,
         tags = local,
-        user_arguments = top_level_user_arguments | {
+        user_arguments = _TOP_LEVEL_DEFAULTS | top_level_user_arguments | {
             "CROSSING_SETS": "$(location :%s/sets.txt)" % out,
             "TOP_DIR": "$(location %s)" % top,
             "TOP_FROM": "grt",
@@ -894,7 +936,7 @@ def _crossing_report(stem, out, pm, top, budget_ps, plan_budget, crossing_data_m
         data = [sets, ":%s/sets.txt" % out],
         script = "@bazel-orfs//tools/carve:crossing_time_sets.tcl",
         tags = local,
-        user_arguments = {
+        user_arguments = _SETS_DEFAULTS | {
             "BUDGET_PS": budget_ps,
             "CROSSING_DATA_MIN_PS": crossing_data_min_ps,
             "CROSSING_SETS": "$(location :%s/sets.txt)" % out,

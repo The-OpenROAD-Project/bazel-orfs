@@ -89,8 +89,8 @@ proc within { small large } {
   return 1
 }
 
-set deep [unfirm::env_or TOP_UNFIRM_DEEP 0]
-set side [unfirm::env_or TOP_UNFIRM_SIDE both]
+set deep $::env(TOP_UNFIRM_DEEP)
+set side $::env(TOP_UNFIRM_SIDE)
 set groups [unfirm::read_ends $::env(TOP_UNFIRM)]
 set ends {}
 dict for { group its } $groups {

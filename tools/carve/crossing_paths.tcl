@@ -18,9 +18,10 @@ set period [get_property $clock period]
 # CROSSING_DATA_MIN_PS: also every crossing path needing more than this,
 # under the budget too, with its wire delay and both ends' places, for the
 # carve's offline model (a model fitted on the failing paths alone is
-# biased); the report itself keeps the paths over the budget only
+# biased); the report itself keeps the paths over the budget only; empty:
+# the budget
 set data_min $budget
-if { [info exists ::env(CROSSING_DATA_MIN_PS)] && $::env(CROSSING_DATA_MIN_PS) ne "" } {
+if { $::env(CROSSING_DATA_MIN_PS) ne "" } {
   set data_min [expr { min($budget, $::env(CROSSING_DATA_MIN_PS)) }]
 }
 set paths [find_timing_paths -path_delay max -group_path_count 1000000 \
