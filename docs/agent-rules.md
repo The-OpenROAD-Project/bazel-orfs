@@ -54,6 +54,28 @@ for SystemVerilog and parses at a few MB/s: XiangShan's flat core cost
 seven minutes of canonicalisation per synthesis on it, one on slang.
 The `prefer-slang` skill.
 
+## Tcl
+
+Tcl in a flow (bazel-orfs's own scripts, ORFS's `flow/scripts`, a
+consumer's) is written against ORFS's `docs/contrib/TclContract.md`.
+
+- Every variable a script reads has a default (`variables.yaml` for ORFS,
+  the rule or macro for bazel-orfs) and is read as plain `$::env(FOO)`.
+  No `env_var_equals`, `env_var_exists_and_non_empty`, `env_var_or_empty`
+  or `info exists ::env(...)` guards: they stand in for a missing default,
+  guard a path no CI runs, and hide bugs (`MATCH_CELL_FOOTPRINT` defaults
+  to `"0"`, which is non-empty, so its guard was always true). A missing
+  variable fails at the line that reads it.
+- A boolean is tested as `if { $::env(FLAG) }`, never `== 1`, `!= 0` or
+  `!= "0"`. Numbers are compared as numbers (`RECOVER_POWER != 0` is a
+  percentage, fine).
+- No C-isms: strings compare with `eq`/`ne` (`==` tries numbers first),
+  every `expr` is braced, `incr` not `set i [expr {$i + 1}]`,
+  `foreach`/`lmap` not `for {set i 0} ...` over a list, no trailing `;`,
+  no `c ? 1 : 0`.
+
+Why: easier to read, hard failures, and fewer squirrels for an AI to chase.
+
 ## Bumping
 
 `bazelisk run @bazel-orfs//:bump` rewrites the override shapes it
