@@ -25,7 +25,7 @@ source $::env(POWER_BASE_TCL)
 log_cmd report_power
 report_power -format json > $::env(VECTORLESS_POWER_JSON)
 
-if { ![info exists ::env(SAIF_SCOPE)] || $::env(SAIF_SCOPE) eq "" } {
+if { $::env(SAIF_SCOPE) eq "" } {
     error "SAIF_SCOPE is required to read the SAIF onto the linked design"
 }
 log_cmd read_saif -scope $::env(SAIF_SCOPE) $::env(SAIF_STIMULI)

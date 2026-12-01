@@ -28,7 +28,7 @@ source $::env(SCRIPTS_DIR)/read_liberty.tcl
 log_cmd read_db -hier $::env(ODB_FILE)
 log_cmd read_sdc $::env(RESULTS_DIR)/$::env(POWER_STAGE).sdc
 
-if { [info exists ::env(SPEF_PATHS_TCL)] && $::env(SPEF_PATHS_TCL) ne "" } {
+if { $::env(SPEF_PATHS_TCL) ne "" } {
     source $::env(SPEF_PATHS_TCL)
 } else {
     foreach file $::env(SPEFS_AND_NETLISTS) {
@@ -45,7 +45,7 @@ set_case_analysis 0 reset
 
 log_cmd report_checks
 
-if { ![info exists ::env(SAIF_SCOPE)] || $::env(SAIF_SCOPE) eq "" } {
+if { $::env(SAIF_SCOPE) eq "" } {
     error "SAIF_SCOPE is required to read the SAIF onto the linked design"
 }
 log_cmd read_saif -scope $::env(SAIF_SCOPE) $::env(SAIF_STIMULI)

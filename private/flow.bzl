@@ -35,8 +35,10 @@ load(
     "get_stage_args",
 )
 
-# Read only by mock_area.tcl and mock_pins.tcl, for the mocked variant.
-MOCK_PIN_VARIABLES = ("MOCK_AREA_PIN_EDGES", "MOCK_AREA_PIN_MARGIN")
+# Read only by mock_area.tcl and mock_pins.tcl, for the mocked variant,
+# with these defaults.
+MOCK_PIN_DEFAULTS = {"MOCK_AREA_PIN_EDGES": "2", "MOCK_AREA_PIN_MARGIN": "1.5"}
+MOCK_PIN_VARIABLES = tuple(MOCK_PIN_DEFAULTS.keys())
 
 def _strip_tool_kwargs(**kwargs):
     """Strip stage-only kwargs for non-stage targets (orfs_macro, orfs_arguments).
@@ -716,6 +718,8 @@ def orfs_flow(
     # every block re-floorplan when a parent changed the mock margin.
     mock_pin_arguments = {k: v for k, v in arguments.items() if k in MOCK_PIN_VARIABLES}
     arguments = {k: v for k, v in arguments.items() if k not in MOCK_PIN_VARIABLES}
+    if mock_area == "pins":
+        mock_pin_arguments = MOCK_PIN_DEFAULTS | mock_pin_arguments
 
     ilm_macros = macros
     macros = _macro_views(name, variant, macros, macro_view, kwargs)
