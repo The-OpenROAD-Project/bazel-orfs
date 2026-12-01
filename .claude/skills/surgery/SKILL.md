@@ -41,9 +41,7 @@ through that logic", it is not a placement problem.
 
 - **Look at the worst path's pins.** A path that enters a hardened block
   on an input pin and leaves on an output pin crosses an in2out arc of
-  the block's timing model. With odb-debug, `worst_paths` lists the pins;
-  the study in #1294 has a probe that names such blocks for every arm
-  (`test/pin_traps/probe.tcl`, `timing.in2out_blocks`).
+  the block's timing model. With odb-debug, `worst_paths` lists the pins.
 - **Look at what the boundaries hide.** A kept module (`SYNTH_KEEP_MODULES`,
   a hardened block) is a wall for constant propagation, ABC's
   restructuring and yosys's memory inference.

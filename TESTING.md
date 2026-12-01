@@ -41,8 +41,7 @@ Tests mock the external environment so they run in the Bazel sandbox.
 | `//:public_surface` | Check MODULE.bazel's dev/non-dev split against shipped files | `//test:public_surface_test` | Synthetic trees per rule; CI runs it on the real tree |
 | `//:klayout` | Launch KLayout viewer | `//test:klayout_wrapper_test` | Mock klayout on PATH |
 | `//:openroad` | Launch OpenROAD CLI | `//test:openroad_wrapper_test` | Mock openroad on PATH |
-| `//:plot_clock_period_tool` | Generate PPA plots from metrics | `//test:plot_clock_period_test` | Fixture YAML inputs, verify CSV/YAML output |
-| `//:monitor-test` | Monitor build progress | `//test:monitor_test_test` | (existing) |
+| `//:monitor-test` | Monitor build progress | `//:monitor-test-test` | (existing) |
 | `//pythonwrapper:python3` | Python wrapper for ORFS make | `//pythonwrapper:python3_test` | Run script, verify argv and yaml import |
 
 ### Contract
