@@ -85,6 +85,20 @@ class SmokeTest(unittest.TestCase):
             self.assertTrue(os.path.exists(os.path.join(dump["dir"], f)), f)
         self.assertEqual(dump["insts"], self.d.status()["insts"])
 
+    def test_net_info_names_the_driver(self):
+        # The first net with a cell output on it, and that output's pin.
+        name, driver = self.d.tcl(
+            'set r ""; foreach n [[ord::get_db_block] getNets] {'
+            " foreach it [$n getITerms] {"
+            ' if { $r eq "" && [$it getIoType] eq "OUTPUT" } {'
+            ' set r "[$n getName]\t[[$it getInst] getName]/[[$it getMTerm] getName]"'
+            " } } }; set r"
+        ).split("\t")
+        net = self.d.net_info(name)
+        self.assertEqual(net["name"], name)
+        self.assertEqual(net["driver"], driver)
+        self.assertGreater(net["pins"], 1)
+
     def test_timing_queries(self):
         s = self.d.status()
         if not s["timing"]:

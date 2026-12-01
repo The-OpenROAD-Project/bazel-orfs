@@ -192,7 +192,7 @@ proc od_net { name } {
   foreach it [$n getITerms] {
     set inst [$it getInst]
     lappend pins [od_jstr "[$inst getName]/[[$it getMTerm] getName]"]
-    if { [[$it getIoType] == "OUTPUT"] } { set driver "[$inst getName]/[[$it getMTerm] getName]" }
+    if { [$it getIoType] eq "OUTPUT" } { set driver "[$inst getName]/[[$it getMTerm] getName]" }
     set b [$inst getBBox]
     set x [expr { ([$b xMin] + [$b xMax]) / 2 }]
     set y [expr { ([$b yMin] + [$b yMax]) / 2 }]
