@@ -93,10 +93,10 @@ if { $::env(MOCK_AREA) eq "pins" } {
   # The pins go on MOCK_AREA_PIN_EDGES adjacent edges (mock_pins.tcl; 2 by
   # default, so the mock has an orientation), stacked on as many layers as
   # the flow gives place_pins for that edge direction.
-  set edges [expr { [info exists ::env(MOCK_AREA_PIN_EDGES)] ? int($::env(MOCK_AREA_PIN_EDGES)) : 2 }]
+  set edges [expr { int($::env(MOCK_AREA_PIN_EDGES)) }]
   set layers [expr { min([llength $::env(IO_PLACER_H)], [llength $::env(IO_PLACER_V)]) }]
   set pins [llength [$block getBTerms]]
-  set margin [expr { [info exists ::env(MOCK_AREA_PIN_MARGIN)] ? double($::env(MOCK_AREA_PIN_MARGIN)) : 1.5 }]
+  set margin [expr { double($::env(MOCK_AREA_PIN_MARGIN)) }]
   set perimeter [expr { $pins * $tracks * $pitch / double($layers) }]
   set side [expr { $margin * $perimeter / double($edges) }]
   set longest [expr { double(max([$die_bbox dx], [$die_bbox dy])) }]

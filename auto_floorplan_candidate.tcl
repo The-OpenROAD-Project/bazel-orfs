@@ -71,9 +71,7 @@ set ::env(CORE_UTILIZATION) $::env(AF_UTIL)
 set ::env(CORE_ASPECT_RATIO) $::env(AF_ASPECT)
 set ::env(CORE_MARGIN) $::env(AF_MARGIN)
 foreach v { DIE_AREA CORE_AREA FLOORPLAN_DEF FOOTPRINT } {
-  if { [info exists ::env($v)] } {
-    unset ::env($v)
-  }
+  unset -nocomplain ::env($v)
 }
 
 set af_t0 [clock milliseconds]
@@ -96,14 +94,10 @@ set af_t0 [clock milliseconds]
 set af_fixed_density [af_env AF_DENSITY ""]
 if { $af_fixed_density ne "" } {
   set ::env(PLACE_DENSITY) $af_fixed_density
-  if { [info exists ::env(PLACE_DENSITY_LB_ADDON)] } {
-    unset ::env(PLACE_DENSITY_LB_ADDON)
-  }
+  unset -nocomplain ::env(PLACE_DENSITY_LB_ADDON)
 } else {
   set ::env(PLACE_DENSITY_LB_ADDON) [af_env AF_ADDON 0.0]
-  if { [info exists ::env(PLACE_DENSITY)] } {
-    unset ::env(PLACE_DENSITY)
-  }
+  unset -nocomplain ::env(PLACE_DENSITY)
 }
 set ::af_used_density -1
 proc af_after_global_place { } {

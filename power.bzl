@@ -131,7 +131,9 @@ def power_data(
         saif,
         _POWER_BASE_TCL,
     ]
-    if spef_paths_tcl != None:
+    if spef_paths_tcl == None:
+        user_arguments["SPEF_PATHS_TCL"] = ""
+    else:
         user_arguments["SPEF_PATHS_TCL"] = "$(location {})".format(spef_paths_tcl)
         data.append(spef_paths_tcl)
     orfs_run(
@@ -192,7 +194,9 @@ def power_per_module(
         saif,
         _POWER_BASE_TCL,
     ]
-    if spef_paths_tcl != None:
+    if spef_paths_tcl == None:
+        user_arguments["SPEF_PATHS_TCL"] = ""
+    else:
         user_arguments["SPEF_PATHS_TCL"] = "$(location {})".format(spef_paths_tcl)
         data.append(spef_paths_tcl)
     orfs_run(

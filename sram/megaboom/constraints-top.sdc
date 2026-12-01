@@ -7,7 +7,7 @@ set reg2out_max 50
 set in2out_max 350
 
 if { [llength [all_registers]] > 0} {
-  source $env(PLATFORM_DIR)/constraints.sdc
+  source $::env(PLATFORM_DIR)/constraints.sdc
 } else {
   puts "The design is gutted when mocking floorplan"
 }

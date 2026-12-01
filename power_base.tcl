@@ -18,7 +18,8 @@
 #
 # Optional env:
 #   SPEF_PATHS_TCL         path to a Tcl snippet that reads SPEF files with
-#                          per-instance `-path` scoping. When set, the
+#                          per-instance `-path` scoping (power.bzl sets
+#                          it, empty by default). When non-empty, the
 #                          default `read_spef <file>` loop is replaced by
 #                          sourcing this file. Use when a design has
 #                          multiple SPEFs under different instance scopes
@@ -51,7 +52,7 @@ foreach file $::env(SPEFS_AND_NETLISTS) {
 log_cmd link_design $::env(DESIGN_NAME)
 log_cmd read_sdc $::env(RESULTS_DIR)/$::env(POWER_STAGE).sdc
 
-if { [info exists ::env(SPEF_PATHS_TCL)] && $::env(SPEF_PATHS_TCL) ne "" } {
+if { $::env(SPEF_PATHS_TCL) ne "" } {
     # Caller supplies per-instance SPEF scoping in a separate Tcl file.
     source $::env(SPEF_PATHS_TCL)
 } else {

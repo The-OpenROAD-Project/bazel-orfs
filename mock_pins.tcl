@@ -11,7 +11,7 @@
 #
 # Sourced by the mocked variant's floorplan through IO_CONSTRAINTS, so the
 # block's own constraints file is not read for the mock.
-set edges [expr { [info exists ::env(MOCK_AREA_PIN_EDGES)] ? int($::env(MOCK_AREA_PIN_EDGES)) : 2 }]
+set edges [expr { int($::env(MOCK_AREA_PIN_EDGES)) }]
 if { $edges != 4 } {
   set bottom {}
   set left {}
