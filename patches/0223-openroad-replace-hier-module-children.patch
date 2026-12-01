@@ -53,7 +53,7 @@ names are those of the design linked from Verilog with Outer_new in
 place. replace_hier_mod1-6, replace_hier_mod_report_checks,
 TestSwapMaster*, rsz's replace_arith_modules1-3 pass unchanged.
 
-The missing-mod-iterm error is ODB-0570, as in the upstream pull
+The missing-mod-iterm error is ODB-0574, as in the upstream pull
 request (OpenROAD#12352), which renumbered it from 0535 when
 dbJournal.cpp took 0535.
 
@@ -682,7 +682,7 @@ index 4c50db7f06..854393dc86 100644
 +                   new_net->getName());
 +      } else {
 +        logger->error(utl::ODB,
-+                      570,
++                      574,
 +                      "Module instance terminal {} cannot be connected to mod "
 +                      "net {} because it does not exist",
 +                      old_mod_iterm->getName(),
