@@ -169,11 +169,6 @@ def failing_checks(contexts: Sequence[dict]) -> List[str]:
     return failed
 
 
-def has_blocking_check_failure(contexts: Sequence[dict]) -> bool:
-    """Return True if any check failed, ignoring ``CI-Public/pr-merge``."""
-    return bool(failing_checks(contexts))
-
-
 def unanswered_review_thread_count(threads: Sequence[dict], author: str) -> int:
     author_low = author.lower()
     count = 0
@@ -187,10 +182,6 @@ def unanswered_review_thread_count(threads: Sequence[dict], author: str) -> int:
         if last_author.lower() != author_low:
             count += 1
     return count
-
-
-def has_unanswered_review_thread(threads: Sequence[dict], author: str) -> bool:
-    return unanswered_review_thread_count(threads, author) > 0
 
 
 def author_action_reasons(pr: dict, author: str) -> Tuple[str, ...]:

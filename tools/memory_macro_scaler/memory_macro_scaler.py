@@ -427,13 +427,6 @@ def predict_transition_ps(tech_nm):
     return 20.0 * (tech_nm / 45.0)
 
 
-def predict_clk_period_min_ps(*, rows, bits, ports_key, kind, tech_nm):
-    """Min clock period = access + setup + margin."""
-    return predict_access_time_ps(
-        rows=rows, bits=bits, ports_key=ports_key, kind=kind, tech_nm=tech_nm
-    ) + 2 * predict_setup_ps(tech_nm)
-
-
 def predict_read_energy_fj(*, rows, bits, ports_key, kind, tech_nm):
     """Predicted dynamic energy per read access, in femtojoules.
 
