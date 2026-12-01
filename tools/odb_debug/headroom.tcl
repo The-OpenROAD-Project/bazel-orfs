@@ -306,9 +306,9 @@ proc hr_skew { {ends 0} {hold 1} {iters 60} {blocks {}} {seconds 0} } {
     }
   }
   # back to the best round, measured in full
-  for { set i 0 } { $i < $n } { incr i } {
-    if { [lindex $delta $i] != [lindex $best_delta $i] } {
-      hr_set_latency [lindex $flops $i] [lindex $best_delta $i]
+  foreach flop $flops d $delta bd $best_delta {
+    if { $d != $bd } {
+      hr_set_latency $flop $bd
     }
   }
   set delta $best_delta
@@ -318,8 +318,8 @@ proc hr_skew { {ends 0} {hold 1} {iters 60} {blocks {}} {seconds 0} } {
   if { $best > $start } {
     # moving nothing is a skew too: the rounds' best was worse in full,
     # so every flop goes back to its own arrival
-    for { set i 0 } { $i < $n } { incr i } {
-      if { [lindex $delta $i] != 0 } { hr_set_latency [lindex $flops $i] 0.0 }
+    foreach flop $flops d $delta {
+      if { $d != 0 } { hr_set_latency $flop 0.0 }
     }
     set best $start
     set best_pd $pd
@@ -334,12 +334,11 @@ proc hr_skew { {ends 0} {hold 1} {iters 60} {blocks {}} {seconds 0} } {
   set moved_parent 0
   set moved_block 0
   set by_inst [dict create]
-  for { set i 0 } { $i < $n } { incr i } {
-    set v [lindex $delta $i]
+  foreach flop $flops v $delta {
     set dmin [expr { min($dmin, $v) }]
     set dmax [expr { max($dmax, $v) }]
     if { abs($v) <= 1e-4 * $p } { continue }
-    set pin [get_full_name [lindex $flops $i 0]]
+    set pin [get_full_name [lindex $flop 0]]
     if { [hr_in_blocks $pin $blocks] } {
       incr moved_block
     } else {

@@ -54,7 +54,7 @@ if { $design_stage >= 6 && [file exists $::env(RESULTS_DIR)/6_final.spef] } {
 } else {
     set parasitics "set_wire_rc"
 }
-set propagated [expr { $design_stage >= 4 ? 1 : 0 }]
+set propagated [expr { $design_stage >= 4 }]
 
 # The one copy of the sampling logic, shared with the estimation ladder:
 # a study comparing spreads across ensembles is only as good as the
