@@ -38,20 +38,18 @@ synth -run :fine
 # modules where ORFS keeps a handful. Diverging from ORFS here changes
 # the netlist every hierarchical ORFS design gets under bazel.
 #
+# ORFS defaults SYNTH_MINIMUM_KEEP_SIZE to 0.
+#
 # convert_liberty_areas is a proc from ORFS's synth_preamble.tcl that
 # feeds liberty cell areas into the estimate; guarded so the block
 # also runs where the preamble is not sourced (the unit tests drive
 # these scripts on bare yosys), falling back to yosys's gate counts.
-if { [env_var_exists_and_non_empty SYNTH_MINIMUM_KEEP_SIZE] } {
-  set ungroup_threshold $::env(SYNTH_MINIMUM_KEEP_SIZE)
-  puts "Keep modules above estimated size of $ungroup_threshold gate equivalents"
-  if { [info commands convert_liberty_areas] ne "" } {
-    convert_liberty_areas
-  }
-  keep_hierarchy -min_cost $ungroup_threshold
-} else {
-  keep_hierarchy
+set ungroup_threshold $::env(SYNTH_MINIMUM_KEEP_SIZE)
+puts "Keep modules above estimated size of $ungroup_threshold gate equivalents"
+if { [info commands convert_liberty_areas] ne "" } {
+  convert_liberty_areas
 }
+keep_hierarchy -min_cost $ungroup_threshold
 
 # Save RTLIL checkpoint after keep_hierarchy decisions.
 # The kept module list (kept_modules.json) is extracted separately

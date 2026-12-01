@@ -10,7 +10,7 @@
 #   MODULE_MEMORIES_JSON  - where the netlist JSON goes
 
 set slice $::env(MODULE_VERILOG_SLICE)
-set blackboxes [expr { [info exists ::env(MODULE_BLACKBOXES)] ? $::env(MODULE_BLACKBOXES) : {} }]
+set blackboxes $::env(MODULE_BLACKBOXES)
 
 set stubs {}
 set fp [open $slice r]

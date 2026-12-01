@@ -1670,7 +1670,10 @@ def _yosys_parallel_synth(ctx, config, canon_output, synth_outputs, synth_logs, 
             )
             memory_goals = []
             memory_args = []
-            memory_env = {}
+
+            # Empty: the slice has no memories of its own
+            # (synth_canonicalize_slice.tcl).
+            memory_env = {"MODULE_MEMORIES_DIR": ""}
             memory_inputs = []
             memory_outputs = []
             if slice_regfiles:
