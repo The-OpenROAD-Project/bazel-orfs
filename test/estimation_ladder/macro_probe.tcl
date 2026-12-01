@@ -47,10 +47,12 @@ foreach inst [$blk getInsts] {
     if { [[$inst getMaster] isBlock] } { lappend macros $inst }
 }
 set overlaps 0
-for {set i 0} {$i < [llength $macros]} {incr i} {
-    for {set j [expr {$i+1}]} {$j < [llength $macros]} {incr j} {
-        set a [[lindex $macros $i] getBBox]
-        set b [[lindex $macros $j] getBBox]
+set rest $macros
+foreach ma $macros {
+    set rest [lrange $rest 1 end]
+    foreach mb $rest {
+        set a [$ma getBBox]
+        set b [$mb getBBox]
         if { [$a xMin] < [$b xMax] && [$b xMin] < [$a xMax] &&
              [$a yMin] < [$b yMax] && [$b yMin] < [$a yMax] } { incr overlaps }
     }

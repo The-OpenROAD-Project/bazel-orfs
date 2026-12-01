@@ -160,10 +160,10 @@ foreach macro $macros {
 # a halo or a misplaced macro
 set boxes {}
 foreach row [$block getRows] { lappend boxes [$row getBBox] }
-for { set i 0 } { $i < [llength $boxes] } { incr i } {
-  set a [lindex $boxes $i]
-  for { set j [expr { $i + 1 }] } { $j < [llength $boxes] } { incr j } {
-    set b [lindex $boxes $j]
+set rest $boxes
+foreach a $boxes {
+  set rest [lrange $rest 1 end]
+  foreach b $rest {
     if {
       [$a yMin] == [$b yMin] && [$a xMin] < [$b xMax] && [$b xMin] < [$a xMax]
     } {

@@ -139,7 +139,7 @@ proc ms_macros_json { } {
  \"w\": [expr {[$master getWidth] / $dbu}],\
  \"h\": [expr {[$master getHeight] / $dbu}],\
  \"orient\": \"[$inst getOrient]\",\
- \"placed\": [expr {[$inst isPlaced] ? 1 : 0}]}"
+ \"placed\": [$inst isPlaced]}"
     }
     return "{\n[join $entries ",\n"]\n}"
 }

@@ -122,19 +122,22 @@ proc keep_census {} {
         census_add macro $key $excess
       }
     }
-    for { set i 0 } { $i < [llength $chain] } { incr i } {
-      lassign [lindex $chain $i] k own delay
+    set before {}
+    foreach link $chain {
+      lassign $link k own delay
       if { $k eq "logic" } {
         # the path counts once per instance, its delay there in full
-        set n [expr { [dict exists $seen i$own] ? 0 : 1 }]
+        set n [expr { ![dict exists $seen i$own] }]
         dict set seen i$own 1
         set c 0
         set s 0
         if { [dict exists $inside $own] } { lassign [dict get $inside $own] c s }
         dict set inside $own [list [expr { $c + $n }] [expr { $s + $delay }]]
       }
-      if { $i == 0 } { continue }
-      lassign [lindex $chain [expr { $i - 1 }]] pk pown
+      set prev $before
+      set before $link
+      if { [llength $prev] == 0 } { continue }
+      lassign $prev pk pown
       if { $k ne "logic" || $pk ne "logic" } { continue }
       set a [lindex $pown 0]
       set b [lindex $own 0]
