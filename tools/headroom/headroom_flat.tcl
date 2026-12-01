@@ -7,8 +7,10 @@
 #   STA_DIR=<dir with each part's .v (blocks prefixed by sta_prefix.py),
 #   .spef, .sdc, _libs.tar> STA_PARENT=<module> STA_PARTS="<parent> <block>..."
 #   STA_WIRES=1|0 HR_TCL=<headroom.tcl> HR_ENDS=0 HR_TARGET=0 HR_OUT=<file>
-#   [HR_PERIOD_ONLY=1, the period alone]
-#   [HR_CLASSES=<classify.tcl>] sta -exit headroom_flat.tcl
+#   HR_PERIOD_ONLY=1|0 (1: the period alone)
+#   HR_CLASSES=<classify.tcl>|"" HR_REPORT=<script>|"" sta -exit headroom_flat.tcl
+#
+# orfs_headroom (private/headroom.bzl) sets every one of them.
 #
 # STA_WIRES=0 reads no SPEF: the period then is the zero-wire floor, and
 # that is all it reports. The output is one JSON object; what it means:
@@ -18,9 +20,9 @@ set dir $::env(STA_DIR)
 set parent $::env(STA_PARENT)
 set parts $::env(STA_PARTS)
 set blocks [lsearch -all -inline -not -exact $parts $parent]
-set ends [expr { [info exists ::env(HR_ENDS)] ? $::env(HR_ENDS) : 0 }]
-set wires [expr { ![info exists ::env(STA_WIRES)] || $::env(STA_WIRES) }]
-if { [info exists ::env(HR_TARGET)] } { set ::hr_target $::env(HR_TARGET) }
+set ends $::env(HR_ENDS)
+set wires $::env(STA_WIRES)
+set ::hr_target $::env(HR_TARGET)
 
 # every part's liberty once, except a block's own abstract: its cells are
 # the block's netlist now
@@ -64,7 +66,7 @@ set_propagated_clock [all_clocks]
 
 # HR_CLASSES names classify.tcl: classify every reg2reg endpoint's worst
 # path by where it runs (orfs_headroom's <name>_classes) and stop
-if { [info exists ::env(HR_CLASSES)] && $::env(HR_CLASSES) ne "" } {
+if { $::env(HR_CLASSES) ne "" } {
   source $::env(HR_CLASSES)
   set where {}
   foreach b $blocks {
@@ -81,7 +83,7 @@ if { [info exists ::env(HR_CLASSES)] && $::env(HR_CLASSES) ne "" } {
 # HR_REPORT names a design's own script (orfs_headroom's reports): it
 # defines hr_report, called with every block instance and its block and
 # the parent's name on the stitched design, whose lines it returns
-if { [info exists ::env(HR_REPORT)] && $::env(HR_REPORT) ne "" } {
+if { $::env(HR_REPORT) ne "" } {
   source $::env(HR_REPORT)
   set where {}
   foreach b $blocks {
@@ -123,7 +125,7 @@ proc emit { out } {
 }
 emit $out
 # HR_PERIOD_ONLY=1: the stitched period is all that is asked
-if { [info exists ::env(HR_PERIOD_ONLY)] && $::env(HR_PERIOD_ONLY) } {
+if { $::env(HR_PERIOD_ONLY) } {
   lappend out "\"seconds\":[expr { [clock seconds] - $t0 }]"
   emit $out
   exit
