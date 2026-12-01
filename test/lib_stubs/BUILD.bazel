@@ -1,0 +1,97 @@
+# macro_lib_stubs on a toy: StubToyTop places two StubToyBlock abstracts,
+# whose liberty has combinational (a, b -> y) and register (d -> q) arcs,
+# under the platform SDC's group_path and set_max_delay over all_registers.
+# The flow runs on the full models and on the stubs, and
+# lib_stubs_identical_test asserts synthesis, floorplan and place wrote the
+# same files.
+load("@bazel-orfs//:openroad.bzl", "orfs_flow")
+load("@rules_python//python:defs.bzl", "py_test")
+
+TOY_ARGUMENTS = {
+    "GLOBAL_PLACEMENT_ARGS": "-overflow 0.2",
+    "GND_NETS_VOLTAGES": "",
+    "GPL_ROUTABILITY_DRIVEN": "0",
+    "GPL_TIMING_DRIVEN": "0",
+    "PLACE_DENSITY": "0.65",
+    "PLACE_PINS_ARGS": "-min_distance 1 -min_distance_in_tracks",
+    "PWR_NETS_VOLTAGES": "",
+    "SKIP_CTS_REPAIR_TIMING": "1",
+    "SKIP_FLOORPLAN_REPAIR_TIMING": "1",
+    "SKIP_INCREMENTAL_REPAIR": "1",
+    "SKIP_REPORT_METRICS": "1",
+}
+
+orfs_flow(
+    name = "StubToyBlock",
+    abstract_stage = "place",
+    arguments = TOY_ARGUMENTS | {
+        "CORE_AREA": "1 1 9 9",
+        "DIE_AREA": "0 0 10 10",
+        "PDN_TCL": "$(PLATFORM_DIR)/openRoad/pdn/BLOCK_grid_strategy.tcl",
+    },
+    sources = {"SDC_FILE": [":constraints.sdc"]},
+    tags = ["manual"],
+    verilog_files = ["lib_stubs_toy.sv"],
+)
+
+[
+    orfs_flow(
+        name = "StubToyTop",
+        arguments = TOY_ARGUMENTS | {
+            "CORE_AREA": "2 2 118 118",
+            "DIE_AREA": "0 0 120 120",
+            "PDN_TCL": "$(PLATFORM_DIR)/openRoad/pdn/BLOCKS_grid_strategy.tcl",
+        },
+        last_stage = "place",
+        macro_lib_stubs = stubs,
+        macros = [":StubToyBlock_generate_abstract"],
+        sources = {"SDC_FILE": [":constraints.sdc"]},
+        tags = ["manual"],
+        variant = variant,
+        verilog_files = ["lib_stubs_toy.sv"],
+    )
+    for variant, stubs in [
+        ("full", False),
+        ("stubs", True),
+    ]
+]
+
+STAGES = [
+    "synth",
+    "floorplan",
+    "place",
+]
+
+[
+    filegroup(
+        name = "StubToyTop_{}_{}_files".format(variant, stage),
+        srcs = [":StubToyTop_{}_{}".format(variant, stage)],
+        tags = ["manual"],
+    )
+    for variant in [
+        "full",
+        "stubs",
+    ]
+    for stage in STAGES
+]
+
+py_test(
+    name = "lib_stubs_identical_test",
+    srcs = ["lib_stubs_identical_test.py"],
+    args = [
+        "$(rootpaths :StubToyTop_{}_{}_files)".format(variant, stage)
+        for variant in [
+            "full",
+            "stubs",
+        ]
+        for stage in STAGES
+    ],
+    data = [
+        ":StubToyTop_{}_{}_files".format(variant, stage)
+        for variant in [
+            "full",
+            "stubs",
+        ]
+        for stage in STAGES
+    ],
+)
