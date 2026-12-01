@@ -30,7 +30,7 @@ proc dump_macros { tag } {
 
 dump_macros after_floorplan
 
-if { $::env(DO_MACRO_PLACE) == 1 } {
+if { $::env(DO_MACRO_PLACE) } {
     set mp_args [list -target_util [place_density_with_lb_addon]]
     append_env_var mp_args RTLMP_MIN_CHANNEL_SIZE -min_channel_size 1
     rtl_macro_placer {*}$mp_args

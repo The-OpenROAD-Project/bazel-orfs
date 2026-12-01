@@ -4,7 +4,7 @@
 # refuses macros whose bounding boxes overlap (MPL-0041), and the
 # parent's box holds its notch: the macros are placed through the
 # database directly, fixed, and the router sees their real shapes.
-# PARENT_Y, when set, lifts them all that far off the die's bottom edge,
+# PARENT_Y, when not 0, lifts them all that far off the die's bottom edge,
 # over a strip of the top level's own rows (core_rows.tcl), and the
 # routing tracks with them, so the macros' pins stay on the top level's
 # grid; the top level's own cells, if any, are placed in a region that is
@@ -16,7 +16,7 @@ proc at { inst x y } {
   $inst setOrient R0
   $inst setPlacementStatus FIRM
 }
-set py [expr { [info exists ::env(PARENT_Y)] ? int(round($::env(PARENT_Y) * $dbu)) : 0 }]
+set py [expr { int(round($::env(PARENT_Y) * $dbu)) }]
 at [$block findInst $::env(PARENT_INST)] 0 $py
 set x0 [expr { int(round($::env(NOTCH_X0) * $dbu)) }]
 set y1 [expr { $py + int(round($::env(NOTCH_Y1) * $dbu)) }]

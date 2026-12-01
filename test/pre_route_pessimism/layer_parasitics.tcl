@@ -22,15 +22,8 @@
 # account for a difference between arms.
 source $::env(PLATFORM_DIR)/setRC.tcl
 
-if { ![info exists ::env(WIREBOUND_WIRE_RC_LAYER)]
-     || $::env(WIREBOUND_WIRE_RC_LAYER) eq "" } {
-    # No override: the platform's own choice stands, and this file is a
-    # no-op wrapper. Reported rather than silent, so a run cannot appear
-    # to be an arm of the sweep when it is the control.
-    puts "WIRE_RC layer=platform (no override)"
-    return
-}
-
+# Every arm that installs this file names its layer (the rc_* arms in
+# BUILD.bazel); the control is the stock flow, without this file.
 set layer $::env(WIREBOUND_WIRE_RC_LAYER)
 
 # Fail if the layer does not exist. A typo'd layer name would otherwise

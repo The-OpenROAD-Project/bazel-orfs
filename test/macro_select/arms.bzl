@@ -183,6 +183,8 @@ def channel_arm(pins, gap_um, margin = 3.0):
         script = ":route0.tcl",
         sources = top_sources,
         user_arguments = {
+            # no congestion report: route0.tcl's JSON only
+            "CONGESTION_REPORT": "",
             "OUTPUT_JSON": "$(location route0_" + name + ".json)",
         },
         variant = name,
