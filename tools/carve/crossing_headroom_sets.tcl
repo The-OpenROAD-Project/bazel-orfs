@@ -6,7 +6,7 @@
 #
 #   CROSSING_SETS   the sets file (crossing_plan.tcl), one set per line
 #   SETS_DIR        their designs: set.<n>.odb, .sdc, .spef
-#   CROSSING_TXT    the reports, CROSSING_TXT.<n>; under Bazel
+#   CROSSING_TXT    the reports, CROSSING_TXT.<n>; empty:
 #                   RUN_OUTPUT_DIR/cross.txt.<n>
 #   CROSSING_TIME   crossing_headroom.tcl
 #   HR_SETS         the set numbers to measure; empty: every set
@@ -18,13 +18,13 @@ foreach line [split [read $f] "\n"] {
   }
 }
 close $f
-if { [info exists ::env(CROSSING_TXT)] && $::env(CROSSING_TXT) ne "" } {
+if { $::env(CROSSING_TXT) ne "" } {
   set crossing_txt $::env(CROSSING_TXT)
 } else {
   set crossing_txt $::env(RUN_OUTPUT_DIR)/cross.txt
 }
 set which [lsearch -all $sets *]
-if { [info exists ::env(HR_SETS)] && [string trim $::env(HR_SETS)] ne "" } {
+if { [string trim $::env(HR_SETS)] ne "" } {
   set which $::env(HR_SETS)
 }
 foreach n $which {

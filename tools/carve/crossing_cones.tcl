@@ -30,11 +30,8 @@
 # included: the design is only timed from here on. The search is
 # OpenROAD's crossing_cones (dbSta.i in the carve's OpenROAD); in Tcl it
 # spent minutes in SWIG per million nets.
-set parent [env_var_or_empty PARENT_INST]
-if { $parent eq "" } {
-  set parent u_parent
-}
-set needs [lassign [sta::crossing_cones $::env(CONE_MACROS) $parent 0] seeds kept before]
+set needs [lassign [sta::crossing_cones $::env(CONE_MACROS) $::env(PARENT_INST) 0] \
+  seeds kept before]
 puts "crossing_cones: $seeds crossing nets, $kept of $before instances kept ($::env(CONE_MACROS))"
 if { [llength $needs] } {
   # a path into these blocks has a signature another set holds

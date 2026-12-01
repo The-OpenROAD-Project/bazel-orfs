@@ -8,20 +8,19 @@
 #   SET_ODB   the set's design
 #   CROSSING_TXT       the report (crossing_paths.tcl)
 #   CROSSING_PATHS     that script
-#   TOP_PARASITICS     global_routing (default) or placement
+#   SET_SPEF           the set's parasitics
+#   CONE_MACROS        the set's macros
+#   PARENT_INST        the parent's instance
+#   TOP_MEMORY         1: resident memory after each phase
 source $::env(SCRIPTS_DIR)/load.tcl
 # ORFS's own loading, libraries, derating and layer RC as every stage's,
 # from the set's directory
-# the set's design, its parasitics read in (SET_SPEF) or estimated here
+# the set's design, its parasitics read in (SET_SPEF)
 set ::env(RESULTS_DIR) [file dirname $::env(SET_ODB)]
 load_design [file tail $::env(SET_ODB)]
-set parasitics [env_var_or_empty TOP_PARASITICS]
-if { $parasitics eq "" } {
-  set parasitics global_routing
-}
 # TOP_MEMORY: resident memory after each phase, to see what to prune
 proc memory { phase } {
-  if { ![info exists ::env(TOP_MEMORY)] } { return }
+  if { !$::env(TOP_MEMORY) } { return }
   set f [open /proc/self/status]
   foreach line [split [read $f] "\n"] {
     if { [string match "VmRSS:*" $line] || [string match "VmHWM:*" $line] } {
@@ -34,28 +33,19 @@ proc memory { phase } {
 }
 memory loaded
 set_propagated_clock [all_clocks]
-if { [info exists ::env(SET_SPEF)] } {
-  log_cmd read_spef $::env(SET_SPEF)
-} else {
-  log_cmd estimate_parasitics -$parasitics
-}
+log_cmd read_spef $::env(SET_SPEF)
 memory parasitics
 # CONE_MACROS, the set's: the registers no crossing path starts at, the
 # side inputs' fan-in, start false paths, so the search propagates no
 # arrivals from them (crossing_cones' false_starts)
-if { [env_var_exists_and_non_empty CONE_MACROS] } {
-  set parent [env_var_or_empty PARENT_INST]
-  if { $parent eq "" } {
-    set parent u_parent
-  }
-  set needs [lassign [sta::crossing_cones $::env(CONE_MACROS) $parent 1 1] seeds kept before]
-  puts "crossing_cones: $seeds crossing nets, $kept of $before instances kept,\
-    [lindex $needs end] of them side-only starts, false paths"
-}
+set needs [lassign [sta::crossing_cones $::env(CONE_MACROS) $::env(PARENT_INST) 1 1] \
+  seeds kept before]
+puts "crossing_cones: $seeds crossing nets, $kept of $before instances kept,\
+  [lindex $needs end] of them side-only starts, false paths"
 # required times are found for the reported endpoints only, by the
 # report; finding them everywhere (sta::find_requireds) took set 0 of
 # XSTile from 33 to 61 GB in CRPR
-if { [info exists ::env(TOP_MEMORY)] } {
+if { $::env(TOP_MEMORY) } {
   sta::find_delays
   memory delays
   # arrivals alone, before the report enumerates paths: which of the two

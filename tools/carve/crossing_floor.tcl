@@ -21,7 +21,8 @@
 #   BUDGET_PS, CROSSING_DATA_MIN_PS     as crossing_paths.tcl: every
 #                   crossing end over the smaller of the two is a row
 #   FLOOR_CONTROL   1: the control, the signal wires as placed in the
-#                   second reading too, which must then equal the first
+#                   second reading too, which must then equal the first;
+#                   0: the floor
 #   CROSSING_TXT    the report: two comment lines, then one row per
 #                   crossing end, worst as placed first, its fields
 #                   separated by tabs:
@@ -44,32 +45,20 @@
 #   endpoint, end_x end_y   the end: its pin's name and its cell's place,
 #                   um; several registers can share a report name
 source $::env(SCRIPTS_DIR)/load.tcl
-set control [env_var_or_empty FLOOR_CONTROL]
-if { $control ne "" && $control ne "1" } {
-  utl::error FLW 131 "crossing_floor: FLOOR_CONTROL is 1 (the control) or empty, not $control"
-}
 set ::env(RESULTS_DIR) [file dirname $::env(SET_ODB)]
 load_design [file tail $::env(SET_ODB)]
 set_propagated_clock [all_clocks]
 # the clock network's nets, found before any wire changes
 set clock_nets [sta::find_all_clk_nets]
 log_cmd estimate_parasitics -placement
-if { [env_var_exists_and_non_empty CONE_MACROS] } {
-  set parent [env_var_or_empty PARENT_INST]
-  if { $parent eq "" } {
-    set parent u_parent
-  }
-  set needs [lassign [sta::crossing_cones $::env(CONE_MACROS) $parent 1 1] seeds kept before]
-  puts "crossing_cones: $seeds crossing nets, $kept of $before instances kept,\
-    [lindex $needs end] of them side-only starts, false paths"
-}
+set needs [lassign [sta::crossing_cones $::env(CONE_MACROS) $::env(PARENT_INST) 1 1] \
+  seeds kept before]
+puts "crossing_cones: $seeds crossing nets, $kept of $before instances kept,\
+  [lindex $needs end] of them side-only starts, false paths"
 
 set budget $::env(BUDGET_PS)
 set period [get_property [lindex [all_clocks] 0] period]
-set data_min $budget
-if { [env_var_exists_and_non_empty CROSSING_DATA_MIN_PS] } {
-  set data_min [expr { min($budget, $::env(CROSSING_DATA_MIN_PS)) }]
-}
+set data_min [expr { min($budget, $::env(CROSSING_DATA_MIN_PS)) }]
 
 # crossing_paths.tcl's macro of a pin: its instance name's first level
 proc macro_of { pin } {
@@ -142,11 +131,11 @@ set placed [floor_reading $period $data_min]
 puts "crossing_floor: as placed, [dict size $placed] crossing ends over\
   $data_min ps, worst [floor_worst $placed], [expr { [clock seconds] - $t0 }] s"
 
-if { $control eq "" } {
+if { $::env(FLOOR_CONTROL) } {
+  set mode control
+} else {
   set mode floor
   set_wire_rc -signal -resistance 1e-9 -capacitance 1e-9
-} else {
-  set mode control
 }
 log_cmd estimate_parasitics -placement
 # the platform's RC back, as load_design set it, and the clock network

@@ -23,15 +23,9 @@ set ::env(RESULTS_DIR) [file dirname $::env(SET_ODB)]
 load_design [file tail $::env(SET_ODB)]
 set_propagated_clock [all_clocks]
 read_spef $::env(SET_SPEF)
-if { [env_var_exists_and_non_empty CONE_MACROS] } {
-  set parent [env_var_or_empty PARENT_INST]
-  if { $parent eq "" } {
-    set parent u_parent
-  }
-  sta::crossing_cones $::env(CONE_MACROS) $parent 1 1
-}
+sta::crossing_cones $::env(CONE_MACROS) $::env(PARENT_INST) 1 1
 set budget $::env(BUDGET_PS)
-set hold_to [expr { [env_var_exists_and_non_empty HOLD_TO] ? $::env(HOLD_TO) : 0 }]
+set hold_to $::env(HOLD_TO)
 
 # crossing_paths.tcl's macro of a pin: its instance name's first level
 proc macro_of { pin } {

@@ -35,10 +35,12 @@
 # the crossing report. Under Bazel (parent_macro.bzl) the run writes only
 # its last step's design and .sdc to its output directory
 # (RUN_OUTPUT_DIR), and TOP_DIR names the directory a later run resumes
-# from. A variable is read only in the step that uses it.
+# from. A variable is read only in the step that uses it. Each of the
+# Top's own variables below has its default in parent_macro.bzl
+# (_TOP_LEVEL_DEFAULTS, _UNFIRM_DEFAULTS) and is read plainly.
 #
-#   TOP_UNFIRM         the ends file (crossing_ends' ends.tsv); empty or
-#                      unset: the firm pass, no place step
+#   TOP_UNFIRM         the ends file (crossing_ends' ends.tsv); empty:
+#                      the firm pass, no place step
 #   UNFIRM_TCL         unfirm.tcl, sourced when TOP_UNFIRM is set
 #   TOP_UNFIRM_DEEP    place: registers deep past the paths' own (0)
 #   TOP_UNFIRM_SIDE    place: the side the depth is taken on, both
@@ -61,21 +63,18 @@
 #   BUDGET_PS          the crossing report's budget
 #   CROSSING_TXT       the crossing report (crossing_paths.tcl); none
 #                      and no CROSSING_SETS: route only, time nothing
-#   TOP_DIR            the directory TOP_FROM reads, RESULTS_DIR by default
+#   TOP_DIR            the directory TOP_FROM reads; empty: RESULTS_DIR
 #   CLOCK_CHECK, CROSSING_PATHS, CROSSING_CONES  the scripts
 #   CROSSING_SETS, CROSSING_JOBS  time sets of macros apart (below)
 source $::env(SCRIPTS_DIR)/load.tcl
 
 set steps {floorplan place tree cts grt}
-set from [env_var_or_empty TOP_FROM]
-if { $from eq "" } {
-  set from floorplan
-}
+set from $::env(TOP_FROM)
 if { $from ni $steps } {
   utl::error FLW 27 "top_level: TOP_FROM $from is none of $steps"
 }
 set todo [lrange $steps [expr { [lsearch -exact $steps $from] + 1 }] end]
-set to [env_var_or_empty TOP_TO]
+set to $::env(TOP_TO)
 if { $to ne "" } {
   if { $to ni $steps } {
     utl::error FLW 29 "top_level: TOP_TO $to is none of $steps"
@@ -89,7 +88,7 @@ if { $to ne "" } {
 # the step whose design the run hands on
 set last_step [lindex $todo end]
 
-set unfirm [env_var_or_empty TOP_UNFIRM]
+set unfirm $::env(TOP_UNFIRM)
 if { $unfirm ne "" } {
   source $::env(UNFIRM_TCL)
 } elseif { $last_step eq "place" } {
@@ -105,7 +104,7 @@ if { "place" in $todo && $unfirm ne "" && $last_step ne "place" } {
 }
 
 set odbs {floorplan 2_floorplan.odb place 3_top_place.odb tree 4_top_cts_tree.odb cts 4_top_cts.odb grt 5_top_grt.odb}
-if { [env_var_exists_and_non_empty TOP_DIR] } {
+if { $::env(TOP_DIR) ne "" } {
   set ::env(RESULTS_DIR) $::env(TOP_DIR)
 }
 # every checkpoint's .sdc is a copy of the floorplan's (top_checkpoint)
@@ -133,7 +132,7 @@ proc top_checkpoint { step odb } {
 
 if { "place" in $todo && $unfirm ne "" } {
   set before [unfirm::apply [unfirm::read_ends $unfirm] \
-    [unfirm::env_or TOP_UNFIRM_DEEP 0] [unfirm::env_or TOP_UNFIRM_SIDE both]]
+    $::env(TOP_UNFIRM_DEEP) $::env(TOP_UNFIRM_SIDE)]
   unfirm::placed [unfirm::place] $before
   top_checkpoint place 3_top_place.odb
 }
@@ -149,7 +148,7 @@ if { "cts" in $todo } {
   # only the clock tree's buffers and the placed unfirmed cells move: the
   # diamond legaliser seats them, the negotiation one repainted 9.4 M fixed
   # cells for over 35 minutes
-  log_cmd detailed_placement -use_diamond_legalizer {*}[env_var_or_empty TOP_DPL_ARGS]
+  log_cmd detailed_placement -use_diamond_legalizer {*}$::env(TOP_DPL_ARGS)
   # the cells it can move; the fixed ones are their macros' (on XSTile a
   # register file of Ftq's fails the padding check, inside Ftq)
   log_cmd check_placement -placeable -verbose
@@ -167,13 +166,9 @@ if { "grt" in $todo } {
   # macros' own kept guides meet (XSTile: 4,200 to 7,200 on edges of 4,000
   # along Bpu's and Ftq's row), which no rip-up of the top level's nets
   # moves; 30 iterations would take hours on it
-  set iterations [env_var_or_empty TOP_GRT_ITERATIONS]
-  if { $iterations eq "" } {
-    set iterations 0
-  }
   # the Top never reroutes incrementally; GLOBAL_ROUTE_ARGS is not
   # substituted here, so the backing file is named in the call itself
-  log_cmd global_route -congestion_iterations $iterations -no_incremental \
+  log_cmd global_route -congestion_iterations $::env(TOP_GRT_ITERATIONS) -no_incremental \
     -backing_file $::env(OBJECTS_DIR)/grt.grid {*}$::env(GLOBAL_ROUTE_ARGS)
   top_checkpoint grt 5_top_grt.odb
   # the unfirm dropped the route of every net on an unfirmed cell; global
@@ -186,18 +181,12 @@ if { "grt" in $todo } {
 # XSTile's top level ran out of memory timing on global-routing
 # parasitics, 8.7 M nets' RC networks, past 62 GB and 220 GB of swap;
 # TOP_PARASITICS=placement times it on placement's estimate instead
-set parasitics [env_var_or_empty TOP_PARASITICS]
-if { $parasitics eq "" } {
-  set parasitics global_routing
-}
+set parasitics $::env(TOP_PARASITICS)
 
-if {
-  ![env_var_exists_and_non_empty CROSSING_SETS]
-  && ![env_var_exists_and_non_empty CROSSING_TXT]
-} {
+if { $::env(CROSSING_SETS) eq "" && $::env(CROSSING_TXT) eq "" } {
   return
 }
-if { ![env_var_exists_and_non_empty CROSSING_SETS] } {
+if { $::env(CROSSING_SETS) eq "" } {
   set_propagated_clock [all_clocks]
   log_cmd estimate_parasitics -$parasitics
   source $::env(CLOCK_CHECK)
@@ -223,23 +212,19 @@ foreach line [split [read $f] "\n"] {
   }
 }
 close $f
-set jobs [env_var_or_empty CROSSING_JOBS]
-if { $jobs eq "" } {
-  set jobs 1
-}
-set crossing_txt [env_var_or_empty CROSSING_TXT]
+set crossing_txt $::env(CROSSING_TXT)
 # under Bazel the sets are written to the run's output directory
 if {
-  ![env_var_exists_and_non_empty CROSSING_ODB_DIR]
+  $::env(CROSSING_ODB_DIR) eq ""
   && [env_var_exists_and_non_empty RUN_OUTPUT_DIR]
 } {
   set ::env(CROSSING_ODB_DIR) $::env(RUN_OUTPUT_DIR)
 }
-set statuses [fork -jobs $jobs crossing_set [lsearch -all $sets *] {
+set statuses [fork -jobs $::env(CROSSING_JOBS) crossing_set [lsearch -all $sets *] {
   set ::env(CONE_MACROS) [lindex $sets $crossing_set]
   set ::env(CROSSING_TXT) $crossing_txt.$crossing_set
   source $::env(CROSSING_CONES)
-  if { [env_var_exists_and_non_empty CROSSING_ODB_DIR] } {
+  if { $::env(CROSSING_ODB_DIR) ne "" } {
     # cut and written only, timed apart (crossing_time.tcl): a child's
     # deletions copy most of the loaded design's pages (42 GB on XSTile),
     # so timing in it holds one set at a time; a fresh process loading
