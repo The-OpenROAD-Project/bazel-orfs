@@ -10,7 +10,7 @@ source $::env(SCRIPTS_DIR)/load.tcl
 # PART_STAGE reads a stage before global route: placement parasitics at
 # place and cts; at floorplan, nothing is placed and the SPEF is empty,
 # for a zero-wire read of the logic alone.
-set part_stage [expr { [info exists ::env(PART_STAGE)] ? $::env(PART_STAGE) : "grt" }]
+set part_stage $::env(PART_STAGE)
 set part_files [dict create grt 5_1_grt cts 4_cts place 3_place floorplan 2_floorplan]
 if { ![dict exists $part_files $part_stage] } { error "PART_STAGE is grt, cts, place or floorplan, not $part_stage" }
 set part_base [dict get $part_files $part_stage]
@@ -20,7 +20,7 @@ load_design $part_base.odb
 # of a net those cells drive (the wire's load stays whole), and the clock tree
 # of the flops it keeps. A path that crosses the block's boundary times as in
 # the whole block; a path inside it is the block's own KPI.
-if { [env_var_equals STA_ILM 1] } {
+if { $::env(STA_ILM) } {
   set cells [concat [get_fanout -from [all_inputs -no_clocks] -flat -only_cells] \
     [get_fanin -to [all_outputs] -flat -only_cells]]
   set ckpins [get_pins -quiet -of_objects $cells -filter "is_register_clock == 1"]
@@ -91,7 +91,7 @@ if { $part_stage eq "grt" } {
 write_verilog $::env(PART_V)
 file copy -force $::env(RESULTS_DIR)/$part_base.sdc $::env(PART_SDC)
 set libs $::env(LIB_FILES)
-if { [env_var_equals AUTO_MEMORIES 1] } {
+if { $::env(AUTO_MEMORIES) } {
   foreach f [glob -nocomplain $::env(RESULTS_DIR)/memories/*.lib] {
     if { ![string match *_pre_layout.lib $f] } { lappend libs $f }
   }

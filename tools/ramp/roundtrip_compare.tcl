@@ -6,9 +6,9 @@
 # export_roundtrip.py, with openroad:
 #
 #   COMPARE_A, COMPARE_B  the two .odb files (Bazel's, make's)
-#   COMPARE_MOVE          optional: a macro to move one site in B before
-#                         comparing, the negative control
-#   COMPARE_SEEDS         optional, 0: the checksum leaves out standard
+#   COMPARE_MOVE          a macro to move one site in B before comparing,
+#                         the negative control; empty: none
+#   COMPARE_SEEDS         1, or 0: the checksum leaves out standard
 #                         cells not fixed (PLACED or NONE): the seeds
 #                         rtl_macro_placer leaves at its cluster centres,
 #                         which a macro placement snapshot does not run;
@@ -48,7 +48,7 @@ proc facts { path move } {
       [$b getMaxDensity]]
   }
   # every instance's place, as one checksum: a cell moved is a difference
-  set seeds [expr { [info exists ::env(COMPARE_SEEDS)] && !$::env(COMPARE_SEEDS) }]
+  set seeds [expr { !$::env(COMPARE_SEEDS) }]
   set cells {}
   set seeded {PLACED 0 NONE 0}
   foreach inst [$block getInsts] {
@@ -71,7 +71,7 @@ proc facts { path move } {
   return [lsort $out]
 }
 
-set move [expr { [info exists ::env(COMPARE_MOVE)] ? $::env(COMPARE_MOVE) : "" }]
+set move $::env(COMPARE_MOVE)
 set ::side A
 set a [facts $::env(COMPARE_A) ""]
 set ::side B
