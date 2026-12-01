@@ -5,7 +5,7 @@
 # (riscv.dp/rf/*, or riscv.dp.rf/* where synthesis flattened a
 # periphery wrapper) are split out of the standard cells, and their
 # bounding box and fill are reported once dissolved.
-set b [ord::get_db_block]; set u [expr double([$b getDbUnitsPerMicron])]
+set b [ord::get_db_block]; set u [expr {double([$b getDbUnitsPerMicron])}]
 proc um2 {a} { return [expr {$a/$::u/$::u}] }
 proc boxa {bb} { return [expr {double([$bb xMax]-[$bb xMin])*([$bb yMax]-[$bb yMin])}] }
 set c [$b getCoreArea]; set core [boxa $c]
