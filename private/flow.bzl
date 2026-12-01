@@ -656,16 +656,19 @@ def orfs_flow(
         logic (private/ilm.bzl). All are manual. False for a flow with a
         macro named <x>_generate_abstract that has no <x>_ilm_part: a
         squashed flow whose abstract is made after global route.
-      macro_lib_stubs: if True, floorplan and place read pins-only stubs of
-        the macros' liberty (their cells, pins and pin attributes, no
-        timing or power groups) instead of the timing models, each when its
-        own variables say it does no timing: floorplan with
+      macro_lib_stubs: if True, floorplan and place read stubs of the
+        macros' liberty instead of the timing models: their cells, pins and
+        pin attributes, the timing groups that make a pin a register's
+        (checks and clock-to-output arcs) and one combinational arc per
+        output pin, its drive; no other combinational arcs and no power
+        groups. OpenSTA's all_registers, the SDC written over it and
+        repair_design's drivers are the full models'. Each stage does when
+        its own variables say it does no timing: floorplan with
         SKIP_FLOORPLAN_REPAIR_TIMING=1, place with GPL_TIMING_DRIVEN=0 and
         ENABLE_PLACE_REPAIR_TIMING=0, both with SKIP_REPORT_METRICS=1 and
         without SWAP_ARITH_OPERATORS. The stage's config lists the stubs
         in ADDITIONAL_LIBS; CTS onwards and every run or report on a stage
-        read the full models. Place's repair_design sees a macro output
-        pin as an ideal driver. Default False.
+        read the full models. Default False.
       **kwargs: forward named args
     """
 

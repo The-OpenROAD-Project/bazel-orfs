@@ -52,6 +52,55 @@ LIB = b"""library (block) {
         }
       }
     }
+    pin (y) {
+      direction : output;
+      timing () {
+        related_pin : "a";
+        timing_type : combinational;
+        cell_rise (template_1) {
+          values ("3, 4");
+        }
+      }
+      timing () {
+        related_pin : "b";
+        cell_rise (template_1) {
+          values ("5, 6");
+        }
+      }
+      timing () {
+        related_pin : "c";
+        timing_type : combinational_rise;
+        cell_rise (template_1) {
+          values ("9, 10");
+        }
+      }
+      timing () {
+        related_pin : "e";
+        timing_type : combinational_rise;
+        cell_rise (template_1) {
+          values ("11, 12");
+        }
+      }
+    }
+    pin (w) {
+      direction : output;
+      timing () {
+        related_pin : "b";
+        cell_rise (template_1) {
+          values ("13, 14");
+        }
+      }
+    }
+    pin (z) {
+      direction : output;
+      timing () {
+        related_pin : "clk";
+        cell_rise (template_1) {
+          values ("7, 8");
+        }
+        timing_type : "falling_edge";
+      }
+    }
   }
 }
 """
@@ -80,17 +129,37 @@ class StubTest(unittest.TestCase):
         ):
             self.assertIn(kept, out)
 
-    def test_drops_timing_and_power(self):
+    def test_keeps_register_arcs(self):
+        out, _ = _stub(LIB)
+        for kept in (
+            b"timing_type : setup_rising;",
+            b'values ("1, 2");',
+            b"timing_type : rising_edge;",
+            b'timing_type : "falling_edge";',
+            b'values ("7, 8");',
+        ):
+            self.assertIn(kept, out)
+
+    def test_keeps_first_combinational_arc_of_each_type_per_pin(self):
+        out, _ = _stub(LIB)
+        for kept in (
+            b'values ("3, 4");',
+            b'values ("9, 10");',
+            b'values ("13, 14");',
+        ):
+            self.assertIn(kept, out)
+        self.assertEqual(out.count(b"timing ()"), 6)
+
+    def test_drops_other_combinational_arcs_and_power(self):
         out, dropped = _stub(LIB)
         for gone in (
-            b"timing ()",
+            b'values ("5, 6");',
+            b'values ("11, 12");',
             b"internal_power",
             b"leakage_power",
-            b"related_pin",
-            b"values",
         ):
             self.assertNotIn(gone, out)
-        self.assertEqual(dropped, 18)
+        self.assertEqual(dropped, 17)
 
     def test_balanced(self):
         out, _ = _stub(LIB)
@@ -104,10 +173,17 @@ class StubTest(unittest.TestCase):
     def test_group_opening_on_a_later_line_is_refused(self):
         with self.assertRaises(ValueError):
             _stub(b"cell (c) {\n  timing ()\n  {\n  }\n}\n")
+        with self.assertRaises(ValueError):
+            _stub(b"cell (c) {\n  internal_power ()\n  {\n  }\n}\n")
 
     def test_brace_in_string_is_not_counted(self):
-        out, _ = _stub(b'cell (c) {\n  function : "{";\n  timing () { x : "}"; }\n}\n')
-        self.assertEqual(out, b'cell (c) {\n  function : "{";\n}\n')
+        out, _ = _stub(
+            b'cell (c) {\n  function : "{";\n  timing () { x : "}"; }\n'
+            b'  timing () { x : "}"; }\n}\n'
+        )
+        self.assertEqual(
+            out, b'cell (c) {\n  function : "{";\n  timing () { x : "}"; }\n}\n'
+        )
 
     def test_unbalanced_is_refused(self):
         with self.assertRaises(ValueError):
