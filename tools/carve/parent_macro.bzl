@@ -332,7 +332,7 @@ def parent_macro_flow(
     )
 
     # the memories inside every macro the top level dissolves: the
-    # masters its dissolve copies cells of (ODB-1221), and their timing
+    # masters its dissolve copies cells of (ODB-1235), and their timing
     carve_memories(
         name = "%s_memories" % base,
         srcs = [":%s_grt" % base] + [blocks[b]["grt"] for b in names],

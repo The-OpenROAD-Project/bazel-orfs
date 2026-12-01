@@ -57,6 +57,9 @@ The missing-mod-iterm error is ODB-0574, as in the upstream pull
 request (OpenROAD#12352), which renumbered it from 0535 when
 dbJournal.cpp took 0535.
 
+ODB-1245 renumbered from 0477, which upstream's dbTable.inc took (the
+messages check does not scan .inc files); OpenROAD#12352 still uses 0477.
+
 Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
 ---
  openroad/odb/src/db/dbModInst.cpp       |  73 ++++--
@@ -306,7 +309,7 @@ index 4c50db7f06..854393dc86 100644
 +        = dbModInst::create(new_module, new_master, old_child->getName());
 +    if (new_child == nullptr) {
 +      logger->error(utl::ODB,
-+                    477,
++                    1245,
 +                    "Mod instance {} cannot be created in module {}",
 +                    old_child->getName(),
 +                    new_module->getName());

@@ -34,6 +34,9 @@ Passing proves nothing; some other set of cells may still fail. The
 override is the option the search already has: a wider
 -max_displacement, which the check re-runs against.
 
+The per-window line is DPL-1109, renumbered from 1106, which the summary
+line uses too; OpenROAD#12122 numbers it 1109.
+
 Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
 ---
  openroad/dpl/include/dpl/Opendp.h |   1 +
@@ -216,7 +219,7 @@ index 8b623397a8..8a0bdf81f2 100644
 +    const double y_um = block_->dbuToMicrons(
 +        core_.yMin() + grid_->gridYToDbu(GridY{s.by * box_h}).v);
 +    logger_->info(DPL,
-+                  1106,
++                  1109,
 +                  "  window at ({:.1f}, {:.1f}) um: {} / {}",
 +                  x_um,
 +                  y_um,

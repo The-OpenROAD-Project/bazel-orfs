@@ -25,6 +25,8 @@ gcd_backing_file routes gcd with a backing file and expects gcd's guides.
 Carried in bazel-orfs for OpenROAD#12075, not upstreamed; retires with
 the //:bump onto an OpenROAD that has it.
 
+GRT-1261 renumbered from 1255, which upstream's GlobalRouter.cpp took.
+
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
 ---
@@ -382,7 +384,7 @@ index 0000000000..ca999b308e
 +  fd_ = open(path.c_str(), O_RDWR | O_CREAT | O_TRUNC, 0600);
 +  if (fd_ < 0) {
 +    logger->error(utl::GRT,
-+                  1255,
++                  1261,
 +                  "Cannot create the backing file {}: {}.",
 +                  path,
 +                  strerror(errno));

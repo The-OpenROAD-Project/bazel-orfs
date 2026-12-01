@@ -25,6 +25,9 @@ obstructions removed, for a design timed from SPEF.
 
 Carried by bazel-orfs for //tools/carve; not upstreamed. Retires on a
 //:bump onto an OpenROAD that carries it.
+
+STA-2303 and 2304 renumbered from 2300 and 2301: OpenSTA took 2300
+(Bfs.cc) and upstream's dbSta.cc 2301.
 diff --git a/openroad/dbSta/src/dbSta.i b/openroad/dbSta/src/dbSta.i
 index 16a0cd1..da894cb 100644
 --- a/openroad/dbSta/src/dbSta.i
@@ -643,7 +646,7 @@ index 16a0cd1..da894cb 100644
 +    stop[inst->getId()] = st->second;
 +  }
 +  if (macro_ids.size() > 32) {
-+    logger->error(utl::STA, 2300, "crossing_signatures: {} macros, more than 32",
++    logger->error(utl::STA, 2303, "crossing_signatures: {} macros, more than 32",
 +                  macro_ids.size());
 +  }
 +  auto bit = [&](odb::dbInst* inst) {
@@ -738,7 +741,7 @@ index 16a0cd1..da894cb 100644
 +        }
 +      }
 +      if (static_cast<int>(set.size()) > max_masks) {
-+        logger->error(utl::STA, 2301,
++        logger->error(utl::STA, 2304,
 +                      "crossing_signatures: net {} carries {} signatures, more "
 +                      "than {}",
 +                      net->getName(), set.size(), max_masks);
