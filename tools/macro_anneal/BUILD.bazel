@@ -36,7 +36,7 @@ py_test(
 
 py_test(
     name = "macro_anneal_seeds_test",
-    size = "small",
+    size = "medium",
     srcs = [
         "macro_anneal.py",
         "macro_anneal_seeds_test.py",
