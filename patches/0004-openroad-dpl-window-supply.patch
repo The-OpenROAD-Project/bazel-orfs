@@ -38,14 +38,14 @@ Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
 ---
  openroad/dpl/include/dpl/Opendp.h |   1 +
  openroad/dpl/src/Opendp.cpp       |   4 +
- openroad/dpl/src/Place.cpp        | 163 ++++++++++++++++++++++++++++++
- 3 files changed, 168 insertions(+)
+ openroad/dpl/src/Place.cpp        | 164 ++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 169 insertions(+)
 
 diff --git a/openroad/dpl/include/dpl/Opendp.h b/openroad/dpl/include/dpl/Opendp.h
-index 06e277b..8e35b04 100644
+index fe1d45c537..dd4cbb3468 100644
 --- a/openroad/dpl/include/dpl/Opendp.h
 +++ b/openroad/dpl/include/dpl/Opendp.h
-@@ -246,6 +246,7 @@ class Opendp
+@@ -244,6 +244,7 @@ class Opendp
  
    std::string printBgBox(const boost::geometry::model::box<bgPoint>& queryBox);
    void diamondDPL();
@@ -54,7 +54,7 @@ index 06e277b..8e35b04 100644
    int distToRect(const Node* cell, const odb::Rect& rect) const;
    static bool checkOverlap(const odb::Rect& cell, const odb::Rect& box);
 diff --git a/openroad/dpl/src/Opendp.cpp b/openroad/dpl/src/Opendp.cpp
-index 0223107..58a789f 100644
+index 12f80c7173..9eb5de0cd0 100644
 --- a/openroad/dpl/src/Opendp.cpp
 +++ b/openroad/dpl/src/Opendp.cpp
 @@ -267,6 +267,10 @@ void Opendp::detailedPlacement(const int max_displacement_x,
@@ -69,10 +69,10 @@ index 0223107..58a789f 100644
        logger_->info(DPL, 1102, "Legalizing using negotiation legalizer.");
      }
 diff --git a/openroad/dpl/src/Place.cpp b/openroad/dpl/src/Place.cpp
-index d4b052e..3079bfa 100644
+index 8b623397a8..8a0bdf81f2 100644
 --- a/openroad/dpl/src/Place.cpp
 +++ b/openroad/dpl/src/Place.cpp
-@@ -83,6 +83,8 @@ void Opendp::diamondDPL()
+@@ -78,6 +78,8 @@ void Opendp::diamondDPL()
      placeGroups();
    }
  
@@ -81,7 +81,7 @@ index d4b052e..3079bfa 100644
    if (debug_observer_) {
      logger_->report("Pause before detail placement.");
      debug_observer_->redrawAndPause();
-@@ -96,6 +98,167 @@ void Opendp::diamondDPL()
+@@ -91,6 +93,168 @@ void Opendp::diamondDPL()
    }
  }
  
@@ -128,7 +128,8 @@ index d4b052e..3079bfa 100644
 +  for (GridY y{0}; y < row_count; y++) {
 +    for (GridX x{0}; x < site_count; x++) {
 +      const Pixel* pixel = grid_->gridPixel(x, y);
-+      if (pixel && pixel->is_valid && !pixel->cell && !pixel->group) {
++      if (pixel && pixel->is_valid && !pixel->cell
++          && !grid_->pixelGroup(pixel)) {
 +        supply[box_index(x.v / box_w, y.v / box_h)]++;
 +      }
 +    }
@@ -249,6 +250,3 @@ index d4b052e..3079bfa 100644
  ////////////////////////////////////////////////////////////////
  
  void Opendp::placeGroups()
--- 
-2.53.0
-

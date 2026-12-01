@@ -24,22 +24,22 @@ carries it.
 Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
 ---
  openroad/dpl/src/NegotiationLegalizer.h       |  20 +++
- openroad/dpl/src/NegotiationLegalizerPass.cpp | 222 +++++++++++++++++++++++-
+ openroad/dpl/src/NegotiationLegalizerPass.cpp | 222 +++++++++++++++++++++++++-
  2 files changed, 241 insertions(+), 1 deletion(-)
 
 diff --git a/openroad/dpl/src/NegotiationLegalizer.h b/openroad/dpl/src/NegotiationLegalizer.h
-index dd49060cf3..6a8912405d 100644
+index d8ace7e7e8..7cf930e9a0 100644
 --- a/openroad/dpl/src/NegotiationLegalizer.h
 +++ b/openroad/dpl/src/NegotiationLegalizer.h
-@@ -6,6 +6,7 @@
- #include <cmath>
+@@ -9,6 +9,7 @@
+ #include <cstddef>
  #include <cstdint>
  #include <limits>
 +#include <map>
  #include <string>
  #include <unordered_map>
  #include <utility>
-@@ -229,6 +230,25 @@ class NegotiationLegalizer
+@@ -257,6 +258,25 @@ class NegotiationLegalizer
    [[nodiscard]] std::vector<int> collectIllegalCells(
        const std::vector<int>& cells) const;
    void diamondRecovery(const std::vector<int>& activeCells);
@@ -66,10 +66,10 @@ index dd49060cf3..6a8912405d 100644
    // Constraint helpers
    [[nodiscard]] bool isValidRow(int rowIdx,
 diff --git a/openroad/dpl/src/NegotiationLegalizerPass.cpp b/openroad/dpl/src/NegotiationLegalizerPass.cpp
-index 8873754359..1ca3c1ddfe 100644
+index 758e0df459..af37aeee2f 100644
 --- a/openroad/dpl/src/NegotiationLegalizerPass.cpp
 +++ b/openroad/dpl/src/NegotiationLegalizerPass.cpp
-@@ -1170,11 +1170,15 @@ void NegotiationLegalizer::diamondRecovery(const std::vector<int>& activeCells)
+@@ -1169,11 +1169,15 @@ void NegotiationLegalizer::diamondRecovery(const std::vector<int>& activeCells)
      return;
    }
    ++diamond_recoveries_;
@@ -85,15 +85,15 @@ index 8873754359..1ca3c1ddfe 100644
      Node* node = cell.node;
      if (node == nullptr) {
        continue;
-@@ -1186,6 +1190,7 @@ void NegotiationLegalizer::diamondRecovery(const std::vector<int>& activeCells)
-         = opendp_->diamondSearch(node, GridX{cell.x}, GridY{cell.y});
+@@ -1185,6 +1189,7 @@ void NegotiationLegalizer::diamondRecovery(const std::vector<int>& activeCells)
+         = site_finder_.diamondSearch(node, GridX{cell.x}, GridY{cell.y});
      if (pt.pixel) {
        place(idx, pt.x.v, pt.y.v);
 +      diagnoseMove(cell, diag);
        debugPrint(logger_,
                   utl::DPL,
                   "negotiation",
-@@ -1203,9 +1208,224 @@ void NegotiationLegalizer::diamondRecovery(const std::vector<int>& activeCells)
+@@ -1202,9 +1207,224 @@ void NegotiationLegalizer::diamondRecovery(const std::vector<int>& activeCells)
    // Recheck rather than trusting diamondSearch: it only consults the DPL
    // grid, so a cell it placed can still overuse the negotiation grid.
    const std::vector<int> still_illegal = collectIllegalCells(activeCells);
@@ -129,7 +129,7 @@ index 8873754359..1ca3c1ddfe 100644
 +         ++x) {
 +      bool free = true;
 +      for (int dy = 0; dy < cell.height; ++dy) {
-+        const Pixel& p = gridAt(x, y + dy);
++        const NegPixel& p = gridAt(x, y + dy);
 +        free = free && p.capacity > 0 && p.usage == 0;
 +      }
 +      run = free ? run + 1 : 0;
@@ -296,16 +296,16 @@ index 8873754359..1ca3c1ddfe 100644
 +        diag.max_dx,
 +        diag.max_dx * site_width_ / dbu,
 +        diag.max_dy,
-+        std::max(diag.max_dx, site_search_window_),
-+        std::max(diag.max_dy, row_search_window_));
++        std::max(diag.max_dx, options_.site_search_window),
++        std::max(diag.max_dy, options_.row_search_window));
 +  }
 +  const int left = diag.stuck - recovered;
 +  if (left > 0) {
 +    advice += fmt::format(
 +        "\n  No free site within the maximum displacement, +/-{} sites "
 +        "and +/-{} rows (-max_displacement): {}.",
-+        opendp_->max_displacement_x_,
-+        opendp_->max_displacement_y_,
++        options_.max_displacement_x,
++        options_.max_displacement_y,
 +        left);
 +  }
 +  logger_->info(utl::DPL,
@@ -319,7 +319,3 @@ index 8873754359..1ca3c1ddfe 100644
  }
  
  }  // namespace dpl
-
--- 
-2.53.0
-

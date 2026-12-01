@@ -34,24 +34,24 @@ Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
  openroad/OpenRoad.i                     |   4 +-
  openroad/OpenRoad.tcl                   |  10 +-
  openroad/odb/include/odb/db.h           |  20 +++
- openroad/odb/src/db/dbBacking.cpp       | 214 ++++++++++++++++++++++++
- openroad/odb/src/db/dbBacking.h         |  71 ++++++++
- openroad/odb/src/db/dbBlock.cpp         |  68 ++++++++
- openroad/odb/src/db/dbDatabase.cpp      |  24 +++
+ openroad/odb/src/db/dbBacking.cpp       | 214 ++++++++++++++++++++++++++++++++
+ openroad/odb/src/db/dbBacking.h         |  71 +++++++++++
+ openroad/odb/src/db/dbBlock.cpp         |  68 ++++++++++
+ openroad/odb/src/db/dbDatabase.cpp      |  24 ++++
  openroad/odb/src/db/dbDatabase.h        |   3 +
- openroad/odb/src/db/dbTable.inc         |  21 ++-
+ openroad/odb/src/db/dbTable.inc         |  21 +++-
  openroad/odb/test/cpp/BUILD             |  12 ++
- openroad/odb/test/cpp/TestDbBacking.cpp | 129 ++++++++++++++
+ openroad/odb/test/cpp/TestDbBacking.cpp | 129 +++++++++++++++++++
  13 files changed, 577 insertions(+), 10 deletions(-)
  create mode 100644 openroad/odb/src/db/dbBacking.cpp
  create mode 100644 openroad/odb/src/db/dbBacking.h
  create mode 100644 openroad/odb/test/cpp/TestDbBacking.cpp
 
 diff --git a/include/ord/OpenRoad.hh b/include/ord/OpenRoad.hh
-index 1a97b0d..0af538b 100644
+index c318d47834..1d5c8ea7c7 100644
 --- a/include/ord/OpenRoad.hh
 +++ b/include/ord/OpenRoad.hh
-@@ -249,7 +249,9 @@ class OpenRoad
+@@ -257,7 +257,9 @@ class OpenRoad
    void check3DBlox();
  
    void readDb(std::istream& stream);
@@ -63,10 +63,10 @@ index 1a97b0d..0af538b 100644
    void writeDb(const char* filename,
                 std::optional<int> compression_level = std::nullopt);
 diff --git a/openroad/OpenRoad.cc b/openroad/OpenRoad.cc
-index cac79f7..5670875 100644
+index 8206e9a853..8bd5054f5e 100644
 --- a/openroad/OpenRoad.cc
 +++ b/openroad/OpenRoad.cc
-@@ -567,8 +567,13 @@ void OpenRoad::write3Dbx(const std::string& filename)
+@@ -573,8 +573,13 @@ void OpenRoad::write3Dbx(const std::string& filename)
  
  // TODO: bool hierarchy should be removed in the future.
  // It is retained for a while for backward compatibility.
@@ -82,7 +82,7 @@ index cac79f7..5670875 100644
      utl::InStreamHandler handler(filename, true);
      readDb(handler.getStream());
 diff --git a/openroad/OpenRoad.i b/openroad/OpenRoad.i
-index 0672c92..2859848 100644
+index dd5db9991c..f2434234b3 100644
 --- a/openroad/OpenRoad.i
 +++ b/openroad/OpenRoad.i
 @@ -414,10 +414,10 @@ write_3dbx_cmd(const char *filename)
@@ -99,7 +99,7 @@ index 0672c92..2859848 100644
  
  void
 diff --git a/openroad/OpenRoad.tcl b/openroad/OpenRoad.tcl
-index 7c55866..bd38392 100644
+index 7c55866cbf..bd383920c2 100644
 --- a/openroad/OpenRoad.tcl
 +++ b/openroad/OpenRoad.tcl
 @@ -234,13 +234,13 @@ proc check_3dblox { args } {
@@ -132,10 +132,10 @@ index 7c55866..bd38392 100644
  
  sta::define_cmd_args "write_db" {[-compression level] filename}
 diff --git a/openroad/odb/include/odb/db.h b/openroad/odb/include/odb/db.h
-index 99e8582..7f7ada8 100644
+index 144f244420..1f5de880b5 100644
 --- a/openroad/odb/include/odb/db.h
 +++ b/openroad/odb/include/odb/db.h
-@@ -1286,6 +1286,13 @@ class dbBlock : public dbObject
+@@ -1339,6 +1339,13 @@ class dbBlock : public dbObject
    ///
    void destroyNetWires();
  
@@ -149,7 +149,7 @@ index 99e8582..7f7ada8 100644
    ///
    /// clear
    ///
-@@ -7782,6 +7789,19 @@ class dbDatabase : public dbObject
+@@ -7880,6 +7887,19 @@ class dbDatabase : public dbObject
    ///
    void write(std::ostream& file);
  
@@ -171,7 +171,7 @@ index 99e8582..7f7ada8 100644
    /// netlist changes. The intent of the ECO mechanism is to support delta
 diff --git a/openroad/odb/src/db/dbBacking.cpp b/openroad/odb/src/db/dbBacking.cpp
 new file mode 100644
-index 0000000..aad3f49
+index 0000000000..aad3f49afe
 --- /dev/null
 +++ b/openroad/odb/src/db/dbBacking.cpp
 @@ -0,0 +1,214 @@
@@ -391,7 +391,7 @@ index 0000000..aad3f49
 +}  // namespace odb
 diff --git a/openroad/odb/src/db/dbBacking.h b/openroad/odb/src/db/dbBacking.h
 new file mode 100644
-index 0000000..e18b51d
+index 0000000000..e18b51dfce
 --- /dev/null
 +++ b/openroad/odb/src/db/dbBacking.h
 @@ -0,0 +1,71 @@
@@ -467,10 +467,10 @@ index 0000000..e18b51d
 +
 +}  // namespace odb
 diff --git a/openroad/odb/src/db/dbBlock.cpp b/openroad/odb/src/db/dbBlock.cpp
-index 5479ad1..1605366 100644
+index 52c4ea33a8..359e537d6b 100644
 --- a/openroad/odb/src/db/dbBlock.cpp
 +++ b/openroad/odb/src/db/dbBlock.cpp
-@@ -37,6 +37,7 @@
+@@ -41,6 +41,7 @@
  #include "dbBPinItr.h"
  #include "dbBTerm.h"
  #include "dbBTermItr.h"
@@ -478,7 +478,7 @@ index 5479ad1..1605366 100644
  #include "dbBlockItr.h"
  #include "dbBlockage.h"
  #include "dbBox.h"
-@@ -3350,6 +3351,73 @@ bool dbBlock::designIsRouted(bool verbose)
+@@ -3282,6 +3283,73 @@ bool dbBlock::designIsRouted(bool verbose) const
    return design_is_routed;
  }
  
@@ -553,10 +553,10 @@ index 5479ad1..1605366 100644
  {
    for (dbNet* db_net : getNets()) {
 diff --git a/openroad/odb/src/db/dbDatabase.cpp b/openroad/odb/src/db/dbDatabase.cpp
-index c03fceb..e1942fc 100644
+index e409864f1a..25b643bc3d 100644
 --- a/openroad/odb/src/db/dbDatabase.cpp
 +++ b/openroad/odb/src/db/dbDatabase.cpp
-@@ -43,6 +43,7 @@
+@@ -45,6 +45,7 @@
  
  #include "absl/synchronization/mutex.h"
  #include "dbBTerm.h"
@@ -564,7 +564,7 @@ index c03fceb..e1942fc 100644
  #include "dbBlock.h"
  #include "dbCCSeg.h"
  #include "dbCapNode.h"
-@@ -594,6 +595,8 @@ _dbDatabase::~_dbDatabase()
+@@ -569,6 +570,8 @@ _dbDatabase::~_dbDatabase()
    delete chip_net_itr_;
    delete unfolded_region_itr_;
    delete unfolded_bump_itr_;
@@ -573,7 +573,7 @@ index c03fceb..e1942fc 100644
    // User Code End Destructor
  }
  
-@@ -953,6 +956,27 @@ static void resumeSuspendedEco(_dbBlock* block)
+@@ -940,6 +943,27 @@ static void resumeSuspendedEco(_dbBlock* block)
    block->journal_stack_.pop();
  }
  
@@ -598,14 +598,14 @@ index c03fceb..e1942fc 100644
 +  }
 +}
 +
- void dbDatabase::beginEco(dbBlock* block_)
+ void dbDatabase::beginEco(dbBlock* block)
  {
-   _dbBlock* block = (_dbBlock*) block_;
+   _dbBlock* block_impl = impl(block);
 diff --git a/openroad/odb/src/db/dbDatabase.h b/openroad/odb/src/db/dbDatabase.h
-index b920118..127c09d 100644
+index f31234b76b..2e87db0ca4 100644
 --- a/openroad/odb/src/db/dbDatabase.h
 +++ b/openroad/odb/src/db/dbDatabase.h
-@@ -327,6 +327,7 @@ class _dbUnfoldedChipBumpInst;
+@@ -330,6 +330,7 @@ class _dbUnfoldedChipBumpInst;
  class _dbUnfoldedChipConn;
  class _dbUnfoldedChipNet;
  // User Code Begin Classes
@@ -613,7 +613,7 @@ index b920118..127c09d 100644
  class dbPropertyItr;
  class dbChipInstItr;
  class dbChipRegionInstItr;
-@@ -383,6 +384,8 @@ class _dbDatabase : public _dbObject
+@@ -386,6 +387,8 @@ class _dbDatabase : public _dbObject
    dbTable<_dbUnfoldedChipNet>* unfolded_chip_net_tbl_;
  
    // User Code Begin Fields
@@ -623,7 +623,7 @@ index b920118..127c09d 100644
    dbTable<_dbLib>* lib_tbl_;
    dbTable<_dbGDSLib, 2>* gds_lib_tbl_;
 diff --git a/openroad/odb/src/db/dbTable.inc b/openroad/odb/src/db/dbTable.inc
-index ab68b7c..f4fd7c0 100644
+index 8d65d00db7..07b79c758f 100644
 --- a/openroad/odb/src/db/dbTable.inc
 +++ b/openroad/odb/src/db/dbTable.inc
 @@ -11,6 +11,7 @@
@@ -656,7 +656,7 @@ index ab68b7c..f4fd7c0 100644
    }
  
    delete[] pages_;
-@@ -163,7 +170,10 @@ template <class T, uint32_t page_size>
+@@ -180,7 +187,10 @@ template <class T, uint32_t page_size>
  void dbTable<T, page_size>::newPage()
  {
    const uint32_t size = (pageSize() * sizeof(T)) + sizeof(dbObjectPage);
@@ -668,7 +668,7 @@ index ab68b7c..f4fd7c0 100644
    memset(page, 0, size);
  
    const uint32_t page_id = page_cnt_;
-@@ -554,6 +564,8 @@ dbOStream& operator<<(dbOStream& stream, const dbTable<T, page_size>& table)
+@@ -571,6 +581,8 @@ dbOStream& operator<<(dbOStream& stream, const dbTable<T, page_size>& table)
      const dbTablePage* page = table.pages_[i];
      table.writePage(stream, page);
    }
@@ -677,7 +677,7 @@ index ab68b7c..f4fd7c0 100644
  
    stream << table.prop_list_;
  
-@@ -598,7 +610,10 @@ dbIStream& operator>>(dbIStream& stream, dbTable<T, page_size>& table)
+@@ -621,7 +633,10 @@ dbIStream& operator>>(dbIStream& stream, dbTable<T, page_size>& table)
    uint32_t i;
    for (i = 0; i < table.page_cnt_; ++i) {
      uint32_t size = (table.pageSize() * sizeof(T)) + sizeof(dbObjectPage);
@@ -690,10 +690,10 @@ index ab68b7c..f4fd7c0 100644
      page->page_addr_ = i << table.kPageShift;
      page->table_ = &table;
 diff --git a/openroad/odb/test/cpp/BUILD b/openroad/odb/test/cpp/BUILD
-index be6a405..ebdf3b0 100644
+index 86ce262368..01da28c455 100644
 --- a/openroad/odb/test/cpp/BUILD
 +++ b/openroad/odb/test/cpp/BUILD
-@@ -464,6 +464,18 @@ cc_test(
+@@ -476,6 +476,18 @@ cc_test(
      ],
  )
  
@@ -714,7 +714,7 @@ index be6a405..ebdf3b0 100644
      srcs = ["TestDbStream.cpp"],
 diff --git a/openroad/odb/test/cpp/TestDbBacking.cpp b/openroad/odb/test/cpp/TestDbBacking.cpp
 new file mode 100644
-index 0000000..d1c05b0
+index 0000000000..3e2e1d257b
 --- /dev/null
 +++ b/openroad/odb/test/cpp/TestDbBacking.cpp
 @@ -0,0 +1,129 @@
@@ -847,6 +847,3 @@ index 0000000..d1c05b0
 +
 +}  // namespace
 +}  // namespace odb
--- 
-2.53.0
-
