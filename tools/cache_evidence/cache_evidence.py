@@ -74,18 +74,6 @@ def _fields(buf):
         yield num, val
 
 
-def _packed_uints(val):
-    """A repeated uint32: packed (bytes) or a single unpacked varint."""
-    if isinstance(val, int):
-        return [val]
-    out = []
-    pos = 0
-    while pos < len(val):
-        v, pos = _varint(val, pos)
-        out.append(v)
-    return out
-
-
 def _messages(data):
     """Split a decompressed log into ExecLogEntry payloads.
 

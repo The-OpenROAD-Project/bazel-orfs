@@ -20,7 +20,6 @@ and DIR/keeps.json.
 import argparse
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -66,19 +65,6 @@ def scripts(tree):
     if len(hits) != 1:
         raise SystemExit("%s: %d flow/scripts directories" % (tree, len(hits)))
     return hits[0]
-
-
-def results_rel(tree):
-    out = subprocess.run(
-        [os.path.join(tree, "make.stage"), "print-RESULTS_DIR"],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        check=True,
-    ).stdout.decode()
-    m = re.search(r"^RESULTS_DIR: (\S+)", out, re.M)
-    if not m:
-        raise SystemExit("%s: no RESULTS_DIR" % tree)
-    return m.group(1)
 
 
 def probe(name, base, frontend, mode, out):

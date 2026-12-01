@@ -91,31 +91,6 @@ def detect_project(content):
     return "downstream"
 
 
-def read_git_override_commit(content, module_name):
-    """Return the commit a git_override pins, or None.
-
-    Handles both ``commit = "<sha>"`` and the variable-bound
-    ``commit = SOME_VAR`` shape (resolving the top-level assignment), which
-    is what OpenROAD's MODULE.bazel uses.
-    """
-    span = find_git_override_block(content, module_name)
-    if not span:
-        return None
-    block = content[span[0] : span[1]]
-    m = re.search(r'commit\s*=\s*"([^"]*)"', block)
-    if m:
-        return m.group(1)
-    m_var = re.search(r"commit\s*=\s*([A-Za-z_][A-Za-z_0-9]*)", block)
-    if not m_var:
-        return None
-    m_assign = re.search(
-        r"^" + re.escape(m_var.group(1)) + r'\s*=\s*"([^"]*)"',
-        content,
-        flags=re.MULTILINE,
-    )
-    return m_assign.group(1) if m_assign else None
-
-
 def update_git_override_commit(content, module_name, new_commit):
     """Update commit in git_override() block for a given module_name.
 
@@ -1959,29 +1934,6 @@ def fetch_latest_commit(github_repo, branch):
     if not sha:
         raise RuntimeError(f"Failed to fetch commit from {github_repo}/{branch}")
     return sha
-
-
-def fetch_latest_github_release(github_repo):
-    """Get the latest release tag from a GitHub repo."""
-    url = f"https://api.github.com/repos/{github_repo}/releases/latest"
-    data = fetch_json(url)
-    tag = data.get("tag_name")
-    if not tag:
-        raise RuntimeError(f"No releases found for {github_repo}")
-    return tag
-
-
-def fetch_tag_commit(github_repo, tag):
-    """Get the commit SHA that a tag points to."""
-    url = f"https://api.github.com/repos/{github_repo}/git/ref/tags/{tag}"
-    data = fetch_json(url)
-    obj = data.get("object", {})
-    # If it's an annotated tag, dereference to the commit
-    if obj.get("type") == "tag":
-        tag_url = obj["url"]
-        tag_data = fetch_json(tag_url)
-        return tag_data["object"]["sha"]
-    return obj.get("sha", "")
 
 
 def _read_bazel_dep_version(content, module_name):

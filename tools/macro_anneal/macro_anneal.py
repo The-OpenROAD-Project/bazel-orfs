@@ -640,14 +640,6 @@ def _pitch_of(inv, master, axis):
     return track[1] if track and track[1] > 0 else 1
 
 
-def _track_multiple(length, track):
-    """``length`` rounded up to a whole number of the track's pitch."""
-    if not track or track[1] <= 0:
-        return length
-    pitch = track[1]
-    return int(math.ceil(length / float(pitch))) * pitch
-
-
 def snap_up(value, offset, pitch):
     """Smallest v >= value with v == offset (mod pitch)."""
     if pitch <= 0:

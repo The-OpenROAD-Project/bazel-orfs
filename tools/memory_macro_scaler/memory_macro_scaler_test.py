@@ -369,12 +369,6 @@ class TestIdiomaticTable(unittest.TestCase):
 # ---------------------------------------------------------------------------
 
 
-def _extract_values(text):
-    return [
-        float(m.group(1)) for m in re.finditer(r'values\s*\(\s*"(-?[\d.]+)"\s*\)', text)
-    ]
-
-
 def _extract_ck_values(text):
     """Pull values from timing() groups whose timing_type is min/max_clock_tree_path.
 
