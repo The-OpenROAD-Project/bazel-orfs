@@ -28,7 +28,7 @@ Ordered by the human as one pull request per concern, the series is split across
 
 Commit messages and the pull request body say what the change does and why, in upstream's terms. Scrub the bazel-orfs bookkeeping: carried patch numbers, "carried", ladder rows, our branch names, the order things were found in. One link to the bazel-orfs pull request that is the integration test is enough context.
 
-The body leads with the number: what the change buys, measured, in a table if there are several designs. Then one line per commit. Then what the tests check.
+The title and body follow the repository's own pull request template and title convention, read at the source each time (`upstream-templates`). Within the template's sections, the body leads with the number: what the change buys, measured, in a table if there are several designs. Then one line per commit. Then what the tests check.
 
 The tests check intended behaviour, not golden output (`dogfooding`, rule 5); a new `.ok` or `.defok` is a review comment waiting to happen.
 
