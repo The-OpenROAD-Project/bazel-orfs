@@ -103,6 +103,7 @@ found:
 - `/odb-to-cpp` — turn a whittled `.odb` into a self-contained C++ unit test.
 - `/study-pr` — publish a measurement study as a closed bazel-orfs pull request.
 - `/idea` — write an idea down in `ideas/`.
+- `/upstream-templates` — write an upstream issue or pull request to that repository's own templates and rules, read at the source each time.
 - `/web-pr-animation` — show a web viewer change as before/after animations in its pull request.
 
 ## Upstream repositories: moratorium on pull requests

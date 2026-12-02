@@ -30,6 +30,8 @@ The issue reads top-down as an action sequence. At the top: apply this
 patch to origin/master, run this bazelisk test, observe crash/hang/timeout.
 Root cause and context come after, in plain prose.
 
+OpenROAD's issue templates and forms decide the headings and the title; read them at the source when writing the issue and fit the action sequence into them (`upstream-templates`).
+
 Package the reproduction as a git format-patch that adds a failing bazel
 test to the OpenROAD tree. The developer flow is:
 

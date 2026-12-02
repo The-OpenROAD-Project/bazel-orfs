@@ -72,6 +72,7 @@ INTERNAL_SKILLS = (
     "study-pr",
     "untar-and-run-report",
     "upstream-pr",
+    "upstream-templates",
     "web-pr-animation",
 )
 
