@@ -1,0 +1,77 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=C3=98yvind=20Harboe?= <oyvind.harboe@zylin.com>
+Date: Thu, 3 Dec 2026 12:00:00 +0100
+Subject: [PATCH] network: get_ports looks up a pattern without wildcards by name
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Network::findPortsMatching matched every port of the cell against the
+pattern, also for a pattern without wildcards, which names at most one
+port or bus. read_sdc of a written SDC names ports one at a time, so it
+was quadratic in the number of ports. A pattern that is not a regexp,
+not -nocase and has no wildcards is now looked up by name first; the
+scan still runs if the lookup misses, so the matches are the same.
+
+Upstream pull request OpenSTA#499, open. Carried here without its test
+(network/test/find_ports_literal, OpenSTA's CMake tests, which the
+Bazel build does not run). Retires at a //:bump onto an OpenROAD whose
+OpenSTA has it.
+
+Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
+---
+ openroad/sta/network/Network.cc |   26 ++++++++++++++++++++++----
+ 1 file changed, 22 insertions(+), 4 deletions(-)
+
+diff --git a/openroad/sta/network/Network.cc b/openroad/sta/network/Network.cc
+index 32deb85f..683b237c 100644
+--- a/openroad/sta/network/Network.cc
++++ b/openroad/sta/network/Network.cc
+@@ -72,11 +72,14 @@ Network::findPortsMatching(const Cell *cell,
+   int from, to;
+   parseBusName(pattern->pattern(), '[', ']', '\\',
+                is_bus, is_range, bus_name, from, to, subscript_wild);
++  // A pattern without wildcards names at most one port (or bus), so
++  // look it up by name instead of matching the name of every port.
++  // The scan still runs if the lookup misses.
++  const bool literal =
++      !pattern->isRegexp() && !pattern->nocase() && !pattern->hasWildcards();
+   if (is_bus) {
+     PatternMatch bus_pattern(bus_name, pattern);
+-    CellPortIterator *port_iter = portIterator(cell);
+-    while (port_iter->hasNext()) {
+-      Port *port = port_iter->next();
++    auto match_bus = [&](const Port *port) {
+       if (isBus(port)
+           && bus_pattern.match(name(port))) {
+         if (is_range) {
+@@ -105,10 +108,25 @@ Network::findPortsMatching(const Cell *cell,
+           }
+         }
+       }
++    };
++    const Port *bus = literal ? findPort(cell, bus_name) : nullptr;
++    if (bus && isBus(bus) && name(bus) == bus_name)
++      match_bus(bus);
++    else {
++      CellPortIterator *port_iter = portIterator(cell);
++      while (port_iter->hasNext())
++        match_bus(port_iter->next());
++      delete port_iter;
+     }
+-    delete port_iter;
+   }
+   else {
++    if (literal) {
++      Port *port = findPort(cell, pattern->pattern());
++      if (port && name(port) == pattern->pattern()) {
++        matches.push_back(port);
++        return matches;
++      }
++    }
+     CellPortIterator *port_iter = portIterator(cell);
+     while (port_iter->hasNext()) {
+       Port *port = port_iter->next();
+-- 
+2.53.0
+
