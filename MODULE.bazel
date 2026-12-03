@@ -315,6 +315,12 @@ archive_override(
         # and est's TestEstimateParasitics. Not upstreamed yet; retires at
         # a //:bump onto an OpenROAD that has it.
         "//patches:0252-openroad-grt-restore-merge-segments.patch",
+        # 0254: detailed placement's rip-up and replace re-places the cells
+        # it ripped up in id order, not heap-address order, so
+        # -use_diamond_legalizer gives one placement for one input.
+        # Upstream OpenROAD#12469 (another author), open; carried without
+        # its test. Retires at a //:bump onto an OpenROAD that has it.
+        "//patches:0254-openroad-dpl-ripup-order-by-id.patch",
     ],
     strip_prefix = "OpenROAD-3ae34f38b68dbbd0337ac37840a36d7b17dd6b06",
     urls = ["https://github.com/The-OpenROAD-Project/OpenROAD/archive/3ae34f38b68dbbd0337ac37840a36d7b17dd6b06.tar.gz"],
