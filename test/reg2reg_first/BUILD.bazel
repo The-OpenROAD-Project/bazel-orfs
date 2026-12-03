@@ -1,0 +1,68 @@
+load("@bazel-orfs//:openroad.bzl", "orfs_flow")
+load("@rules_python//python:defs.bzl", "py_test")
+
+# SETUP_REPAIR_REG2REG_FIRST (ORFS patch 0255): global route's setup
+# repairs work reg2reg before the boundary groups. The block's ports carry
+# budgets no repair can meet and TNS_END_PERCENT is 1, as on XiangShan's
+# XSTile, so a repair that works the worst endpoints first spends itself
+# on the ports. Global route is the only setup repair: floorplan's and
+# CTS's are skipped. The three flows differ in global route only:
+#   base:     the flow as it is, the hook off
+#   on:       SETUP_REPAIR_REG2REG_FIRST=1
+#   norepair: SKIP_INCREMENTAL_REPAIR=1, the slacks before any repair
+[orfs_flow(
+    name = "reg2reg_first",
+    arguments = {
+        "CORE_UTILIZATION": "40",
+        "PLACE_DENSITY": "0.6",
+        "SKIP_CTS_REPAIR_TIMING": "1",
+        "SKIP_FLOORPLAN_REPAIR_TIMING": "1",
+        "TNS_END_PERCENT": "1",
+    } | arguments,
+    last_stage = "grt",
+    sources = {
+        "POST_GLOBAL_ROUTE_TCL": [":report_groups.tcl"],
+        "SDC_FILE": [":constraints.sdc"],
+    },
+    tags = ["manual"],
+    top = "reg2reg_first",
+    variant = variant,
+    verilog_files = ["reg2reg_first.sv"],
+) for variant, arguments in [
+    ("base", {}),
+    (
+        "on",
+        {"SETUP_REPAIR_REG2REG_FIRST": "1"},
+    ),
+    (
+        "norepair",
+        {"SKIP_INCREMENTAL_REPAIR": "1"},
+    ),
+]]
+
+[filegroup(
+    name = "reg2reg_first_%s_grt_logs" % variant,
+    srcs = [":reg2reg_first%s_grt" % ("" if variant == "base" else "_" + variant)],
+    output_group = "logs",
+    tags = ["manual"],
+) for variant in [
+    "base",
+    "on",
+    "norepair",
+]]
+
+py_test(
+    name = "reg2reg_first_test",
+    size = "small",
+    srcs = ["reg2reg_first_test.py"],
+    args = [
+        "$(rootpaths :reg2reg_first_base_grt_logs)",
+        "$(rootpaths :reg2reg_first_on_grt_logs)",
+        "$(rootpaths :reg2reg_first_norepair_grt_logs)",
+    ],
+    data = [
+        ":reg2reg_first_base_grt_logs",
+        ":reg2reg_first_norepair_grt_logs",
+        ":reg2reg_first_on_grt_logs",
+    ],
+)
