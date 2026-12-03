@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Hector <hectorrodriguezrodriguez52@gmail.com>
+Date: Thu, 3 Dec 2026 12:00:00 +0100
+Subject: [PATCH] dpl: re-place ripped-up cells in id order
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+When a diamond search fails, Opendp::ripUpAndReplace() collects the
+surrounding cells in a std::set<Node*>, unplaces them, places the target
+cell and re-places the surrounding cells in set order. The cells
+re-placed first take the free sites first, so the order decides the
+result, and std::less<Node*> orders by heap address: detailed_placement
+-use_diamond_legalizer gave different placements for the same input,
+within one process and between processes. The set is now ordered by the
+cells' ids.
+
+Upstream pull request OpenROAD#12469 (by its author, not us), open and
+unreviewed. Carried here without its test (diamond_ripup_order), whose
+dpl/test/BUILD hunk does not apply on the pinned OpenROAD; the source
+change is the PR's as it stands. Retires at a //:bump onto an OpenROAD
+that has #12469, or a fix of its own for the same order.
+---
+ openroad/dpl/src/Place.cpp |    9 ++++++---
+ 1 file changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/openroad/dpl/src/Place.cpp b/openroad/dpl/src/Place.cpp
+index d4b052ef52..2ba6cb9d0e 100644
+--- a/openroad/dpl/src/Place.cpp
++++ b/openroad/dpl/src/Place.cpp
+@@ -397,8 +397,7 @@ void Opendp::place()
+     bool rip_up_move = false;
+ 
+     if (!diamond_move) {
+-      // TODO: this is non-deteministic due to std::set<Node*>,
+-      // and experiments show no legalization for failed diamond searches.
++      // Experiments show no legalization for failed diamond searches.
+       // ripUpAndReplace() counts its own moves: it relocates the target cell
+       // plus every surrounding cell it rips up, and those neighbors were
+       // already placed (and counted) by an earlier iteration of this loop.
+@@ -707,7 +706,11 @@ bool Opendp::ripUpAndReplace(Node* target_cell)
+   const GridY boundary_margin{3};
+   const GridX margin_width{grid_->gridPaddedWidth(target_cell).v
+                            * (1 + boundary_margin.v)};
+-  std::set<Node*> region_cells;
++  // The cells are unplaced and re-placed in this order, and the earlier ones
++  // take the free sites first, so order them by id rather than by address.
++  auto by_id
++      = [](const Node* a, const Node* b) { return a->getId() < b->getId(); };
++  std::set<Node*, decltype(by_id)> region_cells(by_id);
+   for (GridX x = taget_cell_pixel.x - margin_width;
+        x <= (taget_cell_pixel.x + margin_width);
+        x++) {
+-- 
+2.53.0
+

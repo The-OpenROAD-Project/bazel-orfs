@@ -314,6 +314,12 @@ archive_override(
         # (gui_<stage>, the odb-debug daemon). Not upstreamed; retires at
         # a //:bump onto an OpenROAD whose Bazel build makes Qt optional.
         "//patches:0251-openroad-no-qt.patch",
+        # 0252: detailed placement's rip-up and replace re-places the cells
+        # it ripped up in id order, not heap-address order, so
+        # -use_diamond_legalizer gives one placement for one input.
+        # Upstream OpenROAD#12469 (another author), open; carried without
+        # its test. Retires at a //:bump onto an OpenROAD that has it.
+        "//patches:0252-openroad-dpl-ripup-order-by-id.patch",
     ],
     strip_prefix = "OpenROAD-f2bd51d8592e5b2c68c4641cd8a1b28286d3bf92",
     urls = ["https://github.com/The-OpenROAD-Project/OpenROAD/archive/f2bd51d8592e5b2c68c4641cd8a1b28286d3bf92.tar.gz"],
