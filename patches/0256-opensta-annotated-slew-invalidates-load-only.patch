@@ -1,0 +1,156 @@
+From 7eb891da1151ff40102df733c699ca626c747e69 Mon Sep 17 00:00:00 2001
+From: dsengupta0628 <dsengupta@precisioninno.com>
+Date: Wed, 2 Dec 2026 22:36:24 +0000
+Subject: [PATCH] Sta::setAnnotatedSlew writes the slew and invalidates only
+ the pin's vertex
+
+Since 86825809 (annotated slew, delays -> sdc) setAnnotatedSlew on a load
+pin invalidated the net's driver so the annotation was picked up when the
+driver's loads were annotated. A client that annotates the loads of a net
+one at a time with delay calculation in between then recomputes the whole
+net per load: OpenROAD's repair_design does this on every slew violating
+load, and on a design with an 8566 fanout clock net timing driven global
+placement went from 63 s to 5864 s.
+
+Write the slew into the graph for every scene of the mode, as the code
+before 86825809 did, and invalidate only the pin's own vertex; the load's
+fanout is recomputed from there. unsetAnnotatedSlew still invalidates from
+the fanin because the natural slew has to be recomputed.
+
+The new test dcalc_incr_annotated_load_slew annotates one load of a three load net with delay_calc debug
+on: only the load and its fanout are visited, the annotation is in the
+graph, and it survives a later recomputation of the driver.
+
+Carried from The-OpenROAD-Project/OpenSTA#506, merged there on
+2026-12-02 as 7eb891da, not yet in an OpenROAD submodule bump: on the
+OpenROAD pin f2bd51d8592e (OpenSTA dfe05bd30c) MemBlock's timing driven
+global placement sat for hours in repair_design's forward pass. The
+test dcalc/test/dcalc_incr_annotated_load_slew is registered by
+OpenROAD's openroad/sta BUILD glob over */test/*.ok. Retires at a
+//:bump onto an OpenROAD whose OpenSTA has 7eb891da.
+
+Signed-off-by: dsengupta0628 <dsengupta@precisioninno.com>
+---
+ dcalc/test/CMakeLists.txt                     |  1 +
+ dcalc/test/dcalc_incr_annotated_load_slew.ok  | 15 ++++++++++++++
+ dcalc/test/dcalc_incr_annotated_load_slew.tcl | 20 +++++++++++++++++++
+ dcalc/test/dcalc_incr_annotated_load_slew.v   |  9 +++++++++
+ search/Sta.cc                                 | 17 +++++++++++-----
+ 5 files changed, 57 insertions(+), 5 deletions(-)
+ create mode 100644 dcalc/test/dcalc_incr_annotated_load_slew.ok
+ create mode 100644 dcalc/test/dcalc_incr_annotated_load_slew.tcl
+ create mode 100644 dcalc/test/dcalc_incr_annotated_load_slew.v
+
+diff --git a/openroad/sta/dcalc/test/CMakeLists.txt b/openroad/sta/dcalc/test/CMakeLists.txt
+index 02a2178c..0714bc41 100644
+--- a/openroad/sta/dcalc/test/CMakeLists.txt
++++ b/openroad/sta/dcalc/test/CMakeLists.txt
+@@ -3,6 +3,7 @@ sta_module_tests("dcalc"
+     case_analysis_leak
+     ccs_ceff
+     ccs_ceff_reduce
++    incr_annotated_load_slew
+     prima_report
+ )
+ 
+diff --git a/openroad/sta/dcalc/test/dcalc_incr_annotated_load_slew.ok b/openroad/sta/dcalc/test/dcalc_incr_annotated_load_slew.ok
+new file mode 100644
+index 00000000..92fa37b0
+--- /dev/null
++++ b/openroad/sta/dcalc/test/dcalc_incr_annotated_load_slew.ok
+@@ -0,0 +1,15 @@
++u2/A ^ 36.96:41.11 v 29.76:32.90
++u3/A ^ 36.96:41.11 v 29.76:32.90
++u2/Y ^ 8.47:9.03 v 7.97:8.52
++delay_calc: delay invalid u2/A
++delay_calc: find delays to level 16777215
++delay_calc: find delays u2/A (INVx2_ASAP7_75t_R)
++delay_calc: find delays u2/Y (INVx2_ASAP7_75t_R)
++delay_calc: find delays out2 (top)
++delay_calc: found 3 delays
++u2/A ^ 36.96:200.00 v 29.76:200.00
++u3/A ^ 36.96:41.11 v 29.76:32.90
++u2/Y ^ 8.47:24.82 v 7.97:22.88
++u2/A ^ 102.15:200.00 v 79.31:200.00
++u3/A ^ 102.15:106.35 v 79.31:82.54
++u2/Y ^ 15.11:24.82 v 14.96:22.88
+diff --git a/openroad/sta/dcalc/test/dcalc_incr_annotated_load_slew.tcl b/openroad/sta/dcalc/test/dcalc_incr_annotated_load_slew.tcl
+new file mode 100644
+index 00000000..5171d276
+--- /dev/null
++++ b/openroad/sta/dcalc/test/dcalc_incr_annotated_load_slew.tcl
+@@ -0,0 +1,20 @@
++# Annotating a load slew recomputes the load's fanout, not the net's driver.
++read_liberty ../../test/asap7_small.lib.gz
++read_verilog dcalc_incr_annotated_load_slew.v
++link_design top
++create_clock -name clk -period 1000
++set_input_transition 20 [get_ports in]
++set_load 5 [get_nets n1]
++sta::find_delays
++foreach pin {u2/A u3/A u2/Y} { report_slews -digits 2 [get_pins $pin] }
++
++# Only u2/A and its fanout are visited after the annotation.
++sta::set_debug delay_calc 2
++set_assigned_transition -max 200 [get_pins u2/A]
++sta::find_delays
++sta::set_debug delay_calc 0
++foreach pin {u2/A u3/A u2/Y} { report_slews -digits 2 [get_pins $pin] }
++
++# The annotation survives a recomputation of the driver.
++set_load 20 [get_nets n1]
++foreach pin {u2/A u3/A u2/Y} { report_slews -digits 2 [get_pins $pin] }
+diff --git a/openroad/sta/dcalc/test/dcalc_incr_annotated_load_slew.v b/openroad/sta/dcalc/test/dcalc_incr_annotated_load_slew.v
+new file mode 100644
+index 00000000..6a23a612
+--- /dev/null
++++ b/openroad/sta/dcalc/test/dcalc_incr_annotated_load_slew.v
+@@ -0,0 +1,9 @@
++module top (in, out2, out3, out4);
++  input in;
++  output out2, out3, out4;
++  wire n1;
++  BUFx2_ASAP7_75t_R u1 (.A(in), .Y(n1));
++  INVx2_ASAP7_75t_R u2 (.A(n1), .Y(out2));
++  INVx2_ASAP7_75t_R u3 (.A(n1), .Y(out3));
++  INVx2_ASAP7_75t_R u4 (.A(n1), .Y(out4));
++endmodule
+diff --git a/openroad/sta/search/Sta.cc b/openroad/sta/search/Sta.cc
+index cd596087..afbdd367 100644
+--- a/openroad/sta/search/Sta.cc
++++ b/openroad/sta/search/Sta.cc
+@@ -4428,12 +4428,18 @@ Sta::setAnnotatedSlew(const Pin *pin,
+ {
+   ensureGraph();
+   mode->sdc()->setAnnotatedSlew(pin, rf, min_max, slew);
+-  graph_->verticesApply(pin, [this](Vertex *vertex) {
++  graph_->verticesApply(pin, [this, mode, min_max, rf, slew](Vertex *vertex) {
+     vertex->setSlewAnnotated(true);
+-    if (vertex->isDriver(network_) || vertex->isRoot())
+-      graph_delay_calc_->delayInvalid(vertex);
+-    else
+-      delaysInvalidFromFanin(vertex);
++    // Invalidating the driver instead recomputes the whole net per
++    // annotated load.
++    for (const Scene *scene : mode->scenes()) {
++      for (const MinMax *mm : min_max->range()) {
++        DcalcAPIndex ap_index = scene->dcalcAnalysisPtIndex(mm);
++        for (const RiseFall *rf1 : rf->range())
++          graph_->setSlew(vertex, rf1, ap_index, slew);
++      }
++    }
++    graph_delay_calc_->delayInvalid(vertex);
+   });
+ }
+ 
+@@ -4445,6 +4451,7 @@ Sta::unsetAnnotatedSlew(const Pin *pin,
+ {
+   ensureGraph();
+   mode->sdc()->removeAnnotatedSlew(pin, rf, min_max);
++  // The driver has to be recomputed to restore the load's slew.
+   bool annotated = false;
+   for (Mode *check_mode : modes_) {
+     if (check_mode->sdc()->hasAnnotatedSlew(pin))
+-- 
+2.53.0
+

@@ -88,5 +88,12 @@ OpenROAD #11387, printing `-verbose` rows (88 % of a coralnpu floorplan).**
   (RSZ-3006): mark the array's internal nets dont_touch.
 - Early sizing took a top-level port's modnet: crash, fixed OpenROAD
   #11590.
+- `repair_design`'s forward pass quadratic in fanout (OpenSTA 86825809,
+  in OpenROAD from 731c9bbcec): `setAnnotatedSlew` on a load invalidated
+  the net's driver, so every slew-violating load recomputed the whole
+  net. Sign: one thread in `findResizeSlacks -> repairDesign ->
+  findDelays -> findDriverArcDelays` for hours, gpl log stuck at
+  "Timing-driven iteration". One 4,000-load net: 50 s against 0.2 s.
+  Fixed by OpenSTA#506 (OpenROAD's fork), carried as patch 0256.
 - `est` skips non-flat nets in incremental placement updates (TODO in
   `EstimateParasitics.cpp`); effect on `-hier` netlists unmeasured.
