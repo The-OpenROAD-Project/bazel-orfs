@@ -320,6 +320,11 @@ archive_override(
         # Upstream OpenROAD#12469 (another author), open; carried without
         # its test. Retires at a //:bump onto an OpenROAD that has it.
         "//patches:0252-openroad-dpl-ripup-order-by-id.patch",
+        # 0253: repair_design's progress rows read the design area the
+        # resizer tracks instead of walking every instance per row.
+        # Test repair_design_progress_area. Upstream OpenROAD#12556, open;
+        # retires at a //:bump onto an OpenROAD that has it.
+        "//patches:0253-openroad-rsz-repair-design-progress-area.patch",
     ],
     strip_prefix = "OpenROAD-f2bd51d8592e5b2c68c4641cd8a1b28286d3bf92",
     urls = ["https://github.com/The-OpenROAD-Project/OpenROAD/archive/f2bd51d8592e5b2c68c4641cd8a1b28286d3bf92.tar.gz"],
