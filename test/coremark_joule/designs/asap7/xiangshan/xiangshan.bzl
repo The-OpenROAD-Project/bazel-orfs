@@ -38,6 +38,10 @@ XS_USER_STAGES = {v: ["floorplan"] for v in XS_USER_ARGUMENTS + XS_USER_SOURCES}
     # global_place_args.tcl's, set only when the switch is on (_gpl_switches)
     v: ["place"]
     for v in ["XS_GPL_CLUSTERS_FILE"]
+} | {
+    # grt_reg2reg_scope.tcl's: the parent's legalization hook, which that
+    # script sources as the stage's PRE_GLOBAL_ROUTE_TCL
+    "XS_LEGALIZE_TCL": ["grt"],
 }
 
 # The flat core. Elaborated without Chisel's verification layer (see the
@@ -1650,13 +1654,20 @@ def xiangshan_flow(name, plan, blocks = XS_BLOCKS, parent = XS_PARENT, tags = ["
         sources[hook] = ["//test/coremark_joule/designs/asap7/xiangshan:legalize_out_of_blocks.tcl"]
     sources["SDC_FILE"] = ["//test/coremark_joule/designs/asap7/xiangshan:constraints.sdc"]
 
+    # Global route repairs reg2reg first, at every violating endpoint,
+    # then the boundary groups at TNS_END_PERCENT (grt_reg2reg_scope.tcl
+    # says why); its script brings the legalization hook with it.
+    sources["PRE_GLOBAL_ROUTE_TCL"] = ["//test/coremark_joule/designs/asap7/xiangshan:grt_reg2reg_scope.tcl"]
+
     # the switch on 3_3's global placement (XS_GPL_COHESION); with it
     # off nothing here is set
     gpl_arguments, gpl_sources = _gpl_switches()
     if gpl_arguments or gpl_sources:
         sources["PRE_GLOBAL_PLACE_TCL"] = ["//test/coremark_joule/designs/asap7/xiangshan:global_place_args.tcl"]
     verilog, arguments, sources, user_arguments = _extracted("parent", arguments, sources, XS_ICG_USER_ARGUMENTS | gpl_arguments)
-    user_sources = XS_ICG_USER_SOURCES | gpl_sources
+    user_sources = XS_ICG_USER_SOURCES | gpl_sources | {
+        "XS_LEGALIZE_TCL": ["//test/coremark_joule/designs/asap7/xiangshan:legalize_out_of_blocks.tcl"],
+    }
     orfs_flow(
         name = name,
         arguments = arguments,
@@ -1668,7 +1679,15 @@ def xiangshan_flow(name, plan, blocks = XS_BLOCKS, parent = XS_PARENT, tags = ["
         # repair: this stage's hold repair took an earlier run of it to
         # 120 GB, and -1000 ps turns it off here. The stage costs 84 min
         # against 19 and peaks at 102 GB against 83.
-        stage_arguments = {"grt": {"HOLD_SLACK_MARGIN": "-1000"}},
+        # PARALLEL_EVAL -effort high, reg2reg first (grt_reg2reg_scope.tcl):
+        # the parent's reg2reg period at global route 2,114 ps against
+        # LEGACY's 2,425 on run 37's CTS; effort medium 2,123, low 2,182.
+        stage_arguments = {"grt": {
+            "HOLD_SLACK_MARGIN": "-1000",
+            "SETUP_REPAIR_EFFORT": "high",
+            "SETUP_REPAIR_PHASES": "PARALLEL_EVAL",
+            "SETUP_REPAIR_REG2REG_FIRST": "1",
+        }},
         pdk = "//flow:asap7",
         sources = sources,
         tags = tags,
