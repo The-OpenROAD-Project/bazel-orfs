@@ -194,6 +194,13 @@ install_tree() {
         name="$(basename "$repo")"
         [ -e "$dst/${name%+}" ] || ln -s "$name" "$dst/${name%+}"
     done
+    # The flow's python wrapper (pythonwrapper/python.py) drops
+    # RUNFILES_DIR before it runs a tool, so a python that OpenROAD
+    # starts (ORFS's erase_non_stage_variables) finds its runfiles beside
+    # its stub, as in a Bazel .runfiles tree: the tree's root.
+    if [ -e "$dst/_main/pythonwrapper/python3" ]; then
+        ln -sfn ../.. "$dst/_main/pythonwrapper/python3.runfiles"
+    fi
     # The manifest's make wrapper runs the stage; ours records the run.
     mv -f "$dst/make" "$dst/make.stage"
     cat >"$dst/make" <<'EOF'

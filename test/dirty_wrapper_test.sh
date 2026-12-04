@@ -126,11 +126,15 @@ R="$TEST_TMPDIR/stub"
 mkdir -p "$R/execroot/bazel-out/bin" "$R/ob/external/repo+/flow"
 echo script >"$R/ob/external/repo+/flow/s.tcl"
 printf '#!/bin/sh\n' >"$R/execroot/bazel-out/bin/make"
-printf 'external/repo+/flow/s.tcl\trepo+/flow/s.tcl\tscript\nbazel-out/bin/make\tmake\ttool\n' \
+mkdir -p "$R/execroot/bazel-out/bin/pythonwrapper"
+printf '#!/bin/sh\n' >"$R/execroot/bazel-out/bin/pythonwrapper/python3"
+printf 'external/repo+/flow/s.tcl\trepo+/flow/s.tcl\tscript\nbazel-out/bin/make\tmake\ttool\nbazel-out/bin/pythonwrapper/python3\t_main/pythonwrapper/python3\ttool\n' \
     >"$R/execroot/bazel-out/bin/lb_deps_manifest.txt"
 STUB_ROOT="$R" run start //test:lb2 place
 check "another repository's file is installed from the output base" \
     '! grep -q "is not built" <<<"$OUT" && [ "$(readlink "$WS/tmp/test/lb2/repo+/flow/s.tcl")" = "$R/ob/external/repo+/flow/s.tcl" ]'
+check "the python wrapper finds its runfiles at the tree's root without RUNFILES_DIR" \
+    '[ "$(readlink "$WS/tmp/test/lb2/_main/pythonwrapper/python3.runfiles")" = ../.. ]'
 
 # next after a stage run by hand: its log is in the tree but not in Bazel's
 # output tree, as Bazel never ran that stage; next keeps the tree's copy and
