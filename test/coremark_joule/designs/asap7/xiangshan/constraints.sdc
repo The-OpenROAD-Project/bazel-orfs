@@ -1,6 +1,3 @@
-# Study arm (KPI run 40 candidate): 1,400 ps, below run 39's 1,937 ps
-# timed flat, with every repair at every endpoint, to ask whether the
-# period still follows the SDC once the repair scope no longer does.
 # 1,800 ps: just under what the tile reaches, chosen as the study chooses
 # every core's (test/coremark_joule/README.md, §5.7): the SDC asks for
 # what the design reaches, period minus reg2reg WNS. Built with the SDC
@@ -22,7 +19,7 @@
 # period_fo4_test checks.
 set clk_name clk
 set clk_port_name clock
-set clk_period 1400
+set clk_period 1800
 
 # The IO budget, as optimization targets. set_input_delay and
 # set_output_delay are deliberately not used anywhere in this study:
