@@ -1843,13 +1843,20 @@ def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, p
 
     # cells the resizer or CTS leave inside a register file's footprint,
     # out before each legalization (DPL-0036), as in the planned parent
-    for hook in ["PRE_DETAIL_PLACE_TCL", "PRE_CTS_TCL", "PRE_GLOBAL_ROUTE_TCL"]:
+    for hook in ["PRE_DETAIL_PLACE_TCL", "PRE_CTS_TCL"]:
         sources[hook] = ["//test/coremark_joule/designs/asap7/xiangshan:legalize_out_of_blocks.tcl"]
+
+    # global route as the planned parent's: reg2reg first at every
+    # violating endpoint, the boundary groups after it at TNS_END_PERCENT
+    # (grt_reg2reg_scope.tcl, which sources the legalization hook)
+    sources["PRE_GLOBAL_ROUTE_TCL"] = ["//test/coremark_joule/designs/asap7/xiangshan:grt_reg2reg_scope.tcl"]
 
     # every register file of the tile, each the macro xiangshan_flow made
     regfiles = [":%s_generate_abstract" % m for m in xs_regfile_modules(parent, blocks)]
     user_arguments = parent["user_arguments"] | XS_ICG_USER_ARGUMENTS
-    user_sources = parent["user_sources"] | XS_ICG_USER_SOURCES
+    user_sources = parent["user_sources"] | XS_ICG_USER_SOURCES | {
+        "XS_LEGALIZE_TCL": ["//test/coremark_joule/designs/asap7/xiangshan:legalize_out_of_blocks.tcl"],
+    }
     verilog = XS_VERILOG
     if plan:
         # SYNTH_KEEP_MODULES replaces ORFS's discovery of what to keep: name
@@ -1873,8 +1880,13 @@ def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, p
         name = name,
         arguments = arguments,
         macros = regfiles,
-        # hold stays with CTS's repair, as the planned parent's
-        stage_arguments = {"grt": {"HOLD_SLACK_MARGIN": "-1000", "SETUP_REPAIR_REG2REG_FIRST": "1"}},
+        # hold stays with CTS's repair, as the planned parent's; the
+        # boundary groups' tier, reg2reg at 100 (grt_reg2reg_scope.tcl)
+        stage_arguments = {"grt": {
+            "HOLD_SLACK_MARGIN": "-1000",
+            "SETUP_REPAIR_REG2REG_FIRST": "1",
+            "TNS_END_PERCENT": "1",
+        }},
         pdk = "//flow:asap7",
         sources = sources,
         tags = tags,

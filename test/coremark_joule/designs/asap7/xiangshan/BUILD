@@ -316,6 +316,21 @@ orfs_schedule(
     tags = ["manual"],
 )
 
+# The tile as one flow (XSTile_flat), alone, scheduled with swap: its
+# global route was measured at 96 GB on 2026-11-01, near this machine's
+# RAM, so the run pages and resources.json's estimate makes the scheduler
+# check RAM plus swap first (docs/schedule.md: stop systemd-oomd, which
+# kills a cgroup that pages).
+#   bazelisk run //test/coremark_joule/designs/asap7/xiangshan:build_flat
+orfs_schedule(
+    name = "build_flat",
+    parent = {"XSTile_flat": [
+        ":XSTile_flat_grt",
+        ":XSTile_flat_kpi",
+    ]},
+    tags = ["manual"],
+)
+
 # The planned parent's synthesis: the blocks as blackboxes over the flat
 # parent logic, where probe_pin_partners.tcl reads which block each block
 # pin talks to (geometry only: run with GUI_TIMING=0).
