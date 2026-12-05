@@ -54,7 +54,6 @@ PANEL = [
     "gf180/jpeg",
     "asap7/aes-mbff",
     "asap7/jpeg_lvt",
-    "asap7/cva6",
     "ihp-sg13g2/aes",
     "ihp-sg13g2/jpeg",
     "nangate45/gcd",
@@ -82,6 +81,11 @@ ROOT = os.environ.get("BUILD_WORKSPACE_DIRECTORY") or os.path.dirname(
 DOCS = os.path.join(ROOT, "docs", "studies", "repair-scope")
 RESULTS = os.path.join(DOCS, "results.json")
 NOISE = os.path.join(DOCS, "noise.json")
+# The retime study's base arm at its pins (OpenROAD and ORFS of
+# study/retime-12304), period at grt from ORFS's per-clock fmax: how far
+# this study's control drifted from the one the noise floor was taken
+# beside.
+RETIME_BASE = os.path.join(DOCS, "retime_base.json")
 # the QoR dashboard's name where ORFS's DESIGN_NICKNAME differs
 DASH = {"nangate45/black_parrot": "nangate45/bp"}
 
@@ -136,6 +140,24 @@ def period_ps(groups, key):
         if g and g.get("period") is not None:
             return (g["period"] - g["slack"]) * unit_ps(key), cls
     return None, None
+
+
+def design_period_ps(metrics, stage="globalroute"):
+    """clk_period - WNS of the design clock, from ORFS's per-clock fmax.
+
+    As the retime study read it (two_pass.py there): the largest period
+    over the real clocks, port paths included; a vclk is left out.
+    """
+    best = None
+    prefix = stage + "__timing__fmax__clock:"
+    for k, v in metrics.items():
+        if not k.startswith(prefix) or k[len(prefix) :].startswith("vclk"):
+            continue
+        if not v:
+            continue
+        p = 1e12 / v
+        best = p if best is None else max(best, p)
+    return best
 
 
 def elapsed_s(path):
@@ -354,6 +376,7 @@ def collect():
     if os.path.exists(NOISE):
         for n in json.load(open(NOISE)):
             noise["%s/%s" % (n["platform"], n["design"])] = n
+    retime_base = json.load(open(RETIME_BASE)) if os.path.exists(RETIME_BASE) else {}
     labels = _bazel(["query", "attr(name, '_ctl_grt$', //test/repair_noise:all)"])
     results = []
     for key in PANEL:
@@ -365,7 +388,12 @@ def collect():
         pre = "//test/repair_noise:%s_%s_" % (top, v)
         targets = []
         for a in ARMS:
-            targets += [pre + a + "_floorplan", pre + a + "_cts", pre + a + "_grt"]
+            targets += [
+                pre + a + "_floorplan",
+                pre + a + "_cts",
+                pre + a + "_grt",
+                pre + a + "_grt_report",
+            ]
         files = _cquery(targets)
         row = {"key": key, "arms": {}}
         for a in ARMS:
@@ -378,6 +406,19 @@ def collect():
                 continue  # not run yet
             groups = parse_groups(grt_log)
             arm = {"groups": groups}
+            rep = [
+                f
+                for f in files
+                if f.endswith("_%s_%s_grt_report.json" % (v, a)) and os.path.exists(f)
+            ]
+            if rep:
+                m = json.load(open(rep[0]))
+                arm["metrics"] = {
+                    k: x
+                    for k, x in m.items()
+                    if k.startswith("globalroute__timing__")
+                    or k == "globalroute__design__instance__area__stdcell"
+                }
             arm["period_ps"], arm["period_class"] = period_ps(groups, key)
             for stage, name in STAGE_LOGS.items():
                 arm[stage + "_s"] = elapsed_s(logs.get(name))
@@ -396,7 +437,10 @@ def collect():
         )
         n = noise.get(DASH.get(key, key))
         row["sigma_ps"] = n["sigma_ps"] * unit_ps(key) if n else None
-        row["retime_study_period_ps"] = n["period"] * unit_ps(key) if n else None
+        row["retime_base_ps"] = retime_base.get(key)
+        row["ctl_fmax_period_ps"] = design_period_ps(
+            row["arms"].get("ctl", {}).get("metrics") or {}
+        )
         results.append(row)
     os.makedirs(DOCS, exist_ok=True)
     with open(RESULTS, "w") as fh:
@@ -511,6 +555,31 @@ def render(data):
                 ),
             )
         )
+    L.append("\n### The control at these pins against the retime study's\n")
+    L.append(
+        "Both read as the retime study did: ORFS's per-clock fmax at grt, port"
+        " paths included. Drift in noise σ; the noise floor was measured on"
+        " ORFS's CI, the retime base on that study's pins.\n"
+    )
+    L.append("| Design | retime base (ps) | ctl here (ps) | Drift (ps) | Drift (σ) |")
+    L.append("|---|---:|---:|---:|---:|")
+    for key in PANEL:
+        r = byk.get(key)
+        if not r:
+            continue
+        b, c = r.get("retime_base_ps"), r.get("ctl_fmax_period_ps")
+        d = c - b if b and c else None
+        L.append(
+            "| %s | %s | %s | %s | %s |"
+            % (
+                key,
+                _f(b),
+                _f(c),
+                _f(d, "{:+,.0f}"),
+                _f(d / r["sigma_ps"] if d is not None and r.get("sigma_ps") else None, "{:+.1f}"),
+            )
+        )
+    L.append("")
     for key in PANEL:
         r = byk.get(key) or {}
         for a, err in sorted((r.get("failed") or {}).items()):

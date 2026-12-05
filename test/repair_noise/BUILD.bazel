@@ -14,7 +14,9 @@ exports_files(["report_groups.tcl"])
 # floor (no seed draws on the QoR dashboard), and every other design of
 # that noise floor that runs ORFS's default LEGACY repair and has no
 # BLOCKS: most of the panel already selects PARALLEL_EVAL, so without
-# them arm A would be compared on eight designs.
+# them arm A would be compared on eight designs. asap7/cva6 is left out:
+# its SYNTH_VERILOG_SURGERY script reads files under surgery/ that the
+# design's Bazel sources do not declare, so synthesis cannot find them.
 PANEL = [
     "asap7/gcd",
     "asap7/ibex",
@@ -38,7 +40,6 @@ PANEL = [
     # LEGACY additions
     "asap7/aes-mbff",
     "asap7/jpeg_lvt",
-    "asap7/cva6",
     "ihp-sg13g2/aes",
     "ihp-sg13g2/jpeg",
     "nangate45/gcd",

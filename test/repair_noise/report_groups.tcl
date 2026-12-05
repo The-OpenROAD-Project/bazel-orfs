@@ -11,8 +11,10 @@ proc repair_scope_worst { args } {
     return "none"
   }
   set pe [lindex $paths 0]
+  # An unclocked endpoint (an output without set_output_delay) has the
+  # NULL object for its clock.
   set clk [get_property $pe endpoint_clock]
-  if { $clk eq "" } {
+  if { $clk eq "" || $clk eq "NULL" } {
     return "[get_property $pe slack] - -"
   }
   return "[get_property $pe slack] [get_name $clk] [get_property $clk period]"
