@@ -329,11 +329,12 @@ class McpTest(unittest.TestCase):
             ("floor_retime", {"ends": 9}, "od_floor_retime 9"),
             ("floor_wire", {}, "od_floor_wire"),
             ("floor_cycles", {}, "od_floor_cycles 0"),
-            ("skew_headroom", {"ends": 50, "hold": False}, "od_skew_headroom 50 0"),
-            ("skew_headroom", {}, "od_skew_headroom 0 1"),
+            ("skew_headroom", {"ends": 50, "hold": False}, "od_skew_headroom 50 0 900"),
+            ("skew_headroom", {}, "od_skew_headroom 0 1 900"),
+            ("skew_headroom", {"seconds": 0}, "od_skew_headroom 0 1 0"),
             ("vt_headroom", {"ends": 7}, "od_vt_headroom 7"),
-            ("headroom", {}, "od_headroom 0"),
-            ("headroom", {"ends": 5, "target": 1500}, "od_headroom 5 1500.0"),
+            ("headroom", {}, "od_headroom 0 0.0 900"),
+            ("headroom", {"ends": 5, "target": 1500}, "od_headroom 5 1500.0 900"),
         ]:
             r = self.rpc("tools/call", {"name": name, "arguments": args})
             self.assertFalse(r["result"]["isError"], name)

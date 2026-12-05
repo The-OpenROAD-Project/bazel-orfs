@@ -438,9 +438,13 @@ proc od_floor_cycles { {ends 0} } {
   return [od_hr_json [hr_floor_cycles $ends]]
 }
 
-proc od_skew_headroom { {ends 0} {hold 1} } {
+# `seconds` caps the balancing rounds (hr_skew): on a tile of millions of
+# instances each round is a full timing update, and sixty of them ran six
+# hours on XiangShan's parent without answering. Capped, the answer is the
+# best round so far and says `capped 1`; 0 lets every round run.
+proc od_skew_headroom { {ends 0} {hold 1} {seconds 900} } {
   od_require_timing
-  return [od_hr_json [hr_skew $ends $hold]]
+  return [od_hr_json [hr_skew $ends $hold 60 {} $seconds]]
 }
 
 proc od_floor_retime { {ends 0} } {
@@ -511,9 +515,10 @@ proc od_stage_setup {} {
 
 # Everything at once, the stage's period first: a table of the floors and
 # ceilings, each with its gain over the period repair left.
-proc od_headroom { {ends 0} {target ""} } {
+proc od_headroom { {ends 0} {target ""} {seconds 900} } {
   od_require_timing
-  if { $target ne "" } { set ::hr_target $target }
+  # 0 leaves a target set by an earlier measurement in place
+  if { $target ne "" && $target > 0 } { set ::hr_target $target }
   set t0 [clock milliseconds]
   set p [hr_period]
   set rows [list period [dict get $p period]]
@@ -526,7 +531,7 @@ proc od_headroom { {ends 0} {target ""} } {
   #   period >= floor_wire >= floor_wire_skew >= floor_cycles_nowire
   foreach {name d key} [list \
       vt [hr_vt $ends] vt \
-      skew [hr_skew $ends 1] skew \
+      skew [set skew [hr_skew $ends 1 60 {} $seconds]] skew \
       floor_retime [hr_floor_retime $ends] floor \
       floor_cycles [hr_floor_cycles] floor \
       floor_wire [hr_floor_wire $rc $mode] floor \
@@ -535,7 +540,8 @@ proc od_headroom { {ends 0} {target ""} } {
     lappend rows $name [dict get $d $key]
   }
   set pairs [list clock_period [od_jnum [dict get $p clock_period]] \
-    violating [od_jnum [dict get $p violating]] tns [od_jnum [dict get $p tns]]]
+    violating [od_jnum [dict get $p violating]] tns [od_jnum [dict get $p tns]] \
+    skew_capped [od_jnum [dict get $skew capped]]]
   if { $::hr_target > 0 } {
     lappend pairs target [od_jnum $::hr_target] \
       over_target [od_jnum [dict get $p over_target]] \

@@ -232,8 +232,14 @@ class Daemon(object):
     def floor_cycles_nowire(self, ends=0):
         return self.call("od_floor_cycles_nowire", int(ends), timeout=7200)
 
-    def skew_headroom(self, ends=0, hold=True):
-        return self.call("od_skew_headroom", int(ends), 1 if hold else 0, timeout=14400)
+    def skew_headroom(self, ends=0, hold=True, seconds=900):
+        return self.call(
+            "od_skew_headroom",
+            int(ends),
+            1 if hold else 0,
+            int(seconds),
+            timeout=14400,
+        )
 
     def floor_retime(self, ends=0):
         return self.call("od_floor_retime", int(ends), timeout=14400)
@@ -241,10 +247,10 @@ class Daemon(object):
     def vt_headroom(self, ends=0):
         return self.call("od_vt_headroom", int(ends), timeout=7200)
 
-    def headroom(self, ends=0, target=0):
-        if target:
-            return self.call("od_headroom", int(ends), float(target), timeout=28800)
-        return self.call("od_headroom", int(ends), timeout=28800)
+    def headroom(self, ends=0, target=0, seconds=900):
+        return self.call(
+            "od_headroom", int(ends), float(target), int(seconds), timeout=28800
+        )
 
     def report(self, command, timeout=3600):
         result, out = self.tcl_verbose("od_capture {%s}" % command, timeout)
