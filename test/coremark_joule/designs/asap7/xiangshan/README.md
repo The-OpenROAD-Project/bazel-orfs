@@ -158,6 +158,7 @@ clocking can reach it.
 | 37 | 2026-12-04 | 1,800 | 2,425 |  | 2,425 | -625 |  | 1,865 | 1,780 | 1,626 | 1,365 | 1,322 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | 42 | The fresh baseline, tool fixes only: the reference later arms are ranked against. Timed flat, the tile's reg2reg period is 2,434 ps (worst slack -634 ps at the 1,800 ps SDC), the KPI; the parent alone 2,425 ps, from run 36's 2,377 on the bumps since. The blocks: Frontend 1,865 ps (1,858 in run 36), MemBlock 1,780 (1,752), CoupledL2 1,626 (1,559), VecRegionModule 1,365 (1,353), FltRegionModule 1,322 (1,268). The worst path is in the L2 top's inner buffer, the C channel's dequeue pointer into the L2 cache's release buffer |
 | 38 | 2026-12-04 | 1,800 | 2,114 |  | 2,114 | -314 |  | 1,865 | 1,780 | 1,626 | 1,365 | 1,322 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | Repair scope: reg2reg first, all of it. Timed flat, the tile's reg2reg period is 2,128 ps (worst slack -328 ps at the 1,800 ps SDC), from run 37's 2,434 (-306); the parent alone 2,114 ps from 2,425. The blocks are run 37's. Dirty-lane arms on run 37's CTS ranked it: the same repair without the tiers 2,327, LEGACY with them 2,200, effort medium 2,123 and low 2,182. The worst path is still the L2 top's inner buffer, the C channel's dequeue pointer into the L2 cache's release buffer |
 | 39 | 2026-12-05 | 1,800 | 1,964 |  | 1,964 | -164 |  | 1,794 | 1,778 | 1,614 | 1,308 | 1,302 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | Repair scope: every violating endpoint, at every stage, in every part. Timed flat, the tile's reg2reg period is 1,937 ps (worst slack -137 ps at the 1,800 ps SDC), from run 38's 2,128 (-191) and run 37's 2,434 (-497); the parent alone 1,964 ps from 2,114. Every block improved a little (Frontend 1,865 to 1,794). Under 2,000 ps for the first time at the 1,800 ps SDC. The worst path is no longer the L2 top's inner buffer: it is the control block's flush-redirect valid into the BPU's TAGE SRAM address, through Frontend's redirect input |
+| 40 | 2026-12-05 | 1,400 | 2,049 |  | 2,049 | -649 |  | 1,444 | 1,385 | 1,347 | 1,242 | 1,215 |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  | Study arm: the SDC at 1,400 ps under run 39's repair, to ask whether the period still follows the SDC once repair covers every endpoint. The blocks do: Frontend 1,444 ps (1,794 at 1,800 ps), MemBlock 1,385 (1,778), CoupledL2 1,347 (1,614), VecRegionModule 1,242 (1,308), FltRegionModule 1,215 (1,302). The parent does not: timed flat, the tile's reg2reg period is 2,009 ps (worst slack -609 ps at 1,400 ps), worse than run 39's 1,937; the parent alone 2,049 ps from run 39's 1,964 and run 35's 1,822 (473 ps SDC, 1 % repair, not timed flat). The zero-wire flat floor fell to 1,447 ps from 1,502. The build took 2 h 10 min longer, mostly in Frontend's grt and the parent's CTS and grt. The SDC goes back to 1,800 ps, the best-known flow. 28 endpoints are over 2,000 ps timed flat, none in run 39. The worst path is a new one through a block: the integer region's memory-issue load-queue index register, out through MemBlock and back into the integer region's memory-issue PC data register |
 <!-- kpi-table end -->
 
 Periods are in picoseconds; `≥` marks a run that did not measure the
@@ -205,6 +206,7 @@ boundary. The endpoints right of 2,000 ps are what remains.
 <!-- kpi-flat begin: written by kpi.py -->
 | class | endpoints above 2,000 | worst | logic only | worst path | what it is |
 |---|---|---|---|---|---|
+| parent → via:MemBlock → parent | 28 of 664 | 2,009 | 1,200 | `core/backend/inner_intRegion/io_toMemExu_0_0_bits_lqIdx_value[0]$_DFFE_PP_/QN` → `core/backend/inner_intRegion/io_toMemExu_0_0_bits_data_pc[39]$_DFFE_PP_/D` | The integer region's memory-issue load-queue index register, out through MemBlock's pins and back, into the integer region's memory-issue PC data register: a parent path through a hardened block. |
 <!-- kpi-flat end -->
 
 *Logic only* is the same path timed without wires (`XSTile_ilm_sta_nowire`):
@@ -227,12 +229,12 @@ Each part alone, at its own global route with its abstracts (`<part>_kpi`):
 <!-- kpi-worst begin: written by kpi.py -->
 | part | period | worst reg2reg path | what it is |
 |---|---|---|---|
-| parent | 1,964 | `core/backend/inner_ctrlBlock/s1_robFlushRedirect_valid_last_REG$_DFF_PP0_/QN` → `core/frontend/io_backend_toFtq_redirect_valid` | The control block's flush-redirect valid into Frontend's redirect-valid input pin: a parent register to a block's input pin. |
-| Frontend | 1,794 | `inner_ftq/io_toICache_toPrefetch_bits_req_0_ftqIdx_value[0]$_DFFE_PP0P_/QN` → `inner_itlb/entries.page_itlb_storage_fa.hitVecReg_45$_DFFE_PP_/D` | The FTQ's ICache prefetch request FTQ index into an ITLB hit register. |
-| MemBlock | 1,778 | `inner_dcache/dcache.mainPipe/s1_req_vaddr[29]$_DFFE_PP_/QN` → `inner_dcache/dcache.cacheCtrlOpt.CtrlUnitPseudoErrorPipelineConnect0.io_out_bits_0_mask[28]$_DFFE_PP_/D` | The DCache main pipe's stage-1 virtual address into the cache control unit's pseudo-error pipeline mask. |
-| CoupledL2 | 1,614 | `slices_0/directory/metaAll_s3_2_state[1]$_DFFE_PP0P_/QN` → `slices_0/mshrCtl/mshrs_14/req_srcID[1]$_DFFE_PP0P_/D` | A directory metadata state register into MSHR 14's request source ID, in slice 0. |
-| VecRegionModule | 1,308 | `issuePipes/exu.Vfmac/a0_1_fpA[56]$_DFFE_PP_/QN` → `issuePipes/exu.Vfmac/vfalus_1.VectorFALUtoS1Reg_arithS0ToS1Fp64_fracS0[50]$_DFFE_PP_/D` | A vector FMA operand register into vector FALU 1's stage-0-to-1 fp64 fraction register. |
-| FltRegionModule | 1,302 | `fpWbM2WakeupOBeforeArbiter_REG_3_wen$_DFF_P_/QN` → `issuePipes_1/is0_valid$_DFF_PP0_/D` | A delayed FP write-back wake-up enable into issue pipe 1's issue-stage valid. |
+| parent | 2,049 | `core/backend/inner_intRegion/io_toMemExu_0_0_bits_lqIdx_value[0]$_DFFE_PP_/QN` → `core/backend/inner_intRegion/io_toMemExu_0_0_bits_data_pc[39]$_DFFE_PP_/D` | The integer region's memory-issue load-queue index register, out through MemBlock's pins and back, into the integer region's memory-issue PC data register: a parent path through a hardened block. |
+| Frontend | 1,444 | `inner_bpu/abtb/s2_valid$_DFF_PP0_/QN` → `inner_bpu/tage/tables_0.tage_entry_sram_bank0_way0.array.array_ext/RW0_addr[3]` | The ahead BTB's stage-2 valid into the address of TAGE table 0's SRAM. |
+| MemBlock | 1,385 | `inner_dcache/dcache.mainPipe/s1_req_vaddr[30]$_DFFE_PP_/QN` → `inner_dcache/dcache.cacheCtrlOpt.counterRegs_0[34]$_DFFE_PP0P_/D` | The DCache main pipe's stage-1 virtual address into a cache control unit counter register. |
+| CoupledL2 | 1,347 | `slices_0/directory/metaAll_s3_0_state[0]$_DFFE_PP0P_/QN` → `slices_0/sinkC/r_0[182]$_DFFE_PP_/D` | A directory metadata state register into sink C's request register, in slice 0. |
+| VecRegionModule | 1,242 | `issuePipes/exu.Vfmac/a0_0_fpA[62]$_DFFE_PP_/QN` → `issuePipes/exu.Vfmac/vfalus_0.VectorFALUtoS1Reg_arithS0ToS1Fp64_fracS0[48]$_DFFE_PP_/D` | A vector FMA operand register into vector FALU 0's stage-0-to-1 fp64 fraction register. |
+| FltRegionModule | 1,215 | `fpWbM2WakeupOBeforeArbiter_REG_3_wen$_DFF_P_/QN` → `issuePipes_1/is0_valid$_DFF_PP0_/D` | A delayed FP write-back wake-up enable into issue pipe 1's issue-stage valid. |
 <!-- kpi-worst end -->
 
 `kpi_run.tcl` writes each part's histogram in 10 ps bins, and
@@ -314,7 +316,10 @@ VecRegionModule 975, CoupledL2 864). The study sets every core's SDC to
 the period it reaches (`test/coremark_joule/README.md`, §5.7); just
 under it, repair works right up to the limit and the build ends with a
 slightly negative WNS, tens of ps, instead of stopping early with slack,
-so power is measured near timing closure. The goal at global route is
+so power is measured near timing closure. Asked for 1,400 ps under
+the same repair (run 40), the blocks follow it and the parent gets
+slower, 2,049 ps against 1,964, so the SDC stays at 1,800 ps. The goal
+at global route is
 2,000 ps (`kpi.py`'s `GOAL_PS`, the headroom target), on the way to the
 591 ps above. A block times its half of every path across its
 boundary against a fixed budget (`set_max_delay`,
