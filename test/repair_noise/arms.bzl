@@ -53,6 +53,7 @@ def scope_arms(key):
         fail(key + ": sets POST_GLOBAL_ROUTE_TCL, which the arms own")
     sources["POST_GLOBAL_ROUTE_TCL"] = [":report_groups.tcl"]
     arguments = dict(d["arguments"])
+
     # The control is the design as ORFS runs it: most designs already set
     # SETUP_REPAIR_PHASES=PARALLEL_EVAL (at its default effort, high), some
     # TNS_END_PERCENT=100 (the default). Anything else would make an arm

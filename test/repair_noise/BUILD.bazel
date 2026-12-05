@@ -8,8 +8,6 @@ load(":arms.bzl", "scope_arms")
 
 package(default_visibility = ["//visibility:private"])
 
-exports_files(["report_groups.tcl"])
-
 # The retime study's panel, less asap7/tinyRocket, which has no noise
 # floor (no seed draws on the QoR dashboard), and every other design of
 # that noise floor that runs ORFS's default LEGACY repair and has no

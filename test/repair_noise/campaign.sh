@@ -7,7 +7,7 @@
 # times compare. Extra arguments go to bazelisk build.
 set -u
 cd "$(dirname "$0")/../.."
-targets=$(bazelisk query 'attr(name, "_(ctl|pe|pe_r2r)_(floorplan|cts|grt)$", //test/repair_noise:all)' 2>/dev/null)
+targets=$(bazelisk query 'attr(name, "_(ctl|pe|pe_r2r)_(floorplan|cts|grt|grt_report)$", //test/repair_noise:all)' 2>/dev/null)
 echo "campaign: $(echo "$targets" | wc -l) targets, start $(date -u +%FT%TZ)"
 # shellcheck disable=SC2086
 bazelisk build --keep_going --output_groups=logs,default "$@" $targets

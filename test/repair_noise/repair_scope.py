@@ -64,9 +64,17 @@ PANEL = [
 ]
 ARMS = ["ctl", "pe", "pe_r2r"]
 COMPARED = ["pe", "pe_r2r"]
+# (name, arm, reference): the effects tested against the noise floor.
+# r2r_only is B against A: the reg2reg-first ordering alone.
+COMPARISONS = [
+    ("pe", "pe", "ctl"),
+    ("pe_r2r", "pe_r2r", "ctl"),
+    ("r2r_only", "pe_r2r", "pe"),
+]
 LABELS = {
     "pe": "A: PARALLEL_EVAL, effort high",
     "pe_r2r": "B: A + reg2reg first at grt",
+    "r2r_only": "B against A: reg2reg first alone",
 }
 STAGE_LOGS = {
     "floorplan": "2_1_floorplan.log",
@@ -104,6 +112,10 @@ def unit_ps(key):
 GROUP = re.compile(r"^repair_scope: (reg2reg|in2reg|reg2out|in2out|all) (.*)$")
 REPAIR_CMD = re.compile(r"^repair_timing (.*)$")
 ELAPSED = re.compile(r"Elapsed time: (?:(\d+):)?(\d+):(\d+(?:\.\d+)?)")
+# The last row of a setup repair's progress table: Iter | Removed |
+# Resized | Inserted | Cloned | Pin | Area | WNS | ... (the design's WNS
+# under -path_group is the group's).
+FINAL_ROW = re.compile(r"^final \|(?:[^|]*\|){6}\s*(-?[\d.]+)\s*\|")
 THREADS = re.compile(r"\[INFO ORD-0030\] Using (\d+) thread")
 
 
@@ -199,7 +211,14 @@ def parse_repair(path):
     the -path_group of each command that had one. stops: each line that
     says how a repair ended (STOPS). threads: ORD-0030.
     """
-    out = {"commands": [], "path_groups": [], "stops": [], "threads": None}
+    out = {
+        "commands": [],
+        "path_groups": [],
+        "stops": [],
+        "threads": None,
+        "group_final_wns": [],
+    }
+    pending = None  # the -path_group of the repair whose table is open
     if not path or not os.path.exists(path):
         return out
     with open(path, errors="replace") as fh:
@@ -211,7 +230,12 @@ def parse_repair(path):
                 pg = re.search(r"-path_group (\S+)", s)
                 if pg:
                     out["path_groups"].append(pg.group(1))
+                pending = pg.group(1) if pg and "-hold" not in s.split() else None
                 continue
+            m = FINAL_ROW.match(s)
+            if m and pending:
+                out["group_final_wns"].append([pending, float(m.group(1))])
+                pending = None
             m = THREADS.search(s)
             if m:
                 out["threads"] = int(m.group(1))
@@ -293,41 +317,47 @@ def binom_tail(n, w):
 
 
 def verdicts(results):
-    """Per arm: z per design against ctl, Z = sum(z)/sqrt(n), sign test.
+    """Per comparison: z per design, Z = sum(z)/sqrt(n), sign test.
 
-    z = (arm - ctl) / sigma, sigma the design's seed noise. Negative is
-    better (a shorter period). Designs where the arm's repair is the
-    control's (pe on a design that selects PARALLEL_EVAL itself) are
-    reported but not counted.
+    z = (arm - reference) / sigma, sigma the design's seed noise. Negative
+    is better (a shorter period). Both sides are single runs, so the
+    difference has a spread of sqrt(2) sigma: Z_pair = Z / sqrt(2) is the
+    conservative reading. A against ctl leaves out the designs whose
+    control already runs PARALLEL_EVAL (A's repair is the control's
+    there).
     """
     out = {}
-    for arm in COMPARED:
+    for name, arm, ref in COMPARISONS:
         rows = []
         for r in results:
             s = r.get("sigma_ps")
-            c = r["arms"].get("ctl", {}).get("period_ps")
+            c = r["arms"].get(ref, {}).get("period_ps")
             p = r["arms"].get(arm, {}).get("period_ps")
             if not s or c is None or p is None:
                 continue
-            if arm == "pe" and r.get("ctl_policy") == "PARALLEL_EVAL":
+            if name == "pe" and r.get("ctl_policy") == "PARALLEL_EVAL":
                 continue
             d = p - c
             rows.append((r["key"], d, d / s, 100.0 * d / c))
         if not rows:
-            out[arm] = None
+            out[name] = None
             continue
         zs = [z for _, _, z, _ in rows]
         better = sum(1 for _, d, _, _ in rows if d < 0)
         worse = sum(1 for _, d, _, _ in rows if d > 0)
         pct = sorted(p for _, _, _, p in rows)
-        out[arm] = {
+        Z = sum(zs) / math.sqrt(len(zs))
+        out[name] = {
             "n": len(rows),
-            "Z": sum(zs) / math.sqrt(len(zs)),
+            "Z": Z,
+            "Z_pair": Z / math.sqrt(2),
             "better": better,
             "worse": worse,
             "beyond_2sigma_better": sum(1 for z in zs if z < -2),
             "beyond_2sigma_worse": sum(1 for z in zs if z > 2),
-            "p_better": binom_tail(len(rows), better),
+            # the sign test counts the designs that moved; a tie says nothing
+            "p_better": binom_tail(better + worse, better),
+            "p_worse": binom_tail(better + worse, worse),
             "mean_pct": sum(pct) / len(pct),
             "median_pct": pct[len(pct) // 2],
             "min_pct": pct[0],
@@ -339,13 +369,47 @@ def verdicts(results):
     return out
 
 
+def runtime_floor(results, stage="grt"):
+    """Wall time ratios of runs that did the same work.
+
+    On a design whose control already runs PARALLEL_EVAL at its default
+    effort, high, ctl and A run the same repair; where their reg2reg slack
+    agrees to the last digit, their stage time ratio is pure machine
+    noise. Returns the sorted ratios.
+    """
+    out = []
+    for r in results:
+        a = r["arms"]
+        if r.get("ctl_policy") != "PARALLEL_EVAL" or "pe" not in a or "ctl" not in a:
+            continue
+        if a["pe"].get("groups") != a["ctl"].get("groups"):
+            continue
+        x, y = a["pe"].get(stage + "_s"), a["ctl"].get(stage + "_s")
+        if x and y:
+            out.append(x / y)
+    return sorted(out)
+
+
+def geomean(xs):
+    xs = [x for x in xs if x]
+    return math.exp(sum(math.log(x) for x in xs) / len(xs)) if xs else None
+
+
 def verdict_word(v):
+    """Beyond the noise only when the conservative Z_pair says so and most
+    designs agree; Z alone past 2 reads as a lean."""
     if v is None:
         return "not yet measured"
-    if v["Z"] < -2 and v["better"] > v["n"] / 2:
-        return "better, beyond the noise"
-    if v["Z"] > 2 and v["worse"] > v["n"] / 2:
-        return "worse, beyond the noise"
+    for z, side, word in (
+        (v["Z_pair"], "better", "better"),
+        (-v["Z_pair"], "worse", "worse"),
+    ):
+        if z < -2 and v[side] > v["n"] / 2:
+            return word + ", beyond the noise"
+    if v["Z"] < -2:
+        return "leans better (Z < -2, Z_pair > -2)"
+    if v["Z"] > 2:
+        return "leans worse (Z > 2, Z_pair < 2)"
     return "within the noise"
 
 
@@ -422,7 +486,9 @@ def collect():
             arm["period_ps"], arm["period_class"] = period_ps(groups, key)
             for stage, name in STAGE_LOGS.items():
                 arm[stage + "_s"] = elapsed_s(logs.get(name))
-            arm["repair"] = {s: parse_repair(logs.get(n)) for s, n in STAGE_LOGS.items()}
+            arm["repair"] = {
+                s: parse_repair(logs.get(n)) for s, n in STAGE_LOGS.items()
+            }
             arm["witness"] = witness(a, arm["repair"])
             if arm["period_ps"] is None:
                 err = first_error([logs.get(n) for n in sorted(logs)])
@@ -472,25 +538,27 @@ def render(data):
     v = verdicts(results)
     L = ["### Verdicts\n"]
     L.append(
-        "| Arm | Designs | Z = Σz/√n | Better / worse | Beyond 2σ better / worse | p (sign, better) | Mean / median Δ period | Range | Verdict |"
+        "| Effect | Designs | Z = Σz/√n | Z/√2 | Better / worse | Beyond 2σ better / worse | p (sign) better / worse | Mean / median Δ period | Range | Verdict |"
     )
-    L.append("|---|---:|---:|---:|---:|---:|---:|---:|---|")
-    for arm in COMPARED:
-        x = v[arm]
+    L.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---|")
+    for name, _, _ in COMPARISONS:
+        x = v[name]
         if x is None:
-            L.append("| %s | | | | | | | | not yet measured |" % LABELS[arm])
+            L.append("| %s | | | | | | | | | not yet measured |" % LABELS[name])
             continue
         L.append(
-            "| %s | %d | %+.2f | %d / %d | %d / %d | %.3f | %+.2f%% / %+.2f%% | %+.1f%% … %+.1f%% | %s |"
+            "| %s | %d | %+.2f | %+.2f | %d / %d | %d / %d | %.2f / %.2f | %+.2f%% / %+.2f%% | %+.1f%% … %+.1f%% | %s |"
             % (
-                LABELS[arm],
+                LABELS[name],
                 x["n"],
                 x["Z"],
+                x["Z_pair"],
                 x["better"],
                 x["worse"],
                 x["beyond_2sigma_better"],
                 x["beyond_2sigma_worse"],
                 x["p_better"],
+                x["p_worse"],
                 x["mean_pct"],
                 x["median_pct"],
                 x["min_pct"],
@@ -500,8 +568,39 @@ def render(data):
         )
     L.append(
         "\nA is counted on the designs whose control runs LEGACY repair only;"
-        " on the others A's repair is the control's.\n"
+        " on the others A's repair is the control's. Z/√2: both sides are single"
+        " runs.\n"
     )
+    rf = runtime_floor(results)
+    L.append("### Runtime\n")
+    if rf:
+        L.append(
+            "Runtime noise: on the %d designs where ctl and A ran the same repair"
+            " to the same slacks, A's grt wall time over ctl's ranged %.2f … %.2f"
+            " (median %.2f). A grt ratio inside that range does not resolve.\n"
+            % (len(rf), rf[0], rf[-1], rf[len(rf) // 2])
+        )
+    L.append(
+        "| Effect | Designs | grt ×, geometric mean | grt × range | cts ×, geometric mean |"
+    )
+    L.append("|---|---:|---:|---:|---:|")
+    for name, arm, ref in COMPARISONS:
+        g, c = [], []
+        for r in results:
+            a = r["arms"]
+            if name == "pe" and r.get("ctl_policy") == "PARALLEL_EVAL":
+                continue
+            if arm in a and ref in a:
+                g.append(_ratio(a[arm].get("grt_s"), a[ref].get("grt_s")))
+                c.append(_ratio(a[arm].get("cts_s"), a[ref].get("cts_s")))
+        g = sorted(x for x in g if x)
+        if not g:
+            continue
+        L.append(
+            "| %s | %d | %.2f | %.2f … %.2f | %s |"
+            % (LABELS[name], len(g), geomean(g), g[0], g[-1], _f(geomean(c), "{:.2f}"))
+        )
+    L.append("")
 
     L.append("### Period at grt per design\n")
     L.append(
@@ -543,18 +642,64 @@ def render(data):
                 cells[0],
                 cells[1],
                 _f(a["ctl"].get("grt_s")),
-                _f(_ratio(a.get("pe", {}).get("grt_s"), a["ctl"].get("grt_s")), "{:.2f}"),
+                _f(
+                    _ratio(a.get("pe", {}).get("grt_s"), a["ctl"].get("grt_s")),
+                    "{:.2f}",
+                ),
                 _f(
                     _ratio(a.get("pe_r2r", {}).get("grt_s"), a["ctl"].get("grt_s")),
                     "{:.2f}",
                 ),
-                _f(_ratio(a.get("pe", {}).get("cts_s"), a["ctl"].get("cts_s")), "{:.2f}"),
+                _f(
+                    _ratio(a.get("pe", {}).get("cts_s"), a["ctl"].get("cts_s")),
+                    "{:.2f}",
+                ),
                 _f(
                     _ratio(a.get("pe_r2r", {}).get("cts_s"), a["ctl"].get("cts_s")),
                     "{:.2f}",
                 ),
             )
         )
+    L.append("\n### What the passes after reg2reg's did to reg2reg (B)\n")
+    L.append(
+        "B's grt repairs one path group at a time. reg2reg WNS at the end of"
+        " reg2reg's own pass, against reg2reg WNS at the end of global route,"
+        " after the gated_clock, in2reg, reg2out and in2out passes, hold repair"
+        " and the OPT_POST_GRT_WNS passes; and against A's final reg2reg WNS."
+        " ps, negative is worse.\n"
+    )
+    L.append("| Design | After reg2reg's pass | Final | Lost after | A final |")
+    L.append("|---|---:|---:|---:|---:|")
+    for key in PANEL:
+        r = byk.get(key)
+        if not r:
+            continue
+        b = r["arms"].get("pe_r2r") or {}
+        gfw = ((b.get("repair") or {}).get("grt") or {}).get("group_final_wns") or []
+        own = next((w for g, w in gfw if g == "reg2reg"), None)
+        fin = ((b.get("groups") or {}).get("reg2reg") or {}).get("slack")
+        a_fin = (
+            ((r["arms"].get("pe") or {}).get("groups") or {}).get("reg2reg") or {}
+        ).get("slack")
+        u = unit_ps(key)
+        own, fin = (None if own is None else own * u), (
+            None if fin is None else fin * u
+        )
+        a_fin = None if a_fin is None else a_fin * u
+        L.append(
+            "| %s | %s | %s | %s | %s |"
+            % (
+                key,
+                _f(own, "{:+,.1f}"),
+                _f(fin, "{:+,.1f}"),
+                _f(
+                    fin - own if own is not None and fin is not None else None,
+                    "{:+,.1f}",
+                ),
+                _f(a_fin, "{:+,.1f}"),
+            )
+        )
+
     L.append("\n### The control at these pins against the retime study's\n")
     L.append(
         "Both read as the retime study did: ORFS's per-clock fmax at grt, port"
@@ -576,7 +721,10 @@ def render(data):
                 _f(b),
                 _f(c),
                 _f(d, "{:+,.0f}"),
-                _f(d / r["sigma_ps"] if d is not None and r.get("sigma_ps") else None, "{:+.1f}"),
+                _f(
+                    d / r["sigma_ps"] if d is not None and r.get("sigma_ps") else None,
+                    "{:+.1f}",
+                ),
             )
         )
     L.append("")
@@ -586,7 +734,9 @@ def render(data):
             L.append("- %s, %s failed: `%s`" % (key, a, err))
         for a, arm in sorted((r.get("arms") or {}).items()):
             for w in arm.get("witness") or []:
-                L.append("- %s, %s: variables did not reach the stage: %s" % (key, a, w))
+                L.append(
+                    "- %s, %s: variables did not reach the stage: %s" % (key, a, w)
+                )
     return "\n".join(L) + "\n"
 
 

@@ -10,8 +10,11 @@ GRT_R2R = """\
 [INFO ORD-0030] Using 32 thread(s).
 repair_timing -setup_margin 0 -phases PARALLEL_EVAL -effort high -repair_tns 100 -setup -path_group reg2reg -verbose
 [INFO RSZ-0228] Created path group 'reg2reg'.
+       0* |       0 |       0 |        0 |      0 |     0 |    +0.0% |  -18.081 |      -18.1 |      1 | u130/D
+    final |       0 |       1 |        3 |      0 |     0 |    +0.5% |  -16.532 |      -16.5 |      1 | u130/D
 [WARNING RSZ-0062] Unable to repair all setup violations.
 repair_timing -setup_margin 0 -phases PARALLEL_EVAL -effort high -repair_tns 100 -setup -path_group in2reg -verbose
+    final |       0 |       0 |        0 |      0 |     0 |    +0.0% |  169.330 |        0.0 |      0 | u63/D
 [INFO RSZ-0098] No setup violations found
 repair_timing -setup_margin 0 -phases PARALLEL_EVAL -effort high -repair_tns 100 -hold -verbose
 [INFO RSZ-0033] No hold violations found.
@@ -76,6 +79,9 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(r["threads"], 32)
         self.assertEqual(rs.stop_summary(r), "gave up")
         self.assertEqual(
+            r["group_final_wns"], [["reg2reg", -16.532], ["in2reg", 169.33]]
+        )
+        self.assertEqual(
             rs.witness("pe_r2r", {"cts": r, "grt": r}),
             [],
         )
@@ -116,6 +122,22 @@ class VerdictTest(unittest.TestCase):
         self.assertAlmostEqual(v["pe_r2r"]["Z"], (-4.0 - 2.0) / 2**0.5)
         self.assertEqual(v["pe_r2r"]["beyond_2sigma_better"], 1)
         self.assertEqual(rs.verdict_word(v["pe_r2r"]), "better, beyond the noise")
+        # B against A: the ordering alone
+        self.assertAlmostEqual(v["r2r_only"]["per_design"]["b"]["z"], -2.0)
+        self.assertAlmostEqual(v["pe_r2r"]["Z_pair"], v["pe_r2r"]["Z"] / 2**0.5)
+
+    def test_lean_is_not_beyond(self):
+        v = {"Z": -2.4, "Z_pair": -1.7, "better": 10, "worse": 5, "n": 15}
+        self.assertTrue(rs.verdict_word(v).startswith("leans better"))
+
+    def test_runtime_floor_needs_same_result(self):
+        same = self._row("a", 1.0, 1.0, 1.0, 1.0, policy="PARALLEL_EVAL")
+        for arm, t in (("ctl", 10.0), ("pe", 15.0)):
+            same["arms"][arm].update({"grt_s": t, "groups": {"reg2reg": 1}})
+        diff = self._row("b", 1.0, 1.0, 1.0, 1.0, policy="PARALLEL_EVAL")
+        diff["arms"]["ctl"].update({"grt_s": 1.0, "groups": {"reg2reg": 1}})
+        diff["arms"]["pe"].update({"grt_s": 9.0, "groups": {"reg2reg": 2}})
+        self.assertEqual(rs.runtime_floor([same, diff]), [1.5])
 
     def test_nothing_measured(self):
         self.assertEqual(rs.verdict_word(rs.verdicts([])["pe"]), "not yet measured")
@@ -131,7 +153,9 @@ class VerdictTest(unittest.TestCase):
             rs.RESULTS = old
 
     def test_render_marks_unmeasured(self):
-        text = rs.render({"designs": [self._row("asap7/gcd", 300.0, 300.0, 290.0, 3.0)]})
+        text = rs.render(
+            {"designs": [self._row("asap7/gcd", 300.0, 300.0, 290.0, 3.0)]}
+        )
         self.assertIn("| asap7/ibex | not yet measured |", text)
 
 
