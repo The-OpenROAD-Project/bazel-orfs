@@ -167,6 +167,13 @@ ORFS_PATCHES = [
     # (SETUP_REPAIR_PHASES); test:setup_repair_effort_test. Not
     # upstreamed; retires at a bump onto an ORFS that carries it.
     Label("//patches:0250-orfs-setup-repair-effort.patch"),
+    # 0255: SETUP_REPAIR_REG2REG_FIRST, default 0: global route's two
+    # setup repairs (repair_timing_helper and the OPT_POST_GRT_WNS pass)
+    # run once per path group, reg2reg and gated_clock first, then the
+    # boundary groups; hold after. Not upstreamed; retires at a bump onto
+    # an ORFS that carries it, or is dropped if the flows that set it do
+    # not hold the gain.
+    Label("//patches:0255-orfs-setup-repair-reg2reg-first.patch"),
 ]
 
 # Generate the BUILD file for any design directory that has a config.mk
