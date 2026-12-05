@@ -4058,6 +4058,478 @@
           "what": "A delayed FP write-back wake-up enable into issue pipe 1's issue-stage valid."
         }
       }
+    },
+    {
+      "date": "2026-12-05",
+      "sdc_ps": 1800,
+      "measured": "Run 38's build with the same repair everywhere: every block and the parent repair setup with PARALLEL_EVAL -effort high at every violating endpoint (-repair_tns 100) at floorplan, CTS and global route, and global route repairs one path group at a time, reg2reg first; only the parent's set_max_delay boundary groups stay at TNS_END_PERCENT=1. A clean local build (--remote_executor=) from synthesis, cached, on: 8 h 06 min to the parent's grt, 36 min for the Top. The SDC at 1,800 ps",
+      "parent_ps": 1964,
+      "blocks": {
+        "Frontend": 1794,
+        "MemBlock": 1778,
+        "CoupledL2": 1614,
+        "VecRegionModule": 1308,
+        "FltRegionModule": 1302
+      },
+      "wns_ps": {
+        "parent": -164,
+        "Frontend": 6,
+        "MemBlock": 22,
+        "CoupledL2": 186,
+        "VecRegionModule": 492,
+        "FltRegionModule": 498
+      },
+      "note": "Repair scope: every violating endpoint, at every stage, in every part. Timed flat, the tile's reg2reg period is 1,937 ps (worst slack -137 ps at the 1,800 ps SDC), from run 38's 2,128 (-191) and run 37's 2,434 (-497); the parent alone 1,964 ps from 2,114. Every block improved a little (Frontend 1,865 to 1,794). Under 2,000 ps for the first time at the 1,800 ps SDC. The worst path is no longer the L2 top's inner buffer: it is the control block's flush-redirect valid into the BPU's TAGE SRAM address, through Frontend's redirect input",
+      "worst_paths": {
+        "parent": {
+          "period_ps": 1964,
+          "from": "core/backend/inner_ctrlBlock/s1_robFlushRedirect_valid_last_REG$_DFF_PP0_/QN",
+          "to": "core/frontend/io_backend_toFtq_redirect_valid",
+          "what": "The control block's flush-redirect valid into Frontend's redirect-valid input pin: a parent register to a block's input pin."
+        },
+        "Frontend": {
+          "period_ps": 1794,
+          "from": "inner_ftq/io_toICache_toPrefetch_bits_req_0_ftqIdx_value[0]$_DFFE_PP0P_/QN",
+          "to": "inner_itlb/entries.page_itlb_storage_fa.hitVecReg_45$_DFFE_PP_/D",
+          "what": "The FTQ's ICache prefetch request FTQ index into an ITLB hit register."
+        },
+        "MemBlock": {
+          "period_ps": 1778,
+          "from": "inner_dcache/dcache.mainPipe/s1_req_vaddr[29]$_DFFE_PP_/QN",
+          "to": "inner_dcache/dcache.cacheCtrlOpt.CtrlUnitPseudoErrorPipelineConnect0.io_out_bits_0_mask[28]$_DFFE_PP_/D",
+          "what": "The DCache main pipe's stage-1 virtual address into the cache control unit's pseudo-error pipeline mask."
+        },
+        "CoupledL2": {
+          "period_ps": 1614,
+          "from": "slices_0/directory/metaAll_s3_2_state[1]$_DFFE_PP0P_/QN",
+          "to": "slices_0/mshrCtl/mshrs_14/req_srcID[1]$_DFFE_PP0P_/D",
+          "what": "A directory metadata state register into MSHR 14's request source ID, in slice 0."
+        },
+        "VecRegionModule": {
+          "period_ps": 1308,
+          "from": "issuePipes/exu.Vfmac/a0_1_fpA[56]$_DFFE_PP_/QN",
+          "to": "issuePipes/exu.Vfmac/vfalus_1.VectorFALUtoS1Reg_arithS0ToS1Fp64_fracS0[50]$_DFFE_PP_/D",
+          "what": "A vector FMA operand register into vector FALU 1's stage-0-to-1 fp64 fraction register."
+        },
+        "FltRegionModule": {
+          "period_ps": 1302,
+          "from": "fpWbM2WakeupOBeforeArbiter_REG_3_wen$_DFF_P_/QN",
+          "to": "issuePipes_1/is0_valid$_DFF_PP0_/D",
+          "what": "A delayed FP write-back wake-up enable into issue pipe 1's issue-stage valid."
+        }
+      },
+      "flat": {
+        "period_ps": 1937,
+        "logic_ps": 1502,
+        "groups": {
+          "inside a block": {
+            "bin_ps": 10,
+            "from_ps": 30,
+            "counts": [479, 3434, 5768, 6424, 5330, 2595, 1175, 1573, 762, 480, 494, 596, 503, 519, 480, 455, 410, 425, 275, 253, 248, 182, 239, 274, 259, 351, 245, 105, 123, 88, 89, 86, 65, 92, 79, 73, 129, 134, 241, 64, 37, 3, 1, 2, 2, 9, 30, 38, 20, 21, 15, 15, 7, 1, 2, 0, 1]
+          },
+          "block → block": {
+            "bin_ps": 10,
+            "from_ps": 0,
+            "counts": [1, 1, 1, 4, 4, 4, 2, 4, 5, 3, 1, 2, 4, 4, 2, 4, 3, 0, 0, 0, 0, 0, 0, 3, 5, 7, 8, 14, 25, 8, 6, 2, 2, 6, 7, 8, 19, 14, 36, 41, 49, 48, 48, 41, 53, 38, 41, 57, 23, 49, 28, 39, 30, 14, 26, 29, 17, 18, 17, 16, 21, 21, 13, 46, 50, 72, 49, 81, 62, 18, 12, 36, 8, 52, 72, 41, 118, 76, 33, 64, 137, 24, 23, 14, 22, 34, 20, 33, 67, 68, 42, 54, 145, 74, 26, 71, 149, 90, 312, 648, 364, 126, 42, 27, 16, 41, 21, 24, 20, 29, 31, 20, 24, 23, 27, 40, 55, 39, 15, 24, 34, 26, 35, 10, 25, 38, 29, 6, 14, 22, 133, 182, 73, 171, 732, 1256, 507, 28, 30, 82, 23, 5, 2, 1, 2, 0, 0, 0, 3, 1, 13, 31, 163, 230, 188, 88, 11, 27, 30, 108, 350, 201, 48]
+          },
+          "block → parent": {
+            "bin_ps": 10,
+            "from_ps": -170,
+            "counts": [1, 0, 0, 1, 0, 1, 2, 2, 20, 46, 20, 9, 1, 0, 0, 0, 1, 0, 2, 2, 0, 1, 0, 0, 0, 7, 13, 7, 10, 5, 5, 6, 8, 8, 17, 13, 8, 8, 11, 8, 2, 12, 19, 29, 39, 9, 8, 8, 34, 31, 6, 5, 8, 17, 5, 2, 6, 15, 1, 30, 7, 19, 4, 5, 10, 7, 17, 15, 1, 16, 40, 9, 14, 14, 17, 15, 10, 23, 47, 37, 24, 24, 38, 30, 28, 50, 32, 25, 47, 51, 57, 66, 56, 51, 75, 80, 91, 55, 74, 89, 85, 65, 96, 94, 55, 40, 56, 58, 111, 59, 73, 63, 61, 36, 38, 19, 28, 15, 8, 8, 16, 12, 9, 4, 8, 9, 3, 9, 14, 14, 35, 21, 9, 13, 20, 52, 41, 35, 27, 37, 17, 12, 23, 12, 34, 14, 1, 6, 2, 0, 1, 1, 1, 5, 5, 5, 13, 24, 21, 25, 42, 75, 68, 69, 84, 69, 49, 72, 82, 60, 44, 16, 11, 10, 9, 4, 1, 0, 1, 1, 1, 1, 4, 4, 9, 25, 6, 6, 1, 2, 1, 0, 1]
+          },
+          "through a block": {
+            "bin_ps": 10,
+            "from_ps": 600,
+            "counts": [1, 0, 0, 0, 0, 0, 0, 1, 2, 7, 11, 4, 8, 6, 8, 10, 4, 8, 10, 8, 18, 1, 2, 9, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 4, 9, 0, 1, 0, 0, 1, 0, 0, 4, 1, 2, 11, 2, 3, 4, 8, 1, 4, 8, 17, 9, 10, 17, 7, 30, 25, 44, 19, 50, 60, 28, 38, 31, 38, 55, 36, 52, 31, 62, 98, 100, 95, 101, 122, 156, 156, 158, 140, 124, 113, 118, 74, 60, 54, 65, 50, 39, 15, 16, 20, 30, 11, 15, 7, 6, 7, 27, 16, 7, 1, 1, 2, 0, 0, 1, 1, 2, 0, 3, 2, 1]
+          },
+          "parent → block": {
+            "bin_ps": 10,
+            "from_ps": 320,
+            "counts": [2, 0, 2, 3, 2, 8, 7, 6, 5, 3, 4, 4, 3, 5, 3, 3, 6, 17, 8, 19, 27, 21, 30, 58, 49, 49, 42, 48, 52, 64, 54, 53, 74, 46, 66, 158, 183, 77, 97, 86, 41, 55, 19, 66, 78, 106, 111, 75, 82, 74, 75, 137, 169, 162, 169, 325, 283, 209, 190, 212, 334, 370, 533, 550, 608, 816, 934, 1056, 1977, 3720, 3768, 3529, 2960, 4013, 3855, 1623, 824, 732, 640, 313, 330, 648, 345, 225, 183, 226, 213, 312, 265, 291, 470, 619, 636, 656, 523, 519, 566, 866, 1132, 653, 704, 798, 919, 881, 1030, 868, 901, 878, 1227, 1368, 3147, 5655, 4297, 2786, 2944, 3742, 1974, 1518, 1916, 2940, 3252, 4719, 3732, 3566, 3931, 4864, 4834, 2560, 1645, 1670, 2316, 1630, 1022, 2636, 4891, 4250, 1119, 609, 586, 730, 1412, 3064, 5440, 4796, 3240, 1716, 1991, 1966, 835, 237, 174, 249, 124, 131, 180, 60, 34, 14, 5, 1, 7, 2]
+          },
+          "parent → parent": {
+            "bin_ps": 10,
+            "from_ps": 30,
+            "counts": [404, 2463, 887, 548, 386, 337, 358, 355, 313, 279, 275, 331, 379, 373, 381, 299, 274, 249, 241, 240, 230, 210, 245, 272, 222, 278, 332, 433, 409, 414, 432, 479, 423, 435, 496, 481, 549, 507, 559, 542, 570, 694, 677, 702, 878, 750, 954, 1141, 1188, 1280, 1290, 1239, 1198, 1118, 1068, 933, 878, 720, 826, 694, 734, 612, 625, 685, 632, 598, 628, 577, 533, 448, 421, 408, 497, 465, 429, 458, 543, 558, 595, 743, 626, 493, 582, 763, 842, 811, 896, 874, 909, 876, 838, 903, 814, 803, 829, 786, 823, 861, 874, 857, 1061, 1087, 971, 942, 1024, 1000, 913, 854, 863, 969, 994, 869, 872, 876, 876, 951, 1022, 1132, 1199, 1333, 1316, 1537, 1472, 1495, 1566, 1561, 1518, 1454, 1607, 1404, 1583, 1563, 1665, 1695, 1814, 1809, 1710, 1750, 1764, 1862, 1649, 1559, 1500, 1428, 1377, 1261, 1238, 1222, 1181, 983, 935, 847, 851, 582, 536, 462, 453, 479, 470, 390, 350, 314, 309, 212, 184, 156, 115, 144, 164, 143, 223, 269, 260, 230, 170, 77, 20, 3]
+          }
+        },
+        "classes": {
+          "CoupledL2": {
+            "worst_ps": 506,
+            "logic_ps": 277,
+            "over_goal": 0,
+            "endpoints": 2495,
+            "from": "l2top/inner_l2cache/linkMonitor.LCredit2Decoupled_rxdat.lcreditInflight[3]$_DFFE_PP0P_/QN",
+            "to": "l2top/inner_l2cache/rxdatPipe_pipeline.stages_0.ram[79]$_DFFE_PP_/D",
+            "what": ""
+          },
+          "CoupledL2->MemBlock": {
+            "worst_ps": 1267,
+            "logic_ps": 454,
+            "over_goal": 0,
+            "endpoints": 424,
+            "from": "l2top/inner_l2cache/prefetcher.vbop.reqFilter.io_tlb_req_req_valid$_DFF_P_/QN",
+            "to": "core/memBlock/inner_dtlb_prefetch_tlb_prefetch/readResult_p_hit_last_REG$_DFF_PP0_/D",
+            "what": ""
+          },
+          "CoupledL2->XSTile": {
+            "worst_ps": 997,
+            "logic_ps": null,
+            "over_goal": 0,
+            "endpoints": 1079,
+            "from": "l2top/inner_l2cache/slices_0/grantBuf.grantBufValid$_DFF_PP0_/QN",
+            "to": "l2top/inner_buffer.nodeIn_d_q.ram_ext.Memory[0][183]$_DFFE_PP_/D",
+            "what": ""
+          },
+          "FltRegionModule": {
+            "worst_ps": 590,
+            "logic_ps": 890,
+            "over_goal": 0,
+            "endpoints": 1204,
+            "from": "core/backend/inner_fpRegion/fpWbDataPath.out_wb0_1_data[61]$_DFFE_PP_/QN",
+            "to": "core/backend/inner_fpRegion/fpRegFile/io_writePorts_1_data[61]",
+            "what": ""
+          },
+          "FltRegionModule->VecRegionModule": {
+            "worst_ps": 1178,
+            "logic_ps": 1057,
+            "over_goal": 0,
+            "endpoints": 891,
+            "from": "core/backend/inner_fpRegion/fpRegFile/io_readPorts_12_data[15]",
+            "to": "core/backend/inner_vecRegion/REG_1_0_data[15]$_DFF_P_/D",
+            "what": ""
+          },
+          "FltRegionModule->XSTile": {
+            "worst_ps": 1753,
+            "logic_ps": 418,
+            "over_goal": 0,
+            "endpoints": 1748,
+            "from": "core/backend/inner_fpRegion/issueQueues/fastEntries_11_valid$_DFF_PP0_/QN",
+            "to": "core/backend/inner_intRegion/issueQueueLDU1_Ldu/entries/enqEntries_0.io_commonOut_transEntry_bits_payload_og1Payload_waitSqIdx_second_flag$_DFFE_PP_/D",
+            "what": ""
+          },
+          "Frontend": {
+            "worst_ps": 437,
+            "logic_ps": 307,
+            "over_goal": 0,
+            "endpoints": 8616,
+            "from": "core/frontend/inner_bpu/tage/tables_6.tage_entry_write_buffer_bank1.dirty_0_0$_DFF_PP0_/QN",
+            "to": "core/frontend/inner_bpu/tage/tables_6.tage_entry_sram_bank1_way0.array.array_ext/RW0_wdata[13]",
+            "what": ""
+          },
+          "Frontend->MemBlock": {
+            "worst_ps": 454,
+            "logic_ps": 318,
+            "over_goal": 0,
+            "endpoints": 125,
+            "from": "core/frontend/inner_itlbRepeater2.io_tlb_resp_valid$_DFF_PP0_/QN",
+            "to": "core/memBlock/inner_itlbRepeater3.io_tlb_resp_valid$_DFF_PP0_/D",
+            "what": ""
+          },
+          "MemBlock": {
+            "worst_ps": 528,
+            "logic_ps": 394,
+            "over_goal": 0,
+            "endpoints": 21084,
+            "from": "core/memBlock/inner_itlbRepeater3.io_ptw_req_0_valid$_DFF_PP0_/QN",
+            "to": "core/memBlock/inner_itlbRepeater3.io_ptw_req_0_valid$_DFF_PP0_/D",
+            "what": ""
+          },
+          "MemBlock->CoupledL2": {
+            "worst_ps": 1628,
+            "logic_ps": 701,
+            "over_goal": 0,
+            "endpoints": 6501,
+            "from": "core/memBlock/inner_pmp_checkers_6.res_pmp_r_31$_DFFE_PP0P_/QN",
+            "to": "l2top/inner_l2cache/prefetcher.vbop.reqFilter.entries_12_paddrNoOffset[4]$_DFFE_PP_/D",
+            "what": ""
+          },
+          "MemBlock->FltRegionModule": {
+            "worst_ps": 1545,
+            "logic_ps": 336,
+            "over_goal": 0,
+            "endpoints": 274,
+            "from": "core/memBlock/inner_LoadUnit_0.s1.io_pipeOut_valid$_DFF_PP0_/QN",
+            "to": "core/backend/inner_fpRegion/fpWbDataPath.out_wb0_4_pdest[0]$_DFFE_PP_/D",
+            "what": ""
+          },
+          "MemBlock->Frontend": {
+            "worst_ps": 947,
+            "logic_ps": 455,
+            "over_goal": 0,
+            "endpoints": 1059,
+            "from": "core/memBlock/inner_LoadUnit_1.s0.io_pipeOut_valid$_DFF_PP0_/QN",
+            "to": "core/frontend/inner_icache/softPrefetch_isSoftPrefetch$_DFF_PP0_/D",
+            "what": ""
+          },
+          "MemBlock->VecRegionModule": {
+            "worst_ps": 1053,
+            "logic_ps": 303,
+            "over_goal": 0,
+            "endpoints": 609,
+            "from": "core/memBlock/inner_LoadUnit_1.s2.io_pipeOut_bits_uop_pdest[0]$_DFFE_PP_/QN",
+            "to": "core/backend/inner_vecRegion/vldS4VpWb_7_0_pdest[0]$_DFFE_PP_/D",
+            "what": ""
+          },
+          "MemBlock->XSTile": {
+            "worst_ps": 1688,
+            "logic_ps": 159,
+            "over_goal": 0,
+            "endpoints": 1435,
+            "from": "core/memBlock/inner_lsq.loadQueue.loadQueueRAW/io_rollback_0_bits_robIdx_value[0]$_DFFE_PP_/QN",
+            "to": "core/backend/inner_ctrlBlock/loadReplay_bits_r_robIdx_value[8]$_DFFE_PP_/D",
+            "what": ""
+          },
+          "MemBlock->via:FltRegionModule->XSTile": {
+            "worst_ps": 1692,
+            "logic_ps": 380,
+            "over_goal": 0,
+            "endpoints": 1578,
+            "from": "core/memBlock/inner_LoadUnit_0.s1.io_pipeOut_valid$_DFF_PP0_/QN",
+            "to": "core/backend/inner_intRegion/issueQueueSTD1_StdMoud/io_deqDelay_0_bits_dataSources_0_value[0]$_DFFE_PP_/D",
+            "what": ""
+          },
+          "VecRegionModule": {
+            "worst_ps": 486,
+            "logic_ps": 413,
+            "over_goal": 0,
+            "endpoints": 2401,
+            "from": "core/backend/inner_vecRegion/issuePipes_1/exu.Vfdiv/vfdivs_1.u_vector_float_divider_r64.fp_format_onehot_q[2]$_DFFE_PP_/QN",
+            "to": "core/backend/inner_vecRegion/issuePipes_1/exu.Vfdiv/vfdivs_1.u_vector_float_divider_r64.quo_m1_iter_q_f64_0[5]$_DFFE_PP_/D",
+            "what": ""
+          },
+          "VecRegionModule->FltRegionModule": {
+            "worst_ps": 435,
+            "logic_ps": 14,
+            "over_goal": 0,
+            "endpoints": 20,
+            "from": "core/backend/inner_vecRegion/issuePipes_1/out_is1FpRdAddrNext_0_robIdx_value[1]$_DFFE_PP_/QN",
+            "to": "core/backend/inner_fpRegion/fltRFReadArbiter.arbiters_13.robIdxVecReg_1_value[1]$_DFF_P_/D",
+            "what": ""
+          },
+          "VecRegionModule->MemBlock": {
+            "worst_ps": 1126,
+            "logic_ps": null,
+            "over_goal": 0,
+            "endpoints": 2,
+            "from": "core/backend/inner_vecRegion/issuePipes_4.exu.ex_0_bits_ctrl_sqIdx_value[5]$_DFFE_PP_/QN",
+            "to": "core/memBlock/inner_lsq.storeQueue.physicalQueue/entry_11/out456$_DFF_PP0_/D",
+            "what": ""
+          },
+          "VecRegionModule->XSTile": {
+            "worst_ps": 931,
+            "logic_ps": 341,
+            "over_goal": 0,
+            "endpoints": 143,
+            "from": "core/backend/inner_vecRegion/issuePipes/exu.Vfcvt.vfcvts_0/src2NarrowCvt64.int2fp.leadZeros[1]$_DFFE_PP_/QN",
+            "to": "core/backend/inner_ctrlBlock/delayedNotFlushedWriteBack_delayed_bits_r_23_fflagsWen$_DFFE_PP_/D",
+            "what": ""
+          },
+          "VecRegionModule->via:MemBlock->XSTile": {
+            "worst_ps": 1647,
+            "logic_ps": null,
+            "over_goal": 0,
+            "endpoints": 27,
+            "from": "core/backend/inner_vecRegion/issuePipes_4.exu.ex_0_valid$_DFF_PP0_/QN",
+            "to": "core/backend/inner_intRegion/issueQueueSTD0_StdMoud/io_enq_0_ready$_DFF_PP0_/D",
+            "what": ""
+          },
+          "XSTile->CoupledL2": {
+            "worst_ps": 1791,
+            "logic_ps": 1316,
+            "over_goal": 0,
+            "endpoints": 19099,
+            "from": "l2top/inner_buffer.nodeOut_c_q.deq_ptr_value$_DFFE_PP0P_/QN",
+            "to": "l2top/inner_l2cache/slices_0/releaseBuf.buffer_10_1[201]$_DFFE_PP_/D",
+            "what": ""
+          },
+          "XSTile->FltRegionModule": {
+            "worst_ps": 1767,
+            "logic_ps": 984,
+            "over_goal": 0,
+            "endpoints": 10119,
+            "from": "core/backend/inner_ctrlBlock/renamePipeDispatch.io_out_6_bits_psrc_0[4]$_DFFE_PP_/QN",
+            "to": "core/backend/inner_fpRegion/issueQueues_2/enqEntries_0_bits_status_srcStatus_0_bypassDelay[0]$_DFF_P_/D",
+            "what": ""
+          },
+          "XSTile->Frontend": {
+            "worst_ps": 1937,
+            "logic_ps": 1502,
+            "over_goal": 0,
+            "endpoints": 50125,
+            "from": "core/backend/inner_ctrlBlock/s1_robFlushRedirect_valid_last_REG$_DFF_PP0_/QN",
+            "to": "core/frontend/inner_bpu/tage/tables_0.tage_entry_sram_bank0_way0.array.array_ext/RW0_addr[0]",
+            "what": ""
+          },
+          "XSTile->IntRegFile": {
+            "worst_ps": 1062,
+            "logic_ps": 661,
+            "over_goal": 0,
+            "endpoints": 14560,
+            "from": "core/backend/inner_intRegion/intDataPath/r_5[1]$_DFFE_PP_/QN",
+            "to": "core/backend/inner_intRegion/intDataPath/intRegFile/ram.mem_204[43]/D",
+            "what": ""
+          },
+          "XSTile->MemBlock": {
+            "worst_ps": 1776,
+            "logic_ps": 1237,
+            "over_goal": 0,
+            "endpoints": 40791,
+            "from": "core/backend/inner_ctrlBlock/pcMem.raddr_dup_15[2]$_SDFFCE_PN0P_/QN",
+            "to": "core/memBlock/inner_io_traceCoreInterfaceBypass_toL2Top_toEncoder_groups_1_bits_iaddr_r[43]$_DFFE_PP_/D",
+            "what": ""
+          },
+          "XSTile->RenameBufferFile": {
+            "worst_ps": 1814,
+            "logic_ps": 1071,
+            "over_goal": 0,
+            "endpoints": 7040,
+            "from": "core/backend/inner_ctrlBlock/rob/vtypeBuffer/state[0]$_DFF_PP0_/QN",
+            "to": "core/backend/inner_ctrlBlock/rob/rab/renameBuffer/ram.storage_321_0_10.bit11.bit/D",
+            "what": ""
+          },
+          "XSTile->RobEntryFile": {
+            "worst_ps": 1780,
+            "logic_ps": 1222,
+            "over_goal": 0,
+            "endpoints": 7392,
+            "from": "core/backend/inner_ctrlBlock/enqRob_req_0_bits_r_firstUop$_DFFE_PP_/QN",
+            "to": "core/backend/inner_ctrlBlock/rob/robEntryFile/ram.storage_205_0_6.bit11.bit/D",
+            "what": ""
+          },
+          "XSTile->VecRegionModule": {
+            "worst_ps": 1781,
+            "logic_ps": 1418,
+            "over_goal": 0,
+            "endpoints": 18522,
+            "from": "core/backend/inner_intRegion/flushCopyRegVec_next_bits_r_14_robIdx_value[3]$_DFFE_PP_/QN",
+            "to": "core/backend/inner_vecRegion/issuePipes_2/is0_valid$_DFF_PP0_/D",
+            "what": ""
+          },
+          "XSTile->via:CoupledL2->XSTile": {
+            "worst_ps": 1695,
+            "logic_ps": 778,
+            "over_goal": 0,
+            "endpoints": 4,
+            "from": "l2top/inner_buffer.nodeOut_a_q.deq_ptr_value$_DFFE_PP0P_/QN",
+            "to": "l2top/inner_buffer.nodeOut_a_q.maybe_full$_DFFE_PP0P_/D",
+            "what": ""
+          },
+          "XSTile->via:FltRegionModule->XSTile": {
+            "worst_ps": 610,
+            "logic_ps": 145,
+            "over_goal": 0,
+            "endpoints": 1,
+            "from": "core/backend/inner_intRegion/intExuBlock/exuALU2_AluI2f.io_out_bits_toFpRf_bits[36]$_DFF_P_/QN",
+            "to": "core/backend/inner_intRegion/intBypassNetwork.bypassDataVec_tempWire_REG_1[36]$_DFF_P_/D",
+            "what": ""
+          },
+          "XSTile->via:Frontend->MemBlock": {
+            "worst_ps": 1273,
+            "logic_ps": 1097,
+            "over_goal": 0,
+            "endpoints": 110,
+            "from": "core/backend/inner_ctrlBlock/s1_robFlushRedirect_valid_last_REG$_DFF_PP0_/QN",
+            "to": "core/memBlock/inner_frontendBridge.icache.nodeOut_a_q.ram_ext.Memory[1][19]$_DFFE_PP_/D",
+            "what": ""
+          },
+          "XSTile->via:Frontend->XSTile": {
+            "worst_ps": 844,
+            "logic_ps": 496,
+            "over_goal": 0,
+            "endpoints": 120,
+            "from": "core/backend/inner_ctrlBlock/s1_robFlushRedirect_valid_last_REG$_DFF_PP0_/QN",
+            "to": "core/backend/inner_ctrlBlock/gpaMem.mem.r_3_gpaddr[40]$_DFFE_PP_/D",
+            "what": ""
+          },
+          "XSTile->via:MemBlock->FltRegionModule": {
+            "worst_ps": 1767,
+            "logic_ps": 779,
+            "over_goal": 0,
+            "endpoints": 27,
+            "from": "core/backend/inner_intRegion/io_toMemExu_1_0_bits_lqIdx_value[1]$_DFFE_PP_/QN",
+            "to": "core/backend/inner_fpRegion/fpWbM2WakeupOBeforeArbiter_REG_2_wen$_DFF_P_/D",
+            "what": ""
+          },
+          "XSTile->via:MemBlock->XSTile": {
+            "worst_ps": 1595,
+            "logic_ps": 713,
+            "over_goal": 0,
+            "endpoints": 601,
+            "from": "core/backend/inner_intRegion/io_toMemExu_0_0_bits_lqIdx_value[1]$_DFFE_PP_/QN",
+            "to": "core/backend/inner_intRegion/io_toMemExu_0_0_bits_data_pc[1]$_DFFE_PP_/D",
+            "what": ""
+          },
+          "XSTile->via:RenameBufferFile->XSTile": {
+            "worst_ps": 1407,
+            "logic_ps": 673,
+            "over_goal": 0,
+            "endpoints": 248,
+            "from": "core/backend/inner_ctrlBlock/rob/rab/deqPtrOH[170]$_DFFE_PP0P_/QN",
+            "to": "core/backend/inner_ctrlBlock/rob/rab/io_toVecExcpMod_logicPhyRegMap_5_bits_preg_r[0]$_DFFE_PP_/D",
+            "what": ""
+          },
+          "XSTile->via:VecRegionModule->FltRegionModule": {
+            "worst_ps": 1787,
+            "logic_ps": 960,
+            "over_goal": 0,
+            "endpoints": 20,
+            "from": "core/backend/inner_ctrlBlock/s1_robFlushRedirect_valid_last_REG$_DFF_PP0_/QN",
+            "to": "core/backend/inner_fpRegion/fpRegFile/io_readPorts_13_addr[7]",
+            "what": ""
+          },
+          "XSTile->via:VecRegionModule->XSTile": {
+            "worst_ps": 1432,
+            "logic_ps": 830,
+            "over_goal": 0,
+            "endpoints": 128,
+            "from": "core/backend/inner_ctrlBlock/s1_robFlushRedirect_valid_last_REG$_DFF_PP0_/QN",
+            "to": "core/backend/inner_ctrlBlock/dispatch/vpBusyTable.table_0[22]$_DFF_PP0_/D",
+            "what": ""
+          },
+          "parent": {
+            "worst_ps": 1809,
+            "logic_ps": 1185,
+            "over_goal": 0,
+            "endpoints": 138066,
+            "from": "core/backend/inner_intRegion/flushCopyRegVec_next_bits_r_14_level$_DFFE_PP_/QN",
+            "to": "core/backend/inner_ctrlBlock/dispatch/issueQueueCountReg_REG_5[4]$_DFF_P_/D",
+            "what": ""
+          }
+        }
+      },
+      "histograms": {
+        "parent": {
+          "bin_ps": 10,
+          "from_ps": -50,
+          "counts": [42, 46, 10, 1, 1, 1, 0, 1, 404, 2464, 887, 540, 388, 343, 358, 357, 321, 287, 289, 340, 392, 382, 394, 311, 279, 259, 253, 254, 224, 237, 252, 284, 247, 244, 330, 393, 380, 473, 473, 517, 437, 474, 572, 490, 517, 541, 629, 626, 626, 695, 721, 727, 892, 801, 1009, 1188, 1259, 1398, 1391, 1323, 1302, 1292, 1147, 1050, 1046, 866, 953, 842, 854, 762, 763, 813, 781, 764, 745, 723, 683, 629, 585, 549, 630, 595, 595, 664, 705, 692, 720, 815, 742, 626, 754, 884, 1000, 945, 982, 970, 989, 1032, 1031, 1066, 959, 953, 1018, 994, 1042, 996, 1041, 1021, 1201, 1191, 1128, 1130, 1140, 1062, 1018, 1005, 1018, 1076, 1102, 964, 977, 1003, 1025, 1069, 1143, 1296, 1334, 1454, 1448, 1654, 1614, 1673, 1658, 1709, 1651, 1570, 1756, 1587, 1707, 1725, 1840, 1843, 1933, 1946, 1834, 1905, 1890, 1996, 1795, 1696, 1611, 1598, 1576, 1451, 1459, 1461, 1423, 1273, 1208, 1136, 1120, 807, 710, 623, 560, 580, 590, 488, 471, 384, 412, 290, 229, 221, 183, 212, 240, 183, 283, 330, 331, 294, 222, 121, 49, 4, 0, 1, 3, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+        },
+        "Frontend": {
+          "bin_ps": 10,
+          "from_ps": 30,
+          "counts": [399, 339, 108, 163, 60, 96, 184, 117, 170, 207, 304, 286, 314, 307, 297, 317, 311, 323, 315, 313, 355, 471, 806, 791, 667, 1024, 981, 1038, 1008, 1180, 1028, 1039, 976, 845, 872, 1113, 1207, 932, 927, 946, 862, 731, 868, 886, 863, 812, 857, 729, 771, 785, 968, 941, 992, 991, 956, 988, 1029, 1060, 883, 1001, 864, 1140, 1229, 850, 898, 868, 802, 862, 749, 725, 797, 836, 1816, 2923, 3694, 1801, 1077, 1092, 1185, 1145, 1309, 1015, 1019, 912, 1024, 971, 957, 959, 755, 771, 718, 597, 500, 425, 715, 944, 599, 390, 379, 364, 408, 670, 1334, 2839, 3149, 1154, 303, 225, 335, 313, 311, 391, 609, 640, 645, 753, 822, 960, 1294, 1223, 899, 1170, 1437, 1556, 1683, 1657, 1599, 1146, 839, 434, 384, 432, 629, 556, 702, 792, 724, 908, 1085, 791, 569, 359, 415, 557, 367, 575, 412, 489, 233, 244, 245, 270, 427, 391, 286, 392, 1066, 1244, 357, 262, 203, 314, 298, 346, 369, 422, 448, 320, 299, 316, 142, 107, 42, 32, 22, 13, 2]
+        },
+        "MemBlock": {
+          "bin_ps": 10,
+          "from_ps": 30,
+          "counts": [1460, 566, 325, 250, 316, 316, 185, 197, 209, 300, 556, 623, 559, 715, 670, 716, 831, 1247, 1320, 1485, 1857, 2121, 2487, 2747, 3214, 3471, 3328, 2745, 2708, 2790, 3126, 3076, 3341, 3516, 3510, 3646, 3194, 3287, 2928, 2647, 2233, 2158, 1915, 2243, 2270, 1929, 2111, 1846, 1692, 1451, 1654, 1595, 1892, 1838, 1526, 1621, 1487, 1318, 1428, 1314, 1251, 1307, 1448, 1707, 1868, 1892, 2405, 2840, 3546, 3926, 4644, 3758, 3650, 3110, 3423, 3775, 4405, 4163, 3522, 3362, 3303, 3273, 3555, 3682, 3467, 3114, 3084, 3745, 4276, 4261, 2637, 2017, 1803, 1648, 1502, 1543, 1722, 1838, 1738, 1743, 1512, 1428, 1566, 1541, 1722, 1640, 1875, 1864, 1492, 1360, 1187, 1027, 975, 1085, 841, 784, 922, 869, 765, 638, 694, 691, 713, 844, 974, 863, 868, 1046, 966, 1161, 1163, 1245, 1505, 1565, 1567, 1439, 1536, 1498, 1274, 992, 841, 615, 593, 680, 507, 505, 454, 442, 295, 305, 304, 172, 105, 141, 89, 79, 48, 78, 36, 6, 19, 21, 2, 1, 10, 5, 0, 0, 0, 0, 0, 0, 4, 4, 29]
+        },
+        "CoupledL2": {
+          "bin_ps": 10,
+          "from_ps": 30,
+          "counts": [885, 309, 83, 90, 44, 61, 165, 418, 224, 47, 35, 65, 46, 145, 67, 39, 38, 78, 95, 140, 216, 451, 607, 631, 725, 826, 899, 740, 857, 882, 574, 645, 1031, 615, 617, 718, 895, 697, 477, 452, 417, 371, 445, 546, 504, 587, 1170, 1062, 598, 724, 906, 1012, 1009, 1190, 1380, 1487, 1576, 1549, 1629, 1805, 1796, 1834, 1951, 1808, 1678, 1501, 1367, 1376, 1273, 1141, 1069, 1202, 1025, 936, 744, 562, 509, 418, 282, 287, 450, 550, 341, 299, 407, 487, 556, 424, 353, 411, 413, 384, 402, 356, 380, 379, 264, 248, 293, 497, 493, 739, 729, 1140, 1680, 1385, 830, 713, 567, 515, 402, 355, 206, 241, 177, 133, 217, 238, 558, 1542, 1171, 396, 140, 76, 82, 59, 99, 105, 187, 148, 273, 244, 353, 369, 225, 201, 198, 281, 362, 356, 260, 392, 525, 404, 344, 355, 348, 181, 194, 197, 178, 159, 100, 69, 82, 45, 21, 4, 12]
+        },
+        "VecRegionModule": {
+          "bin_ps": 10,
+          "from_ps": 30,
+          "counts": [637, 259, 42, 422, 375, 304, 24, 28, 45, 38, 62, 114, 119, 120, 181, 222, 249, 206, 214, 160, 261, 270, 217, 312, 306, 314, 277, 309, 263, 317, 280, 330, 380, 347, 403, 602, 811, 736, 473, 503, 604, 677, 760, 1012, 1397, 1032, 793, 854, 1568, 1746, 887, 928, 886, 1009, 882, 997, 958, 776, 777, 816, 905, 823, 712, 625, 552, 517, 492, 520, 485, 464, 383, 328, 343, 389, 431, 456, 498, 521, 503, 584, 546, 507, 511, 454, 410, 365, 347, 387, 391, 377, 385, 346, 326, 315, 275, 240, 238, 217, 188, 151, 87, 89, 96, 86, 109, 127, 149, 167, 158, 196, 209, 220, 179, 165, 129, 118, 96, 89, 67, 37, 28, 15, 13, 14, 12, 4, 2, 3]
+        },
+        "FltRegionModule": {
+          "bin_ps": 10,
+          "from_ps": 30,
+          "counts": [28, 2, 19, 124, 12, 19, 34, 45, 47, 50, 57, 46, 66, 70, 72, 29, 37, 39, 34, 40, 55, 29, 42, 75, 40, 58, 103, 87, 119, 56, 69, 83, 193, 164, 97, 169, 188, 296, 292, 353, 202, 296, 316, 413, 484, 548, 525, 446, 488, 325, 341, 344, 321, 286, 344, 259, 317, 284, 255, 356, 255, 318, 266, 257, 212, 207, 184, 191, 159, 207, 168, 195, 177, 189, 283, 284, 306, 375, 316, 284, 316, 318, 288, 286, 177, 108, 71, 82, 70, 75, 70, 57, 55, 31, 42, 28, 41, 67, 64, 75, 88, 73, 47, 51, 43, 29, 18, 27, 23, 17, 12, 17, 7, 2, 0, 2, 0, 2, 4, 0, 0, 1, 0, 0, 0, 1, 0, 1]
+        }
+      }
     }
   ],
   "memory_history": [
