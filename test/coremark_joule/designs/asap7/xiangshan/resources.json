@@ -18,8 +18,8 @@
           "peak_gb": 9.0
         },
         "place": {
-          "minutes": 14.8,
-          "peak_gb": 7.3
+          "minutes": 18.4,
+          "peak_gb": 7.2
         },
         "synth": {
           "minutes": 0.1,
@@ -47,8 +47,8 @@
           "peak_gb": 4.5
         },
         "synth": {
-          "minutes": 0.2,
-          "peak_gb": 1.4
+          "minutes": 0.1,
+          "peak_gb": 1.5
         }
       }
     },
@@ -64,7 +64,7 @@
           "peak_gb": 5.5
         },
         "grt": {
-          "minutes": 39.1,
+          "minutes": 101.8,
           "peak_gb": 20.9
         },
         "place": {
@@ -72,7 +72,7 @@
           "peak_gb": 14.4
         },
         "synth": {
-          "minutes": 1.8,
+          "minutes": 1.4,
           "peak_gb": 3.1
         }
       }
@@ -81,8 +81,8 @@
       "source": "measured",
       "stages": {
         "cts": {
-          "minutes": 12.4,
-          "peak_gb": 21.7
+          "minutes": 19.5,
+          "peak_gb": 23.6
         },
         "floorplan": {
           "minutes": 26.9,
@@ -122,7 +122,7 @@
           "peak_gb": 10.3
         },
         "synth": {
-          "minutes": 0.6,
+          "minutes": 0.3,
           "peak_gb": 2.1
         }
       }
@@ -131,16 +131,16 @@
       "source": "measured",
       "stages": {
         "cts": {
-          "minutes": 19.7,
-          "peak_gb": 28.6
+          "minutes": 43.2,
+          "peak_gb": 28.9
         },
         "floorplan": {
-          "minutes": 20.6,
+          "minutes": 28.6,
           "peak_gb": 13.1
         },
         "grt": {
-          "minutes": 49.6,
-          "peak_gb": 41.9
+          "minutes": 99.1,
+          "peak_gb": 41.4
         },
         "place": {
           "minutes": 162.6,
