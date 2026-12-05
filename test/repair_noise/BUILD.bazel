@@ -1,0 +1,72 @@
+load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
+
+# Repair scope on ORFS's own designs: PARALLEL_EVAL at high effort (pe),
+# and the same with global route repairing reg2reg first (pe_r2r),
+# against ORFS's defaults (ctl), judged against the seed noise floor of
+# the retime study.
+load(":arms.bzl", "scope_arms")
+
+package(default_visibility = ["//visibility:private"])
+
+exports_files(["report_groups.tcl"])
+
+# The retime study's panel, less asap7/tinyRocket, which has no noise
+# floor (no seed draws on the QoR dashboard), and every other design of
+# that noise floor that runs ORFS's default LEGACY repair and has no
+# BLOCKS: most of the panel already selects PARALLEL_EVAL, so without
+# them arm A would be compared on eight designs.
+PANEL = [
+    "asap7/gcd",
+    "asap7/ibex",
+    "asap7/ethmac",
+    "asap7/swerv_wrapper",
+    "asap7/mock-alu",
+    "asap7/jpeg",
+    "nangate45/black_parrot",
+    "nangate45/ariane133",
+    "nangate45/swerv_wrapper",
+    "nangate45/tinyRocket",
+    "nangate45/jpeg",
+    "sky130hd/microwatt",
+    "sky130hd/ibex",
+    "sky130hd/riscv32i",
+    "sky130hd/aes",
+    "sky130hd/jpeg",
+    "sky130hs/jpeg",
+    "gf180/ibex",
+    "gf180/jpeg",
+    # LEGACY additions
+    "asap7/aes-mbff",
+    "asap7/jpeg_lvt",
+    "asap7/cva6",
+    "ihp-sg13g2/aes",
+    "ihp-sg13g2/jpeg",
+    "nangate45/gcd",
+    "nangate45/swerv",
+    "nangate45/ariane136",
+    "sky130hs/gcd",
+    "gf180/aes",
+]
+
+[scope_arms(k) for k in PANEL]
+
+py_library(
+    name = "repair_scope",
+    srcs = ["repair_scope.py"],
+    imports = ["."],
+)
+
+py_test(
+    name = "repair_scope_test",
+    size = "small",
+    srcs = ["repair_scope_test.py"],
+    deps = [":repair_scope"],
+)
+
+py_binary(
+    name = "repair_scope_plot",
+    srcs = ["repair_scope.py"],
+    args = ["plot"],
+    main = "repair_scope.py",
+    deps = ["@bazel-orfs-dev-pip//matplotlib"],
+)
