@@ -218,6 +218,10 @@ ENDS = (
 )
 
 
+SKEW_SECONDS = (
+    "integer",
+    "Cap on useful skew's balancing rounds, in seconds; default 900, 0 for no cap. Each round is a full timing update: on a design of millions of instances sixty rounds take hours. Capped, the answer is the best round so far and says capped",
+)
 TARGET = (
     "number",
     "A target period in the liberty's time unit: also count the reg2reg endpoints at or over it and their total excess, the mass a move has to shift. Use it when the SDC asks far less than the goal, so nearly every endpoint violates and TNS says nothing. Stays set for the measurements after it",
@@ -271,10 +275,14 @@ def _floor_cycles_nowire(d, a):
 @tool(
     "skew_headroom",
     "Useful skew in timing only: the reg2reg period if each flop of the worst paths got the clock arrival that balances its paths in and out, hold kept, then removed. Not a clock tree anyone built. Needs timing loaded.",
-    {"ends": ENDS, "hold": ("boolean", "Keep hold slack >= 0; default true")},
+    {
+        "ends": ENDS,
+        "hold": ("boolean", "Keep hold slack >= 0; default true"),
+        "seconds": SKEW_SECONDS,
+    },
 )
 def _skew_headroom(d, a):
-    return d.skew_headroom(a.get("ends", 0), a.get("hold", True))
+    return d.skew_headroom(a.get("ends", 0), a.get("hold", True), a.get("seconds", 900))
 
 
 @tool(
@@ -298,10 +306,10 @@ def _vt_headroom(d, a):
 @tool(
     "headroom",
     "All repair-headroom measurements on the loaded stage in one table: the period, the zero-wire, one-flop-loop and retiming floors, useful skew and VT, each with its gain in percent, and how each flow stage ended (setup WNS, TNS, violations from its metrics): a stage that met timing measures nothing. The stage alone: a block is its abstract; across blocks, use the stitched view (.claude/skills/repair-headroom). Minutes to hours on a large design. Needs timing loaded.",
-    {"ends": ENDS, "target": TARGET},
+    {"ends": ENDS, "target": TARGET, "seconds": SKEW_SECONDS},
 )
 def _headroom(d, a):
-    return d.headroom(a.get("ends", 0), a.get("target", 0))
+    return d.headroom(a.get("ends", 0), a.get("target", 0), a.get("seconds", 900))
 
 
 @tool(
