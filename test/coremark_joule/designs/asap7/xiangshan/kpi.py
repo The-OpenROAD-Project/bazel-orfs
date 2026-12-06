@@ -120,6 +120,12 @@ GROUP_COLORS = {
 FLAT_BEGIN = "<!-- kpi-flat begin: written by kpi.py -->"
 FLAT_END = "<!-- kpi-flat end -->"
 
+# the flat flows (`flat_flow` in kpi.json): the whole tile as one flow, no
+# hardened block, beside the hierarchical run each is compared with
+FLAT_FLOW_BEGIN = "<!-- kpi-flat-flow begin: written by kpi.py -->"
+FLAT_FLOW_END = "<!-- kpi-flat-flow end -->"
+FLAT_FLOW_STAGES = ["floorplan", "place", "cts", "grt"]
+
 # the stages a part's memory is measured in, in flow order, with a colour each
 STAGE_COLORS = {
     "synth": "#bdbdbd",
@@ -721,6 +727,58 @@ def flat_table(runs):
     return "\n".join(lines)
 
 
+def flat_flow_table(rows, runs):
+    """The flat flows against the hierarchical run each names (`vs_run`,
+    numbered as the KPI table numbers them): reg2reg period at global
+    route, its worst slack, the macro placement and whether it was legal,
+    each stage's time and peak memory, and the worst path."""
+    if not rows:
+        return None
+    start = first_drawn(runs)
+    head = ["flow", "date", "SDC", "reg2reg period", "WNS", "macros", "legal"]
+    head += ["%s h / GB" % s for s in FLAT_FLOW_STAGES]
+    head += ["worst reg2reg path", "against"]
+    lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    for r in rows:
+        stages = r.get("stages", {})
+        ref = runs[start + r["vs_run"] - 1]
+        against = "run %d: parent %s, timed flat %s" % (
+            r["vs_run"],
+            f"{ref['parent_ps']:,}",
+            (
+                f"{ref['flat']['period_ps']:,}"
+                if ref.get("flat", {}).get("period_ps")
+                else "not timed"
+            ),
+        )
+        period = r.get("period_ps")
+        cells = [
+            "`%s`" % r["flow"],
+            r["date"],
+            f"{r['sdc_ps']:,}",
+            (
+                f"{period:,}"
+                if period is not None
+                else "not reached: " + r.get("stopped", "")
+            ),
+            f"{r['wns_ps']:+,}" if "wns_ps" in r else "",
+            r["macro_placement"],
+            r["legal"],
+        ]
+        for s in FLAT_FLOW_STAGES:
+            v = stages.get(s)
+            cells.append("%.1f / %g" % (v["minutes"] / 60, v["peak_gb"]) if v else "")
+        w = r.get("worst_path")
+        cells.append(
+            "`%s` → `%s`: %s" % (w["from"], w["to"], w["what"].replace("|", "\\|"))
+            if w
+            else ""
+        )
+        cells.append(against)
+        lines.append("| " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
 def write_table(readme, text, begin=TABLE_BEGIN, end=TABLE_END):
     with open(readme) as f:
         src = f.read()
@@ -822,6 +880,9 @@ def main():
     flat = flat_table(d["runs"])
     if flat:
         write_table(readme, flat, FLAT_BEGIN, FLAT_END)
+    flat_flow = flat_flow_table(d.get("flat_flow", []), d["runs"])
+    if flat_flow:
+        write_table(readme, flat_flow, FLAT_FLOW_BEGIN, FLAT_FLOW_END)
     print(readme)
 
 
