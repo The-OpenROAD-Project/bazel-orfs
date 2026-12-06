@@ -1841,6 +1841,14 @@ def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, p
     sources = dict(parent["sources"])
     sources.pop("AUTO_MEMORIES_REGFILES", None)
 
+    # macros by ORFS's rtl_macro_placer, not the planned parent's annealer:
+    # its knobs are set for the parent's handful of blocks and bank
+    # groups, and on the 338 macros of the flat tile every one of its 8
+    # seeds was illegal (86 macros outside the core, 2 narrow channels)
+    sources.pop("MACRO_PLACEMENT_TCL", None)
+    parent_user_arguments = {k: v for k, v in parent["user_arguments"].items() if not k.startswith("ANNEAL_")}
+    parent_user_sources = {k: v for k, v in parent["user_sources"].items() if not k.startswith("ANNEAL_")}
+
     # cells the resizer or CTS leave inside a register file's footprint,
     # out before each legalization (DPL-0036), as in the planned parent
     for hook in ["PRE_DETAIL_PLACE_TCL", "PRE_CTS_TCL"]:
@@ -1853,8 +1861,8 @@ def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, p
 
     # every register file of the tile, each the macro xiangshan_flow made
     regfiles = [":%s_generate_abstract" % m for m in xs_regfile_modules(parent, blocks)]
-    user_arguments = parent["user_arguments"] | XS_ICG_USER_ARGUMENTS
-    user_sources = parent["user_sources"] | XS_ICG_USER_SOURCES | {
+    user_arguments = parent_user_arguments | XS_ICG_USER_ARGUMENTS
+    user_sources = parent_user_sources | XS_ICG_USER_SOURCES | {
         "XS_LEGALIZE_TCL": ["//test/coremark_joule/designs/asap7/xiangshan:legalize_out_of_blocks.tcl"],
     }
     verilog = XS_VERILOG
