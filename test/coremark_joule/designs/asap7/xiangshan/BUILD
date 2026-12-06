@@ -173,11 +173,6 @@ xiangshan_flat_flow(
     variant = "flat",
 )
 
-# The flat tile on the floorplan the kit gives another place-and-route
-# tool (kit/EXPORT.md, "Flat"): the plan's die and ports, every macro
-# FIXED where the planned blocks' own floorplans put it, each block
-# dissolved into its footprint, the parent's register files where the
-# plan put them. The flat variant's synthesis, the same netlist.
 # The flat tile on the planned parent's die and ports, its macros by
 # rtl_macro_placer: the kit's die without the kit's macro placement.
 xiangshan_flat_flow(
@@ -187,6 +182,39 @@ xiangshan_flat_flow(
     variant = "flat_mpl_plan",
 )
 
+# The flat tile, its macros by rtl_macro_placer, on square dies shrunk
+# from the flat variant's CORE_UTILIZATION 18 (utilization 0.11 of std
+# cells, 3,263 um a side) to see how small a die rtl_macro_placer can
+# fill legally: std cells and macros together fill 50, 60 and 70 % of
+# the core. PLACE_DENSITY stays the flat variant's 0.65 where that is
+# above the utilization, 0.72 at 70 %. The flat variant's synthesis.
+xiangshan_flat_flow(
+    name = "XSTile",
+    core_utilization = "50",
+    synth = ":XSTile_flat_synth",
+    variant = "flat_u50",
+)
+
+xiangshan_flat_flow(
+    name = "XSTile",
+    core_utilization = "60",
+    synth = ":XSTile_flat_synth",
+    variant = "flat_u60",
+)
+
+xiangshan_flat_flow(
+    name = "XSTile",
+    core_utilization = "70",
+    place_density = "0.72",
+    synth = ":XSTile_flat_synth",
+    variant = "flat_u70",
+)
+
+# The flat tile on the floorplan the kit gives another place-and-route
+# tool (kit/EXPORT.md, "Flat"): the plan's die and ports, every macro
+# FIXED where the planned blocks' own floorplans put it, each block
+# dissolved into its footprint, the parent's register files where the
+# plan put them. The flat variant's synthesis, the same netlist.
 xiangshan_flat_flow(
     name = "XSTile",
     kit_floorplan = PLAN,
@@ -361,6 +389,42 @@ orfs_schedule(
     parent = {"XSTile_flat_mpl_plan": [
         ":XSTile_flat_mpl_plan_grt",
         ":XSTile_flat_mpl_plan_kpi",
+    ]},
+    tags = ["manual"],
+)
+
+# The same on the square die at CORE_UTILIZATION 50 (XSTile_flat_u50):
+#
+#   bazelisk run //test/coremark_joule/designs/asap7/xiangshan:build_flat_u50
+orfs_schedule(
+    name = "build_flat_u50",
+    parent = {"XSTile_flat_u50": [
+        ":XSTile_flat_u50_grt",
+        ":XSTile_flat_u50_kpi",
+    ]},
+    tags = ["manual"],
+)
+
+# The same on the square die at CORE_UTILIZATION 60 (XSTile_flat_u60):
+#
+#   bazelisk run //test/coremark_joule/designs/asap7/xiangshan:build_flat_u60
+orfs_schedule(
+    name = "build_flat_u60",
+    parent = {"XSTile_flat_u60": [
+        ":XSTile_flat_u60_grt",
+        ":XSTile_flat_u60_kpi",
+    ]},
+    tags = ["manual"],
+)
+
+# The same on the square die at CORE_UTILIZATION 70 (XSTile_flat_u70):
+#
+#   bazelisk run //test/coremark_joule/designs/asap7/xiangshan:build_flat_u70
+orfs_schedule(
+    name = "build_flat_u70",
+    parent = {"XSTile_flat_u70": [
+        ":XSTile_flat_u70_grt",
+        ":XSTile_flat_u70_kpi",
     ]},
     tags = ["manual"],
 )
