@@ -62,31 +62,23 @@ messages check does not scan .inc files); OpenROAD#12352 still uses 0477.
 
 Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
 ---
- openroad/odb/src/db/dbModInst.cpp       |  73 ++++--
- openroad/odb/src/db/dbModule.cpp        | 386 +++++++++++++++++++++-----------
+ openroad/odb/src/db/dbModInst.cpp       |  72 +++--
+ openroad/odb/src/db/dbModule.cpp        | 386 ++++++++++++++++--------
  openroad/odb/src/db/dbModule.h          |  17 +-
  openroad/odb/test/BUILD                 |   1 +
- openroad/odb/test/replace_hier_mod7.ok  | 207 +++++++++++++++++
- openroad/odb/test/replace_hier_mod7.tcl |  46 ++++
- openroad/odb/test/replace_hier_mod7.v   |  77 +++++++
- 7 files changed, 655 insertions(+), 152 deletions(-)
+ openroad/odb/test/replace_hier_mod7.ok  | 207 +++++++++++++
+ openroad/odb/test/replace_hier_mod7.tcl |  46 +++
+ openroad/odb/test/replace_hier_mod7.v   |  77 +++++
+ 7 files changed, 654 insertions(+), 152 deletions(-)
  create mode 100644 openroad/odb/test/replace_hier_mod7.ok
  create mode 100644 openroad/odb/test/replace_hier_mod7.tcl
  create mode 100644 openroad/odb/test/replace_hier_mod7.v
 
 diff --git a/openroad/odb/src/db/dbModInst.cpp b/openroad/odb/src/db/dbModInst.cpp
-index ad9e422834..135735c85a 100644
+index 2e064a8..5d6baa5 100644
 --- a/openroad/odb/src/db/dbModInst.cpp
 +++ b/openroad/odb/src/db/dbModInst.cpp
-@@ -7,6 +7,7 @@
- #include <iterator>
- #include <map>
- #include <string>
-+#include <utility>
- #include <vector>
- 
- // Generator Code Begin Cpp
-@@ -519,11 +520,12 @@ void dbModInst::removeUnusedPortsAndPins()
+@@ -529,11 +529,12 @@ void dbModInst::removeUnusedPortsAndPins()
    debugPrint(logger, utl::ODB, "replace_design", 2, format_str, ##__VA_ARGS__)
  
  // Swap one hierarchical module with another one.
@@ -100,7 +92,7 @@ index ad9e422834..135735c85a 100644
    utl::Logger* logger = getImpl()->getLogger();
  
    // Helper to remove dangling nets from a block
-@@ -649,10 +651,28 @@ dbModInst* dbModInst::swapMaster(dbModule* module)
+@@ -659,10 +660,28 @@ dbModInst* dbModInst::swapMaster(dbModule* module)
      }
    }
  
@@ -131,7 +123,7 @@ index ad9e422834..135735c85a 100644
    dbModInst* new_mod_inst
        = dbModInst::create(parent, new_module_copy, new_name.c_str());
    if (!new_mod_inst) {
-@@ -660,7 +680,7 @@ dbModInst* dbModInst::swapMaster(dbModule* module)
+@@ -670,7 +689,7 @@ dbModInst* dbModInst::swapMaster(dbModule* module)
      return nullptr;
    }
  
@@ -140,7 +132,7 @@ index ad9e422834..135735c85a 100644
    for (const auto& [name, old_mod_net] : name_mod_net_map) {
      // Find the corresponding ModBTerm in the new master module
      dbModBTerm* new_mod_bterm = new_module_copy->findModBTerm(name.c_str());
-@@ -674,13 +694,16 @@ dbModInst* dbModInst::swapMaster(dbModule* module)
+@@ -684,13 +703,16 @@ dbModInst* dbModInst::swapMaster(dbModule* module)
    debugRDPrint1("New mod inst has {} mod iterms",
                  new_mod_inst->getModITerms().size());
  
@@ -163,7 +155,7 @@ index ad9e422834..135735c85a 100644
  
    // 10. Remove dangling internal nets of the old module
    // - Note that internal nets of old module belongs to parent block.
-@@ -703,6 +726,8 @@ dbModInst* dbModInst::swapMaster(dbModule* module)
+@@ -713,6 +735,8 @@ dbModInst* dbModInst::swapMaster(dbModule* module)
    }
  
    // 12. Connect nets crossing the hierarchical boundary
@@ -172,7 +164,7 @@ index ad9e422834..135735c85a 100644
    debugRDPrint1("Connecting nets that span module boundary");
    for (const auto& [bterm_name, flat_net] : modbterm_name_flat_net_map) {
      debugRDPrint1("  map_entry[modBTermName '{}'] = flat net '{}'",
-@@ -727,19 +752,31 @@ dbModInst* dbModInst::swapMaster(dbModule* module)
+@@ -737,19 +761,31 @@ dbModInst* dbModInst::swapMaster(dbModule* module)
        continue;
      }
  
@@ -210,7 +202,7 @@ index ad9e422834..135735c85a 100644
        // Disconnect the old connection
        // - e.g., the new_iterm on the new module might be connected to new
        // modnet that is created when the new module is cloned.
-@@ -748,12 +785,12 @@ dbModInst* dbModInst::swapMaster(dbModule* module)
+@@ -758,12 +794,12 @@ dbModInst* dbModInst::swapMaster(dbModule* module)
                      new_iterm->getName());
  
        // Connect the flat and hier nets
@@ -226,7 +218,7 @@ index ad9e422834..135735c85a 100644
    }
  
 diff --git a/openroad/odb/src/db/dbModule.cpp b/openroad/odb/src/db/dbModule.cpp
-index 4c50db7f06..854393dc86 100644
+index 4c50db7..1552621 100644
 --- a/openroad/odb/src/db/dbModule.cpp
 +++ b/openroad/odb/src/db/dbModule.cpp
 @@ -25,7 +25,6 @@
@@ -707,7 +699,7 @@ index 4c50db7f06..854393dc86 100644
    return true;
  }
 diff --git a/openroad/odb/src/db/dbModule.h b/openroad/odb/src/db/dbModule.h
-index acad341dcb..c7b6eed831 100644
+index acad341..c7b6eed 100644
 --- a/openroad/odb/src/db/dbModule.h
 +++ b/openroad/odb/src/db/dbModule.h
 @@ -14,6 +14,8 @@
@@ -761,10 +753,10 @@ index acad341dcb..c7b6eed831 100644
                                     dbModule* new_module,
                                     dbModInst* new_mod_inst);
 diff --git a/openroad/odb/test/BUILD b/openroad/odb/test/BUILD
-index 341adf93fc..38878b0dd4 100644
+index 19dfae1..44adedd 100644
 --- a/openroad/odb/test/BUILD
 +++ b/openroad/odb/test/BUILD
-@@ -208,6 +208,7 @@ COMPULSORY_TESTS = [
+@@ -209,6 +209,7 @@ COMPULSORY_TESTS = [
      "replace_hier_mod4",
      "replace_hier_mod5",
      "replace_hier_mod6",
@@ -774,7 +766,7 @@ index 341adf93fc..38878b0dd4 100644
      "row_no_step",
 diff --git a/openroad/odb/test/replace_hier_mod7.ok b/openroad/odb/test/replace_hier_mod7.ok
 new file mode 100644
-index 0000000000..6bac9ec243
+index 0000000..6bac9ec
 --- /dev/null
 +++ b/openroad/odb/test/replace_hier_mod7.ok
 @@ -0,0 +1,207 @@
@@ -987,7 +979,7 @@ index 0000000000..6bac9ec243
 +
 diff --git a/openroad/odb/test/replace_hier_mod7.tcl b/openroad/odb/test/replace_hier_mod7.tcl
 new file mode 100644
-index 0000000000..09817fa4e1
+index 0000000..09817fa
 --- /dev/null
 +++ b/openroad/odb/test/replace_hier_mod7.tcl
 @@ -0,0 +1,46 @@
@@ -1039,7 +1031,7 @@ index 0000000000..09817fa4e1
 +report_design
 diff --git a/openroad/odb/test/replace_hier_mod7.v b/openroad/odb/test/replace_hier_mod7.v
 new file mode 100644
-index 0000000000..1d3bf8b2fa
+index 0000000..1d3bf8b
 --- /dev/null
 +++ b/openroad/odb/test/replace_hier_mod7.v
 @@ -0,0 +1,77 @@
@@ -1120,3 +1112,6 @@ index 0000000000..1d3bf8b2fa
 + INV_X1 _2_ (.A(_013_),
 +    .ZN(O));
 +endmodule
+-- 
+2.53.0
+

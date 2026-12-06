@@ -7,7 +7,7 @@ Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
 
 When negotiation hands cells to the diamond search, at a stall (DPL-0700)
-or at phase 2's iteration limit (DPL-0703), DPL-0704 now says why, in
+or at phase 2's iteration limit (DPL-0703), DPL-0705 now says why, in
 numbers that name the fix: how many started over fixed instances and
 under which hierarchy (global placement put them where no site is
 free), how many had no free run of their width anywhere in their window
@@ -21,14 +21,17 @@ OpenROAD #12233 carries the recovery at the iteration limit; the
 diagnosis is not upstreamed. Retires at a //:bump onto an OpenROAD that
 carries it.
 
+The message was DPL-0704 until OpenROAD 2bbb9bb4d574, whose dirty-tile
+legality check (#12529) took that id.
+
 Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
 ---
- openroad/dpl/src/NegotiationLegalizer.h       |  20 +++
- openroad/dpl/src/NegotiationLegalizerPass.cpp | 222 +++++++++++++++++++++++++-
+ openroad/dpl/src/NegotiationLegalizer.h       |  20 ++
+ openroad/dpl/src/NegotiationLegalizerPass.cpp | 222 +++++++++++++++++-
  2 files changed, 241 insertions(+), 1 deletion(-)
 
 diff --git a/openroad/dpl/src/NegotiationLegalizer.h b/openroad/dpl/src/NegotiationLegalizer.h
-index d8ace7e7e8..7cf930e9a0 100644
+index 9ddc426..4822d3d 100644
 --- a/openroad/dpl/src/NegotiationLegalizer.h
 +++ b/openroad/dpl/src/NegotiationLegalizer.h
 @@ -9,6 +9,7 @@
@@ -39,11 +42,11 @@ index d8ace7e7e8..7cf930e9a0 100644
  #include <string>
  #include <unordered_map>
  #include <utility>
-@@ -257,6 +258,25 @@ class NegotiationLegalizer
+@@ -280,6 +281,25 @@ class NegotiationLegalizer
    [[nodiscard]] std::vector<int> collectIllegalCells(
        const std::vector<int>& cells) const;
    void diamondRecovery(const std::vector<int>& activeCells);
-+  // Why cells were left to the diamond search, for DPL-0704.
++  // Why cells were left to the diamond search, for DPL-0705.
 +  struct RecoveryDiagnosis
 +  {
 +    int stuck{0};
@@ -66,10 +69,10 @@ index d8ace7e7e8..7cf930e9a0 100644
    // Constraint helpers
    [[nodiscard]] bool isValidRow(int rowIdx,
 diff --git a/openroad/dpl/src/NegotiationLegalizerPass.cpp b/openroad/dpl/src/NegotiationLegalizerPass.cpp
-index 758e0df459..af37aeee2f 100644
+index a818f36..45eac38 100644
 --- a/openroad/dpl/src/NegotiationLegalizerPass.cpp
 +++ b/openroad/dpl/src/NegotiationLegalizerPass.cpp
-@@ -1169,11 +1169,15 @@ void NegotiationLegalizer::diamondRecovery(const std::vector<int>& activeCells)
+@@ -1179,11 +1179,15 @@ void NegotiationLegalizer::diamondRecovery(const std::vector<int>& activeCells)
      return;
    }
    ++diamond_recoveries_;
@@ -85,7 +88,7 @@ index 758e0df459..af37aeee2f 100644
      Node* node = cell.node;
      if (node == nullptr) {
        continue;
-@@ -1185,6 +1189,7 @@ void NegotiationLegalizer::diamondRecovery(const std::vector<int>& activeCells)
+@@ -1195,6 +1199,7 @@ void NegotiationLegalizer::diamondRecovery(const std::vector<int>& activeCells)
          = site_finder_.diamondSearch(node, GridX{cell.x}, GridY{cell.y});
      if (pt.pixel) {
        place(idx, pt.x.v, pt.y.v);
@@ -93,7 +96,7 @@ index 758e0df459..af37aeee2f 100644
        debugPrint(logger_,
                   utl::DPL,
                   "negotiation",
-@@ -1202,9 +1207,224 @@ void NegotiationLegalizer::diamondRecovery(const std::vector<int>& activeCells)
+@@ -1212,10 +1217,225 @@ void NegotiationLegalizer::diamondRecovery(const std::vector<int>& activeCells)
    // Recheck rather than trusting diamondSearch: it only consults the DPL
    // grid, so a cell it placed can still overuse the negotiation grid.
    const std::vector<int> still_illegal = collectIllegalCells(activeCells);
@@ -103,6 +106,7 @@ index 758e0df459..af37aeee2f 100644
 -                  activeCells.size() - still_illegal.size(),
 +                  recovered,
                    activeCells.size());
+   resyncAndRefreshLegality();
 +  reportRecovery(diag, static_cast<int>(activeCells.size()), recovered);
 +}
 +
@@ -309,7 +313,7 @@ index 758e0df459..af37aeee2f 100644
 +        left);
 +  }
 +  logger_->info(utl::DPL,
-+                704,
++                705,
 +                "Negotiation left {} cells to the diamond search; still "
 +                "illegal when it reached them: {}; placed: {}.{}",
 +                handed,
@@ -319,3 +323,6 @@ index 758e0df459..af37aeee2f 100644
  }
  
  }  // namespace dpl
+-- 
+2.53.0
+
