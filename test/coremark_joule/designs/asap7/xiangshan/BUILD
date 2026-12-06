@@ -173,6 +173,18 @@ xiangshan_flat_flow(
     variant = "flat",
 )
 
+# The flat tile on the floorplan the kit gives another place-and-route
+# tool (kit/EXPORT.md, "Flat"): the plan's die and ports, every macro
+# FIXED where the planned blocks' own floorplans put it, each block
+# dissolved into its footprint, the parent's register files where the
+# plan put them. The flat variant's synthesis, the same netlist.
+xiangshan_flat_flow(
+    name = "XSTile",
+    kit_floorplan = PLAN,
+    synth = ":XSTile_flat_synth",
+    variant = "flat_kit",
+)
+
 # The implementation kit's netlist: the whole tile in one synthesis,
 # partitioned as the plan is, the core with every arrays extraction in
 # place, the register files and the memories as macros (kit/EXPORT.md).
@@ -327,6 +339,18 @@ orfs_schedule(
     parent = {"XSTile_flat": [
         ":XSTile_flat_grt",
         ":XSTile_flat_kpi",
+    ]},
+    tags = ["manual"],
+)
+
+# The same on the kit's floorplan (XSTile_flat_kit):
+#
+#   bazelisk run //test/coremark_joule/designs/asap7/xiangshan:build_flat_kit
+orfs_schedule(
+    name = "build_flat_kit",
+    parent = {"XSTile_flat_kit": [
+        ":XSTile_flat_kit_grt",
+        ":XSTile_flat_kit_kpi",
     ]},
     tags = ["manual"],
 )

@@ -8,6 +8,7 @@ package(default_visibility = ["//test/coremark_joule/designs/asap7/xiangshan:__p
 
 exports_files([
     "EXPORT.md",
+    "block_macros.tcl",
     "blocks.json",
     "clock_boundary.svg",
     "export.py",
@@ -131,6 +132,30 @@ py_test(
     main = "sta_tcl_test.py",
     # manual, as kit_test: the kit is tested when it is next needed
     tags = ["manual"],
+)
+
+# the kit's flat floorplan as a macro placement for XSTile_flat_kit
+# (xiangshan.bzl, _flat_kit_macros)
+py_binary(
+    name = "flat_macros",
+    srcs = [
+        "flat_macros.py",
+        "snapshot.py",
+    ],
+    imports = ["."],
+    main = "flat_macros.py",
+)
+
+py_test(
+    name = "flat_macros_test",
+    size = "small",
+    srcs = [
+        "flat_macros.py",
+        "flat_macros_test.py",
+        "snapshot.py",
+    ],
+    imports = ["."],
+    main = "flat_macros_test.py",
 )
 
 py_binary(

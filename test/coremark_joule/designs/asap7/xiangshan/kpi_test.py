@@ -78,5 +78,46 @@ class SdcTest(unittest.TestCase):
         self.assertIn("| 2026-11-21 | 1,800 | 2,377 |  | 2,377 | -577 |", row)
 
 
+class FlatFlowTest(unittest.TestCase):
+    def test_flat_flow_against_its_hierarchical_run(self):
+        runs = [
+            {
+                "date": "2026-12-04",
+                "note": "",
+                "parent_ps": 1964,
+                "blocks": {"Rob": 1800},
+                "flat": {"period_ps": 1937},
+            },
+        ]
+        rows = [
+            {
+                "flow": "XSTile_flat",
+                "date": "2026-12-06",
+                "sdc_ps": 1800,
+                "period_ps": 2100,
+                "wns_ps": -300,
+                "macro_placement": "rtl_macro_placer",
+                "legal": "yes",
+                "stages": {"grt": {"minutes": 480, "peak_gb": 130}},
+                "vs_run": 1,
+            },
+            {
+                "flow": "XSTile_flat_kit",
+                "date": "2026-12-07",
+                "sdc_ps": 1800,
+                "stopped": "floorplan",
+                "macro_placement": "the kit's",
+                "legal": "no",
+                "vs_run": 1,
+            },
+        ]
+        text = kpi.flat_flow_table(rows, runs)
+        self.assertIn("| `XSTile_flat` | 2026-12-06 | 1,800 | 2,100 | -300 |", text)
+        self.assertIn("| 8.0 / 130 |", text)
+        self.assertIn("run 1: parent 1,964, timed flat 1,937", text)
+        self.assertIn("not reached: floorplan", text)
+        self.assertIsNone(kpi.flat_flow_table([], runs))
+
+
 if __name__ == "__main__":
     unittest.main()
