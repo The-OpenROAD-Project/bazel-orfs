@@ -186,8 +186,23 @@ xiangshan_flat_flow(
 # from the flat variant's CORE_UTILIZATION 18 (utilization 0.11 of std
 # cells, 3,263 um a side) to see how small a die rtl_macro_placer can
 # fill legally: std cells and macros together fill 50, 60 and 70 % of
-# the core. PLACE_DENSITY stays the flat variant's 0.65 where that is
-# above the utilization, 0.72 at 70 %. The flat variant's synthesis.
+# the core, and 30 and 40 % for where it stops. PLACE_DENSITY stays the
+# flat variant's 0.65 where that is above the utilization, 0.72 at 70 %.
+# The flat variant's synthesis.
+xiangshan_flat_flow(
+    name = "XSTile",
+    core_utilization = "30",
+    synth = ":XSTile_flat_synth",
+    variant = "flat_u30",
+)
+
+xiangshan_flat_flow(
+    name = "XSTile",
+    core_utilization = "40",
+    synth = ":XSTile_flat_synth",
+    variant = "flat_u40",
+)
+
 xiangshan_flat_flow(
     name = "XSTile",
     core_utilization = "50",
@@ -389,6 +404,30 @@ orfs_schedule(
     parent = {"XSTile_flat_mpl_plan": [
         ":XSTile_flat_mpl_plan_grt",
         ":XSTile_flat_mpl_plan_kpi",
+    ]},
+    tags = ["manual"],
+)
+
+# The same on the square die at CORE_UTILIZATION 30 (XSTile_flat_u30):
+#
+#   bazelisk run //test/coremark_joule/designs/asap7/xiangshan:build_flat_u30
+orfs_schedule(
+    name = "build_flat_u30",
+    parent = {"XSTile_flat_u30": [
+        ":XSTile_flat_u30_grt",
+        ":XSTile_flat_u30_kpi",
+    ]},
+    tags = ["manual"],
+)
+
+# The same on the square die at CORE_UTILIZATION 40 (XSTile_flat_u40):
+#
+#   bazelisk run //test/coremark_joule/designs/asap7/xiangshan:build_flat_u40
+orfs_schedule(
+    name = "build_flat_u40",
+    parent = {"XSTile_flat_u40": [
+        ":XSTile_flat_u40_grt",
+        ":XSTile_flat_u40_kpi",
     ]},
     tags = ["manual"],
 )
