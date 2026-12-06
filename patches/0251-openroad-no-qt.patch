@@ -31,19 +31,19 @@ on openroad does not resolve qt-bazel.
 
 Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
 ---
- BUILD.bazel                                   | 101 +------------
+ BUILD.bazel                                   | 103 +-------------
  MODULE.bazel                                  | 114 +--------------
  ...ck-bazel-runfiles-before-dereference.patch |  24 ----
  bazel/icu-patches/BUILD.bazel                 |   1 -
  openroad/gui/BUILD                            | 133 +-----------------
  openroad/gui/test/BUILD                       |  10 --
  packaging/BUILD.bazel                         |  11 +-
- 7 files changed, 14 insertions(+), 380 deletions(-)
+ 7 files changed, 14 insertions(+), 382 deletions(-)
  delete mode 100644 bazel/icu-patches/0001-putil-null-check-bazel-runfiles-before-dereference.patch
  delete mode 100644 bazel/icu-patches/BUILD.bazel
 
 diff --git a/BUILD.bazel b/BUILD.bazel
-index 1bccb9bcaf..65d0a37ba5 100644
+index 4f8a8c3..6830b51 100644
 --- a/BUILD.bazel
 +++ b/BUILD.bazel
 @@ -2,7 +2,6 @@
@@ -88,10 +88,10 @@ index 1bccb9bcaf..65d0a37ba5 100644
  # rather than a cc_library wrapper because layering_check is enabled
  # package-wide: a deps-only cc_library does not re-export its deps'
  # headers to consumers, so direct binary deps are what each Main.cc
-@@ -294,53 +278,15 @@ cc_binary(
+@@ -295,54 +279,15 @@ cc_binary(
          "@platforms//os:macos": "@bazel_tools//tools/cpp:malloc",
      }),
-     visibility = ["//bazel:__pkg__"],
+     visibility = ["//:__subpackages__"],
 -    deps = OPENROAD_MAIN_DEPS + select(
 -        {
 -            ":platform_cli": [
@@ -130,6 +130,7 @@ index 1bccb9bcaf..65d0a37ba5 100644
 -        "@platforms//os:linux": "@tcmalloc//tcmalloc",
 -        "@platforms//os:macos": "@bazel_tools//tools/cpp:malloc",
 -    }),
+-    visibility = ["//openroad/gui/test:__pkg__"],
      deps = OPENROAD_MAIN_DEPS + [
 -        ":openroad_lib_qt",
 -        "//openroad/gui:gui_qt",
@@ -146,7 +147,7 @@ index 1bccb9bcaf..65d0a37ba5 100644
      visibility = ["//visibility:public"],
  )
  
-@@ -372,35 +318,6 @@ cc_library(
+@@ -374,35 +319,6 @@ cc_library(
      ] + OPENROAD_LIBRARY_DEPS,
  )
  
@@ -182,23 +183,24 @@ index 1bccb9bcaf..65d0a37ba5 100644
  cc_library(
      name = "ord",
      hdrs = [
-@@ -640,14 +557,6 @@ sh_test(
+@@ -642,15 +558,6 @@ sh_test(
      toolchains = ["@rules_python//python:current_py_toolchain"],
  )
  
 -# Make sure the Qt GUI variant keeps building. :openroad is exercised by
 -# downstream rule libraries that pull it as a tool; :openroad-qt has no
--# such consumer in CI, so a build_test pins its compilability.
+-# such consumer in CI, so a build_test pins its compilability. The
+-# unstamped binary keeps the test cached across commits.
 -build_test(
 -    name = "openroad_qt_build_test",
--    targets = [":openroad-qt"],
+-    targets = [":openroad-qt_unstamped"],
 -)
 -
- # ---------------------------------------------------------------------------
- # Lint & tidy targets
- #
+ sh_test(
+     name = "workspace_status_test",
+     size = "small",
 diff --git a/MODULE.bazel b/MODULE.bazel
-index cc208d596d..e434e5ad05 100644
+index cc208d5..e434e5a 100644
 --- a/MODULE.bazel
 +++ b/MODULE.bazel
 @@ -111,42 +111,6 @@ bazel_dep(name = "cudd", version = "3.0.0.bcr.2")
@@ -345,7 +347,7 @@ index cc208d596d..e434e5ad05 100644
  
 diff --git a/bazel/icu-patches/0001-putil-null-check-bazel-runfiles-before-dereference.patch b/bazel/icu-patches/0001-putil-null-check-bazel-runfiles-before-dereference.patch
 deleted file mode 100644
-index f7253499df..0000000000
+index f725349..0000000
 --- a/bazel/icu-patches/0001-putil-null-check-bazel-runfiles-before-dereference.patch
 +++ /dev/null
 @@ -1,24 +0,0 @@
@@ -375,13 +377,13 @@ index f7253499df..0000000000
 -     if(path==nullptr) {
 diff --git a/bazel/icu-patches/BUILD.bazel b/bazel/icu-patches/BUILD.bazel
 deleted file mode 100644
-index d518110449..0000000000
+index d518110..0000000
 --- a/bazel/icu-patches/BUILD.bazel
 +++ /dev/null
 @@ -1 +0,0 @@
 -exports_files(glob(["*.patch"]))
 diff --git a/openroad/gui/BUILD b/openroad/gui/BUILD
-index 192f0f867a..d34397f39d 100644
+index 192f0f8..d34397f 100644
 --- a/openroad/gui/BUILD
 +++ b/openroad/gui/BUILD
 @@ -1,13 +1,7 @@
@@ -544,7 +546,7 @@ index 192f0f867a..d34397f39d 100644
 -    visibility = ["//packaging:__pkg__"],
 -)
 diff --git a/openroad/gui/test/BUILD b/openroad/gui/test/BUILD
-index 2240f69b07..7cafda6807 100644
+index f2eda53..7cafda6 100644
 --- a/openroad/gui/test/BUILD
 +++ b/openroad/gui/test/BUILD
 @@ -17,15 +17,6 @@ ALL_TESTS = [
@@ -567,12 +569,12 @@ index 2240f69b07..7cafda6807 100644
          check_log = False if test_name in PASSFAIL_TESTS else True,
          check_passfail = True if test_name in PASSFAIL_TESTS else False,
          data = [":test_resources"],
--        openroad = "//:openroad-qt" if test_name in QT_TESTS else "//:openroad",
+-        openroad = "//:openroad-qt_unstamped" if test_name in QT_TESTS else "//:openroad_unstamped",
          visibility = ["//visibility:public"],
      )
      for test_name in ALL_TESTS
 diff --git a/packaging/BUILD.bazel b/packaging/BUILD.bazel
-index 7600a6a1c7..3358e0cb4c 100644
+index 7600a6a..3358e0c 100644
 --- a/packaging/BUILD.bazel
 +++ b/packaging/BUILD.bazel
 @@ -10,16 +10,7 @@ sh_binary(

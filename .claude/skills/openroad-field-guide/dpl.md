@@ -16,7 +16,7 @@ through `detailed_placement_helper`.
   catches it later. DPL-0701 with no DPL-0700/0702 before it is phase 2
   reaching its 1,000 iterations with the count still moving, a path that
   ran no diamond recovery at all until OpenROAD #12233 (carried 0216,
-  which also prints DPL-0704 there).
+  which also prints DPL-0705 there).
 - **DPL-0703 (carried 0216) says why cells were left to the diamond
   search**, one line per cause, each naming its fix: started over fixed
   instances (and the hierarchy they share: keep placement out of it),
