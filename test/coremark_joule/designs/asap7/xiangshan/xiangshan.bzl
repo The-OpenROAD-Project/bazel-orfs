@@ -15,7 +15,10 @@ load("@bazel-orfs//:openroad.bzl", "orfs_flow", "orfs_headroom", "orfs_run")
 # validator, and scoped to the floorplan so a knob edit re-runs the
 # floorplan and not the synthesis before it.
 XS_USER_ARGUMENTS = ["ANNEAL_SEED", "ANNEAL_SEEDS", "ANNEAL_DEPTH", "ANNEAL_MIN_CLUSTER", "ANNEAL_CHANNEL_UM", "ANNEAL_BLOCK_GAP_UM", "ANNEAL_FILL", "ANNEAL_STRAP_PITCH_UM", "ANNEAL_STRAP_OFFSET_UM", "ANNEAL_STRAP_PAIR_UM", "ANNEAL_CHANNEL_CHECK", "ANNEAL_CHANNEL_AUTO", "ANNEAL_CHANNEL_MIN_UM"]
-XS_USER_SOURCES = ["ANNEAL_DUMP_TCL", "ANNEAL_PY"]
+
+# XS_KIT_MACROS: the kit's flat floorplan (kit/flat_macros.py), read by
+# flat_kit_place.tcl
+XS_USER_SOURCES = ["ANNEAL_DUMP_TCL", "ANNEAL_PY", "XS_KIT_MACROS"]
 
 # XiangShan's ClockGate onto ASAP7's ICG cell in every flow, the parent's
 # and every block's: the RTL is one core. The hook's script is named by
@@ -1804,7 +1807,43 @@ def xs_regfile_modules(parent = XS_PARENT, blocks = XS_BLOCKS):
                 specs.append(m)
     return sorted([m.split(":")[-1].removesuffix(".regfile") for m in specs])
 
-def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, plan = None, tags = ["manual"]):
+def _flat_kit_macros(name, variant, plan, tags):
+    """<name>_<variant>_kit_macros.tcl: the kit's flat floorplan as Tcl
+    data for flat_kit_place.tcl (kit/flat_macros.py), from each planned
+    block's floorplan (kit/block_macros.tcl) and the plan; its label."""
+    kit = "//test/coremark_joule/designs/asap7/xiangshan/kit"
+    csvs = {}
+    for block in sorted(plan["macros"].keys()):
+        out = "%s_%s_kit_macros/%s.csv" % (name, variant, block)
+        orfs_run(
+            name = "%s_%s_kit_macros_%s" % (name, variant, block),
+            src = ":%s_floorplan" % block,
+            outs = [out],
+            script = kit + ":block_macros.tcl",
+            tags = tags,
+            user_arguments = {"MACROS_CSV": "$(location %s)" % out},
+        )
+        csvs[block] = out
+    blocks = " ".join([
+        "--block %s,%s,%s,%s,$(location :%s)" % (b, cfg["x_um"], cfg["y_um"], cfg["MOCK_AREA"], csvs[b])
+        for b, cfg in sorted(plan["macros"].items())
+    ])
+    regfiles = " ".join([
+        "--regfile %s,%s,%s,%s,%s" % (n["instance"], n["x_um"], n["y_um"], n["w_um"], n["h_um"])
+        for n in plan["parent"].get("netlists", [])
+    ])
+    out = "%s_%s_kit_macros.tcl" % (name, variant)
+    native.genrule(
+        name = "%s_%s_kit_macros" % (name, variant),
+        srcs = [":" + c for c in csvs.values()],
+        outs = [out],
+        cmd = "$(execpath %s:flat_macros) --core '%s' %s %s --out $@" % (kit, plan["parent"]["CORE_AREA"], blocks, regfiles),
+        tags = tags,
+        tools = [kit + ":flat_macros"],
+    )
+    return ":" + out
+
+def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, plan = None, kit_floorplan = None, synth = None, tags = ["manual"]):
     """The whole tile as one flow, <name>_<variant>_<stage>: no hardened blocks.
 
     With a plan, the tile is synthesised as the plan's parts are, in one
@@ -1825,6 +1864,16 @@ def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, p
     targets, so a build of either reuses the other's; declare this after
     it. The memories are AUTO_MEMORIES', as in every flow. The rest is
     the planned parent's global route settings.
+
+    Macros are placed by ORFS's rtl_macro_placer, unless kit_floorplan,
+    a plan, names the floorplan the kit gives another place-and-route
+    tool (kit/EXPORT.md, "Flat"): the plan's die and ports, each hardened
+    block dissolved, its macros where the block's own floorplan put them,
+    squeezed into its footprint at its origin (_flat_kit_macros,
+    flat_kit_place.tcl, which stops the floorplan unless every macro of
+    the netlist is placed from it, FIXED and legal). synth, a synthesis
+    target of the same netlist, is the floorplan's input instead of a
+    synthesis of this flow's own.
     """
     arguments = {k: v for k, v in parent["arguments"].items() if k != "SYNTH_KEEP_MODULES"}
     arguments["ASAP7_USE_VT"] = XS_VT
@@ -1848,6 +1897,20 @@ def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, p
     sources.pop("MACRO_PLACEMENT_TCL", None)
     parent_user_arguments = {k: v for k, v in parent["user_arguments"].items() if not k.startswith("ANNEAL_")}
     parent_user_sources = {k: v for k, v in parent["user_sources"].items() if not k.startswith("ANNEAL_")}
+    if kit_floorplan:
+        # the planned parent's die and ports, which is what the kit's
+        # floorplan is drawn on; the rest of the flat flow's settings stay,
+        # so that only the floorplan differs from rtl_macro_placer's
+        for k in ["CORE_UTILIZATION", "CORE_ASPECT_RATIO", "CORE_MARGIN"]:
+            arguments.pop(k, None)
+        arguments["DIE_AREA"] = kit_floorplan["parent"]["DIE_AREA"]
+        arguments["CORE_AREA"] = kit_floorplan["parent"]["CORE_AREA"]
+        arguments["IO_PLACER_H"] = "M2 M4"
+        arguments["IO_PLACER_V"] = "M3 M5"
+        arguments["PLACE_PINS_ARGS"] = "-annealing"
+        sources["IO_CONSTRAINTS"] = [":plan/%s" % kit_floorplan["parent"]["pins"]]
+        sources["MACRO_PLACEMENT_TCL"] = ["//test/coremark_joule/designs/asap7/xiangshan:flat_kit_place.tcl"]
+        parent_user_sources["XS_KIT_MACROS"] = [_flat_kit_macros(name, variant, kit_floorplan, tags)]
 
     # cells the resizer or CTS leave inside a register file's footprint,
     # out before each legalization (DPL-0036), as in the planned parent
@@ -1888,6 +1951,7 @@ def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, p
         name = name,
         arguments = arguments,
         macros = regfiles,
+        previous_stage = {"floorplan": synth} if synth else {},
         # hold stays with CTS's repair, as the planned parent's; the
         # boundary groups' tier, reg2reg at 100 (grt_reg2reg_scope.tcl)
         stage_arguments = {"grt": {

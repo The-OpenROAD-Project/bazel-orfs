@@ -176,6 +176,27 @@
           "peak_gb": 130
         }
       }
+    },
+    "XSTile_flat_kit": {
+      "source": "estimated",
+      "stages": {
+        "floorplan": {
+          "minutes": 60,
+          "peak_gb": 45
+        },
+        "place": {
+          "minutes": 300,
+          "peak_gb": 80
+        },
+        "cts": {
+          "minutes": 180,
+          "peak_gb": 50
+        },
+        "grt": {
+          "minutes": 480,
+          "peak_gb": 130
+        }
+      }
     }
   }
 }
