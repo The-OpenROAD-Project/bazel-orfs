@@ -1843,7 +1843,7 @@ def _flat_kit_macros(name, variant, plan, tags):
     )
     return ":" + out
 
-def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, plan = None, kit_floorplan = None, synth = None, tags = ["manual"]):
+def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, plan = None, plan_die = None, kit_floorplan = None, synth = None, tags = ["manual"]):
     """The whole tile as one flow, <name>_<variant>_<stage>: no hardened blocks.
 
     With a plan, the tile is synthesised as the plan's parts are, in one
@@ -1864,6 +1864,10 @@ def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, p
     targets, so a build of either reuses the other's; declare this after
     it. The memories are AUTO_MEMORIES', as in every flow. The rest is
     the planned parent's global route settings.
+
+    The die follows from CORE_UTILIZATION unless plan_die, a plan, names
+    the planned parent's die and ports, which is where another
+    place-and-route tool is given the tile (kit/EXPORT.md).
 
     Macros are placed by ORFS's rtl_macro_placer, unless kit_floorplan,
     a plan, names the floorplan the kit gives another place-and-route
@@ -1897,18 +1901,20 @@ def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, p
     sources.pop("MACRO_PLACEMENT_TCL", None)
     parent_user_arguments = {k: v for k, v in parent["user_arguments"].items() if not k.startswith("ANNEAL_")}
     parent_user_sources = {k: v for k, v in parent["user_sources"].items() if not k.startswith("ANNEAL_")}
-    if kit_floorplan:
+    die = kit_floorplan or plan_die
+    if die:
         # the planned parent's die and ports, which is what the kit's
         # floorplan is drawn on; the rest of the flat flow's settings stay,
-        # so that only the floorplan differs from rtl_macro_placer's
+        # so that only the floorplan differs from the default die's
         for k in ["CORE_UTILIZATION", "CORE_ASPECT_RATIO", "CORE_MARGIN"]:
             arguments.pop(k, None)
-        arguments["DIE_AREA"] = kit_floorplan["parent"]["DIE_AREA"]
-        arguments["CORE_AREA"] = kit_floorplan["parent"]["CORE_AREA"]
+        arguments["DIE_AREA"] = die["parent"]["DIE_AREA"]
+        arguments["CORE_AREA"] = die["parent"]["CORE_AREA"]
         arguments["IO_PLACER_H"] = "M2 M4"
         arguments["IO_PLACER_V"] = "M3 M5"
         arguments["PLACE_PINS_ARGS"] = "-annealing"
-        sources["IO_CONSTRAINTS"] = [":plan/%s" % kit_floorplan["parent"]["pins"]]
+        sources["IO_CONSTRAINTS"] = [":plan/%s" % die["parent"]["pins"]]
+    if kit_floorplan:
         sources["MACRO_PLACEMENT_TCL"] = ["//test/coremark_joule/designs/asap7/xiangshan:flat_kit_place.tcl"]
         parent_user_sources["XS_KIT_MACROS"] = [_flat_kit_macros(name, variant, kit_floorplan, tags)]
 
