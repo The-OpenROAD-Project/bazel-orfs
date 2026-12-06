@@ -218,6 +218,69 @@
           "peak_gb": 130
         }
       }
+    },
+    "XSTile_flat_u50": {
+      "source": "estimated",
+      "stages": {
+        "floorplan": {
+          "minutes": 70,
+          "peak_gb": 43
+        },
+        "place": {
+          "minutes": 300,
+          "peak_gb": 80
+        },
+        "cts": {
+          "minutes": 180,
+          "peak_gb": 50
+        },
+        "grt": {
+          "minutes": 480,
+          "peak_gb": 130
+        }
+      }
+    },
+    "XSTile_flat_u60": {
+      "source": "estimated",
+      "stages": {
+        "floorplan": {
+          "minutes": 70,
+          "peak_gb": 43
+        },
+        "place": {
+          "minutes": 300,
+          "peak_gb": 80
+        },
+        "cts": {
+          "minutes": 180,
+          "peak_gb": 50
+        },
+        "grt": {
+          "minutes": 480,
+          "peak_gb": 130
+        }
+      }
+    },
+    "XSTile_flat_u70": {
+      "source": "estimated",
+      "stages": {
+        "floorplan": {
+          "minutes": 70,
+          "peak_gb": 43
+        },
+        "place": {
+          "minutes": 300,
+          "peak_gb": 80
+        },
+        "cts": {
+          "minutes": 180,
+          "peak_gb": 50
+        },
+        "grt": {
+          "minutes": 480,
+          "peak_gb": 130
+        }
+      }
     }
   }
 }

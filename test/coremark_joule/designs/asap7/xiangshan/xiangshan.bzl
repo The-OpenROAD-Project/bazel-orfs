@@ -1843,7 +1843,7 @@ def _flat_kit_macros(name, variant, plan, tags):
     )
     return ":" + out
 
-def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, plan = None, plan_die = None, kit_floorplan = None, synth = None, tags = ["manual"]):
+def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, plan = None, plan_die = None, kit_floorplan = None, synth = None, core_utilization = None, place_density = None, tags = ["manual"]):
     """The whole tile as one flow, <name>_<variant>_<stage>: no hardened blocks.
 
     With a plan, the tile is synthesised as the plan's parts are, in one
@@ -1868,6 +1868,10 @@ def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, p
     The die follows from CORE_UTILIZATION unless plan_die, a plan, names
     the planned parent's die and ports, which is where another
     place-and-route tool is given the tile (kit/EXPORT.md).
+    core_utilization, a percentage of the core that the std cells and the
+    macros together fill, replaces the parent's CORE_UTILIZATION, and with
+    it the square die; place_density, PLACE_DENSITY, goes with it when the
+    parent's is at or below the new utilization.
 
     Macros are placed by ORFS's rtl_macro_placer, unless kit_floorplan,
     a plan, names the floorplan the kit gives another place-and-route
@@ -1901,6 +1905,10 @@ def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, p
     sources.pop("MACRO_PLACEMENT_TCL", None)
     parent_user_arguments = {k: v for k, v in parent["user_arguments"].items() if not k.startswith("ANNEAL_")}
     parent_user_sources = {k: v for k, v in parent["user_sources"].items() if not k.startswith("ANNEAL_")}
+    if core_utilization:
+        arguments["CORE_UTILIZATION"] = core_utilization
+    if place_density:
+        arguments["PLACE_DENSITY"] = place_density
     die = kit_floorplan or plan_die
     if die:
         # the planned parent's die and ports, which is what the kit's
