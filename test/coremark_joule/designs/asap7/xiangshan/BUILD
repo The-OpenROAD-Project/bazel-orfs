@@ -178,6 +178,15 @@ xiangshan_flat_flow(
 # FIXED where the planned blocks' own floorplans put it, each block
 # dissolved into its footprint, the parent's register files where the
 # plan put them. The flat variant's synthesis, the same netlist.
+# The flat tile on the planned parent's die and ports, its macros by
+# rtl_macro_placer: the kit's die without the kit's macro placement.
+xiangshan_flat_flow(
+    name = "XSTile",
+    plan_die = PLAN,
+    synth = ":XSTile_flat_synth",
+    variant = "flat_mpl_plan",
+)
+
 xiangshan_flat_flow(
     name = "XSTile",
     kit_floorplan = PLAN,
@@ -339,6 +348,19 @@ orfs_schedule(
     parent = {"XSTile_flat": [
         ":XSTile_flat_grt",
         ":XSTile_flat_kpi",
+    ]},
+    tags = ["manual"],
+)
+
+# The same on the planned die, macros by rtl_macro_placer
+# (XSTile_flat_mpl_plan):
+#
+#   bazelisk run //test/coremark_joule/designs/asap7/xiangshan:build_flat_mpl_plan
+orfs_schedule(
+    name = "build_flat_mpl_plan",
+    parent = {"XSTile_flat_mpl_plan": [
+        ":XSTile_flat_mpl_plan_grt",
+        ":XSTile_flat_mpl_plan_kpi",
     ]},
     tags = ["manual"],
 )
