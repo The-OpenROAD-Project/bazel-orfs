@@ -79,6 +79,11 @@ Look for:
 - Commented-out code or TODO comments without explanation
 - Temporary workarounds that should be documented
 - Files that look generated but were hand-edited
+- Swallowed errors (`docs/agent-rules.md`, "No swallowed errors"): grep the added lines for
+  `|| true`, `catch {`, `except` with `pass` or `continue`, `skipUnless`, `2>/dev/null`,
+  `env_var_equals`, `env_var_exists_and_non_empty`, `env_var_or_empty`, `info exists ::env(`,
+  `touch `, `echo '{}'` and a default standing in for a measured value. Each one says, in the
+  code, why it is not an error, or it is a finding.
 
 ## 6b. The cruft test: does everybody benefit, or does everybody pay?
 

@@ -76,6 +76,33 @@ consumer's) is written against ORFS's `docs/contrib/TclContract.md`.
 
 Why: easier to read, hard failures, and fewer squirrels for an AI to chase.
 
+## No swallowed errors
+
+An error is reported where it is made, and the run stops there. A
+swallowed error is anything that turns a failure into a quiet success:
+
+- a `catch`, `except` or `|| true` that drops the error and goes on;
+- a fallback value standing in for a measurement or an output that is
+  missing: a touched empty result, `{}` for a metrics file, a slack or
+  period of 0, a model fitted to no data;
+- a skip that reports nothing: a `skipUnless` test that never runs, an
+  entry dropped from a list, a stage missing on both sides of a
+  comparison counted as a match;
+- a fallback to something stale: the local copy when the fetch failed,
+  the last commit when the merge base is unknown.
+
+The legitimate exceptions are named where they are made, in the code:
+an optional output a step may not write (a log, a report), a candidate
+whose failure is the answer being measured, a list that is partial by
+design (a partition's slice lacks the other partitions' modules). Each
+says why it is not an error, and counts or logs what it left out.
+
+A swallow that is found is fixed at its cause, in its own pull request,
+with a negative control: a test that fails for the right reason without
+the fix. A flag that tolerates the failure is not a fix; it is the same
+swallow with a name. The `dogfooding` skill lists the silent failures
+to check before believing a green run.
+
 ## Bumping
 
 `bazelisk run @bazel-orfs//:bump` rewrites the override shapes it

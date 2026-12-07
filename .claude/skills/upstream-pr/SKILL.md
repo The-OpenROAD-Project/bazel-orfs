@@ -50,6 +50,8 @@ Generated files equal their generator's output. ORFS's variable documentation is
 
 Lint every commit, not only the last: a series where commit 2 fixes commit 1's lint is two concerns, one of them noise.
 
+A patch for ORFS reads its variables plainly, as ORFS's `docs/contrib/TclContract.md` asks: a default in `variables.yaml` and `$::env(NAME)`, no `env_var_*` or `info exists ::env(...)` guard.
+
 ## 4. Draft first, and force-push only while it is a draft
 
 Open the pull request as a draft. Correctness evidence that takes hours can come after it is opened; it may fail, and a draft says that is possible.

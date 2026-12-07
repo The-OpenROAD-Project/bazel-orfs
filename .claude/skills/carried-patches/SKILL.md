@@ -50,6 +50,8 @@ One pull request per bump, so a regression bisects to one dependency. In the sam
 
 A consumer that copies bazel-orfs's override patches into its own root (`docs/agent-rules.md`, "Bumping") runs the same check over its copies after each bump: a copy bazel-orfs has since dropped shows up as `ABSORBED`.
 
+A carried ORFS patch reads its variables plainly: every one it adds is declared in `variables.yaml` with a default and read as `$::env(NAME)`, never behind `env_var_equals`, `env_var_exists_and_non_empty`, `env_var_or_empty` or `info exists ::env(...)` (`docs/agent-rules.md`, "Tcl").
+
 ## 2. Report the rest, sorted
 
 What survives the first two rungs is an upstream candidate. Report it to the human; do not act on it. Sort each one:
