@@ -208,8 +208,9 @@ def orfs_design(name = None, config = "config.mk", platform = None, design = Non
     # (bazel build //...); each can still be built explicitly.
     tags = ["manual"]
 
-    # Filter verilog_files: skip unresolved Make variables and invalid labels
-    verilog_files = _filter_verilog_files(
+    # Filter verilog_files: skip include directories; an entry that is no
+    # label fails this design's targets at analysis
+    verilog_files = filter_verilog_files(
         config["verilog_files"],
         design = config["name"],
     )
@@ -346,7 +347,7 @@ def _variant_flow(name, platform, pkg, variant, config, tags, user_arguments, us
         name = name,
         top = config["name"],
         variant = variant,
-        verilog_files = _filter_verilog_files(config["verilog_files"], design = name),
+        verilog_files = filter_verilog_files(config["verilog_files"], design = name),
         pdk = "//flow:" + platform,
         arguments = arguments,
         user_arguments = user_args,
@@ -359,45 +360,68 @@ def _variant_flow(name, platform, pkg, variant, config, tags, user_arguments, us
         verilog_slices = verilog_slices,
     )
 
-def _filter_verilog_files(raw_verilog_files, design = None):
-    """Filter verilog_files: skip unresolved Make variables and invalid labels.
+def _unlabelable_verilog_files_impl(ctx):
+    fail(ctx.attr.message)
 
-    Entries the config.mk parser cannot turn into labels have to go, but
-    dropping one silently loses a real source file and the failure surfaces
-    far away: the design elaborates without it and yosys or OpenROAD-SYN
-    reports an undefined module, with nothing pointing back here. asap7's
-    swerv_wrapper listed its clock-gate model as $(CLKGATE_MAP_FILE) and
-    lost it exactly this way.
+unlabelable_verilog_files = rule(
+    implementation = _unlabelable_verilog_files_impl,
+    doc = "Fails analysis with `message`: a design's VERILOG_FILES entries " +
+          "that could not be made into labels (filter_verilog_files).",
+    attrs = {"message": attr.string(mandatory = True)},
+)
 
-    Include directories are a deliberate exclusion rather than a loss, so
-    only the two lossy cases are reported.
+def filter_verilog_files(raw_verilog_files, design, skip_include = True):
+    """A design's verilog_files: labels kept, include directories skipped.
+
+    An entry the config.mk parser could not turn into a label (an
+    unresolved make variable, a wildcard, a label bazel cannot use) is
+    not dropped. Dropped, it lost a real source file and the failure
+    surfaced far away: the design elaborated without it and yosys or
+    OpenROAD-SYN reported an undefined module, with nothing pointing
+    back here. asap7's swerv_wrapper listed its clock-gate model as
+    $(CLKGATE_MAP_FILE) and lost it exactly this way.
+
+    Instead `<design>_unlabelable_verilog_files`, a target that fails
+    analysis listing the entries, joins the verilog files, so every
+    target of this design fails with that message while the package
+    still loads and its other designs build.
+
+    Args:
+      raw_verilog_files: VERILOG_FILES as the config.mk parser gives it.
+      design: the flow's name, which names the failing target.
+      skip_include: drop include-directory entries, a deliberate
+        exclusion rather than a loss.
+
+    Returns:
+      The verilog_files for orfs_flow().
     """
     verilog_files = []
-    dropped = []
+    unlabelable = []
     for vf in raw_verilog_files:
         if "$(" in vf or "${" in vf or "*" in vf or "))" in vf:
-            dropped.append((vf, "unresolved make variable or wildcard"))
+            unlabelable.append((vf, "unresolved make variable or wildcard"))
             continue
         if "//." in vf or vf.endswith(":"):
-            dropped.append((vf, "not a usable bazel label"))
+            unlabelable.append((vf, "not a usable bazel label"))
             continue
-        if vf.endswith(":include") or "/include" in vf.split(":")[-1]:
+        if skip_include and (vf.endswith(":include") or "/include" in vf.split(":")[-1]):
             continue
         verilog_files.append(vf)
 
-    if dropped:
-        # A warning rather than a hard failure: designs carrying such an
-        # entry are broken under bazel today, and failing here would stop
-        # their package loading outright rather than letting the rest of
-        # the repo build.
-        # buildifier: disable=print
-        print("%s: dropped %d VERILOG_FILES entr%s that could not be made into labels; the design will elaborate without %s:\n%s\nSpell the path out in config.mk if the file is needed under bazel." % (
-            design or "orfs_design",
-            len(dropped),
-            "y" if len(dropped) == 1 else "ies",
-            "it" if len(dropped) == 1 else "them",
-            "\n".join(["  %s (%s)" % (vf, why) for vf, why in dropped]),
-        ))
+    if unlabelable:
+        name = design + "_unlabelable_verilog_files"
+        unlabelable_verilog_files(
+            name = name,
+            message = ("%s: %d VERILOG_FILES entr%s could not be made into labels:\n%s\n" +
+                       "Spell the path out in config.mk.") % (
+                design,
+                len(unlabelable),
+                "y" if len(unlabelable) == 1 else "ies",
+                "\n".join(["  %s (%s)" % (vf, why) for vf, why in unlabelable]),
+            ),
+            tags = ["manual"],
+        )
+        verilog_files.append(":" + name)
 
     return verilog_files
 
@@ -520,11 +544,11 @@ def _create_block_targets(config, designs, platform, design, pkg, tags, abstract
         if not block_config:
             continue
 
-        block_verilog = [
-            vf
-            for vf in block_config["verilog_files"]
-            if "$(" not in vf and "${" not in vf and "//." not in vf and not vf.endswith(":")
-        ]
+        block_verilog = filter_verilog_files(
+            block_config["verilog_files"],
+            design = block_config["name"],
+            skip_include = False,
+        )
         block_sources = _convert_sources(block_config["sources"], pkg)
         block_arguments = dict(block_config["arguments"])
         block_user_args, block_user_srcs = _split_user_vars(
