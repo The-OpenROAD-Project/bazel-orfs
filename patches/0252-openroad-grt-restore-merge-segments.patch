@@ -1,0 +1,398 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=C3=98yvind=20Harboe?= <oyvind.harboe@zylin.com>
+Date: Mon, 7 Dec 2026 11:00:00 +0100
+Subject: [PATCH] grt: merge the segments of a route restored from guides
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+An rsz journal restore (repair_timing rejecting a move after
+global_route) puts a net back on its pre-move route through
+GlobalRouter::loadRoutingFromDBGuides(). It rebuilt the route from the
+odb guides one segment per GCell (boxToGlobalRouting), removed duplicate
+vias and added the implicit ones, but never merged the segments. Every
+other producer of routes merges them: loadGuidesFromDB(), read_guides
+and findRouting(). The geometry was the same; the segmentation was not.
+
+The parasitics estimate depends on the segmentation: est's
+MakeWireParasitics::routePoint() measures a segment between pin medians,
+which is not additive across a redundant GCell node. On ORFS's asap7 gcd
+at grt, repair_timing tried a pin swap on _413_ and rejected it; its two
+nets, _129_ and net92, came back split per GCell, and _129_'s split M5
+run was estimated at 1.32 um instead of 0.77 um. The in-stage setup WNS
+ended at -10.7171; the same odb reloaded and estimated gave -10.5485.
+
+The restored route is now merged once the pins sit where the restore
+put them: for CUGR after restoreNetRoute(), whose access points the
+net's pins take at once (updatePinAccessPoints); for FastRoute after the
+coverage check (updateUncoveredPinsPositions), before the resources are
+taken. Merging earlier, with the pin positions updateNetPins computed,
+merged through a pad pin's grid point (pad_pin_edge_restore_cugr: EST-0026
+"Missing route to pin").
+
+On gcd, in-stage WNS is now -10.5485, equal to the reload, and the
+in-memory routes equal the reloaded ones net for net (2 of 475 nets
+differed).
+
+Tests, each failing before the change and passing after:
+- TestGuideRestore.EcoUndoPreservesVias (FastRoute, CUGR): the restored
+  route equals the original segment for segment, not only its vias.
+- TestGuideRestore.EcoUndoMatchesFreshLoad (FastRoute, CUGR, new): the
+  nets an ECO undo restores have the routes a fresh load of the same
+  guides gives.
+- TestGuideRestore.EcoUndoRestoresRecoveryReroutes: the restored routes
+  equal the originals segment for segment, no longer per GCell edge.
+- TestEstimateParasitics.GuideRestoreUndoEcoUpdatesParasitics: the
+  restored Elmore delay equals the original (EXPECT_FLOAT_EQ, was within
+  10 %; before the change 9.518e-12 against 8.896e-12).
+
+Goldens: pad_pin_edge_restore_cugr.guideok, recorded from the per-GCell
+restore, now holds the merged guides, which equal those a fresh load of
+the database gives. incremental_repair_cugr.ok: repair_timing upsizes
+one more instance (110 against 109); WNS -0.134 and TNS -3.7 unchanged.
+
+Carried in bazel-orfs, not upstreamed yet; retires with the //:bump onto
+an OpenROAD that has it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
+---
+ .../est/test/cpp/TestEstimateParasitics.cc    |  5 +-
+ openroad/grt/src/GlobalRouter.cpp             |  9 ++
+ openroad/grt/test/cpp/TestGuideRestore.cpp    | 78 ++++++++++++++++-
+ openroad/grt/test/incremental_repair_cugr.ok  | 25 +++---
+ .../test/pad_pin_edge_restore_cugr.guideok    | 86 ++-----------------
+ 5 files changed, 105 insertions(+), 98 deletions(-)
+
+diff --git a/openroad/est/test/cpp/TestEstimateParasitics.cc b/openroad/est/test/cpp/TestEstimateParasitics.cc
+index 1788f2acc7..5f6d8391a3 100644
+--- a/openroad/est/test/cpp/TestEstimateParasitics.cc
++++ b/openroad/est/test/cpp/TestEstimateParasitics.cc
+@@ -651,13 +651,14 @@ TEST_F(TestEstimateParasitics, GuideRestoreUndoEcoUpdatesParasitics)
+     EXPECT_TRUE(ep_.hasParasiticsInvalid());
+ 
+     // Re-extract parasitics from the restored guides and verify STA Elmore
+-    // delay matches the pre-ECO route rather than staying at elmore_rerouted.
++    // delay is the pre-ECO route's: the restored route is the same route,
++    // split into the same segments, so the estimate must not move.
+     ep_.updateParasitics();
+     EXPECT_FALSE(ep_.hasParasiticsInvalid());
+ 
+     const float elmore_restored = getElmore();
+     EXPECT_GT(elmore_restored, elmore_rerouted * 2.0f);
+-    EXPECT_NEAR(elmore_restored, elmore_orig, elmore_orig * 0.10f);
++    EXPECT_FLOAT_EQ(elmore_restored, elmore_orig);
+   }
+ }
+ 
+diff --git a/openroad/grt/src/GlobalRouter.cpp b/openroad/grt/src/GlobalRouter.cpp
+index f416a19027..7c274711c4 100644
+--- a/openroad/grt/src/GlobalRouter.cpp
++++ b/openroad/grt/src/GlobalRouter.cpp
+@@ -1691,6 +1691,15 @@ bool GlobalRouter::loadRoutingFromDBGuides(odb::dbNet* db_net)
+   }
+ 
+   net->setRestoreRouteFromGuides(false);
++  if (use_cugr_) {
++    // Take the pin positions at the access points restoreNetRoute chose.
++    updatePinAccessPoints(net, db_net);
++  }
++
++  // Merge the per-GCell segments as every other route is merged, now that
++  // the pin positions are final: a pin's grid point must not be merged
++  // through. The parasitics estimate depends on how the route is split.
++  mergeSegments(net->getPins(), routes_[db_net]);
+   if (use_cugr_) {
+     return true;
+   }
+diff --git a/openroad/grt/test/cpp/TestGuideRestore.cpp b/openroad/grt/test/cpp/TestGuideRestore.cpp
+index 693b759898..e1c9d4f9c9 100644
+--- a/openroad/grt/test/cpp/TestGuideRestore.cpp
++++ b/openroad/grt/test/cpp/TestGuideRestore.cpp
+@@ -40,11 +40,39 @@ std::multiset<Via> getVias(const GRoute& route)
+   return vias;
+ }
+ 
++// x0, y0, layer0, x1, y1, layer1, with (x0, y0, layer0) the lower end.
++using Segment = std::tuple<int, int, int, int, int, int>;
++
++// The segments of a route, endpoints and order normalized, so two routes
++// compare equal only if they are split into the same segments.
++std::vector<Segment> getSegments(const GRoute& route)
++{
++  std::vector<Segment> segments;
++  segments.reserve(route.size());
++  for (const GSegment& segment : route) {
++    Segment a{segment.init_x,
++              segment.init_y,
++              segment.init_layer,
++              segment.final_x,
++              segment.final_y,
++              segment.final_layer};
++    Segment b{segment.final_x,
++              segment.final_y,
++              segment.final_layer,
++              segment.init_x,
++              segment.init_y,
++              segment.init_layer};
++    segments.push_back(std::min(a, b));
++  }
++  std::ranges::sort(segments);
++  return segments;
++}
++
+ // x, y, layer, is horizontal
+ using WireEdge = std::tuple<int, int, int, bool>;
+ 
+ // The wires of a route as unit GCell edges, so two routes compare equal however
+-// their segments are split; a route restored from guides is split per guide.
++// their segments are split.
+ std::set<WireEdge> getWireEdges(const GRoute& route,
+                                 const int gcell_width,
+                                 const int gcell_height)
+@@ -149,6 +177,47 @@ TEST_P(GuideRestoreTest, EcoUndoPreservesVias)
+     const auto restored = restored_routes.find(net);
+     ASSERT_NE(restored, restored_routes.end());
+     EXPECT_EQ(getVias(restored->second), getVias(route));
++    // Restored routes are merged like any other, not left a segment per
++    // GCell: the parasitics estimate depends on how a route is split.
++    EXPECT_EQ(getSegments(restored->second), getSegments(route));
++  }
++}
++
++// A net restored from its guides by an ECO undo gets the route a fresh load
++// of the same guides gives, segment for segment.
++TEST_P(GuideRestoreTest, EcoUndoMatchesFreshLoad)
++{
++  ASSERT_FALSE(router_.getRoutes().empty());
++
++  odb::PtrMap<odb::dbNet, std::vector<Segment>> restored_segments;
++  {
++    // Move the instances so their nets are rerouted, then undo the move.
++    IncrementalGRoute incremental(&router_, block_);
++    odb::dbDatabase::beginEco(block_);
++    const odb::Rect die = block_->getDieArea();
++    for (odb::dbInst* inst : block_->getInsts()) {
++      if (inst->getPlacementStatus() == odb::dbPlacementStatus::PLACED) {
++        inst->setLocation(die.xCenter(), die.yCenter());
++      }
++    }
++    ASSERT_FALSE(incremental.updateRoutes().empty());
++    odb::dbDatabase::undoEco(block_);
++    const odb::PtrSet<odb::dbNet> restored_nets = router_.getDirtyNets();
++    ASSERT_FALSE(restored_nets.empty());
++    incremental.updateRoutes();
++    for (odb::dbNet* net : restored_nets) {
++      restored_segments[net] = getSegments(router_.getRoutes().at(net));
++    }
++  }
++
++  router_.clear();
++  router_.loadGuidesFromDB();
++  const NetRouteMap& loaded_routes = router_.getRoutes();
++  for (const auto& [net, segments] : restored_segments) {
++    SCOPED_TRACE(net->getName());
++    const auto loaded = loaded_routes.find(net);
++    ASSERT_NE(loaded, loaded_routes.end());
++    EXPECT_EQ(segments, getSegments(loaded->second));
+   }
+ }
+ 
+@@ -193,8 +262,10 @@ TEST_F(CongestionRecoveryUndoTest, EcoUndoRestoresRecoveryReroutes)
+   };
+ 
+   odb::PtrMap<odb::dbNet, std::set<WireEdge>> original_edges;
++  odb::PtrMap<odb::dbNet, std::vector<Segment>> original_segments;
+   for (const auto& [net, route] : router_.getRoutes()) {
+     original_edges[net] = wire_edges(net);
++    original_segments[net] = getSegments(route);
+   }
+ 
+   IncrementalGRoute incremental(&router_, block_);
+@@ -226,8 +297,9 @@ TEST_F(CongestionRecoveryUndoTest, EcoUndoRestoresRecoveryReroutes)
+   incremental.updateRoutes();
+ 
+   std::vector<std::string> off_original_route;
+-  for (const auto& [net, edges] : original_edges) {
+-    if (!router_.getRoutes().contains(net) || wire_edges(net) != edges) {
++  for (const auto& [net, segments] : original_segments) {
++    if (!router_.getRoutes().contains(net)
++        || getSegments(router_.getRoutes().at(net)) != segments) {
+       off_original_route.push_back(net->getName());
+     }
+   }
+diff --git a/openroad/grt/test/incremental_repair_cugr.ok b/openroad/grt/test/incremental_repair_cugr.ok
+index 8d5fe6a196..efaeb277ed 100644
+--- a/openroad/grt/test/incremental_repair_cugr.ok
++++ b/openroad/grt/test/incremental_repair_cugr.ok
+@@ -127,19 +127,19 @@ delta HPWL                    0 %
+           | Buffers |  Gates  | Buffers  |  Gates | Swaps |          |          |            | Endpts | Endpoint
+ ------------------------------------------------------------------------------------------------------------------------------
+        0* |       0 |       0 |        0 |      0 |     0 |    +0.0% |   -0.309 |       -8.3 |     32 | _884_/D
+-     317* |      50 |     103 |       18 |      0 |     8 |    +8.2% |   -0.134 |       -3.7 |     32 | _874_/D
+-    final |      50 |     109 |       18 |      0 |     8 |    +8.6% |   -0.134 |       -3.7 |     32 | _862_/D
++     317* |      50 |     105 |       18 |      0 |     8 |    +8.6% |   -0.134 |       -3.7 |     32 | _874_/D
++    final |      50 |     110 |       18 |      0 |     8 |    +8.8% |   -0.134 |       -3.7 |     32 | _864_/D
+ ------------------------------------------------------------------------------------------------------------------------------
+ [INFO RSZ-0059] Removed 50 buffers.
+ [INFO RSZ-0040] Inserted 18 buffers.
+-[INFO RSZ-0051] Resized 109 instances: 109 up, 0 up match, 0 down, 0 VT
++[INFO RSZ-0051] Resized 110 instances: 110 up, 0 up match, 0 down, 0 VT
+ [INFO RSZ-0043] Swapped pins on 8 instances.
+ [WARNING RSZ-0062] Unable to repair all setup violations.
+ [WARNING DPL-0037] Use remove_fillers before detailed placement.
+ [INFO DPL-0006] Core area: 6286.11 um^2
+-[INFO DPL-0007] Movable instances area: 781.51 um^2
++[INFO DPL-0007] Movable instances area: 783.10 um^2
+ [INFO DPL-0008] Fixed instances area within core: 44.69 um^2
+-[INFO DPL-0009] Utilization: 13.1%
++[INFO DPL-0009] Utilization: 13.2%
+ [INFO DPL-0005] Diamond search max displacement: +/- 500 sites horizontally, +/- 100 rows vertically.
+ [INFO DPL-1102] Legalizing using negotiation legalizer.
+ [INFO DPL-1103] Negotiation base search window: +/-20 sites horizontally, +/-5 rows vertically 
+@@ -151,18 +151,17 @@ delta HPWL                    0 %
+           |      Total |  Illegal |  Illegal
+ Iteration | Violations |    Cells |    Sites
+ ---------------------------------------------
+-        0 |          4 |         2 |         2
+-        1 |          0 |         0 |         0
+-Negotiation phase 1 converged at iteration 1.
++        0 |          0 |         0 |         0
++Negotiation phase 1 converged at iteration 0.
+ Detailed Placement Analysis
+ ---------------------------------
+ legalizer            negotiation
+-total moves                 204
+-total displacement         32.6 u
+-average displacement        0.0 u
++total moves                 205
++total displacement         33.0 u
++average displacement        0.1 u
+ max displacement            2.8 u
+-original HPWL            6988.2 u
+-legalized HPWL           6987.3 u
++original HPWL            6986.6 u
++legalized HPWL           6987.6 u
+ delta HPWL                    0 %
+ 
+ [INFO ANT-0002] Found 0 net violations.
+diff --git a/openroad/grt/test/pad_pin_edge_restore_cugr.guideok b/openroad/grt/test/pad_pin_edge_restore_cugr.guideok
+index 43add40056..85ea5a6c11 100644
+--- a/openroad/grt/test/pad_pin_edge_restore_cugr.guideok
++++ b/openroad/grt/test/pad_pin_edge_restore_cugr.guideok
+@@ -1,55 +1,14 @@
+ net1
+ (
+ 688800 1008000 705600 1024800 Metal2
+-688800 1008000 722400 1024800 Metal3
+-705600 1008000 739200 1024800 Metal3
+-722400 1008000 756000 1024800 Metal3
+-739200 1008000 772800 1024800 Metal3
+-756000 1008000 789600 1024800 Metal3
+-772800 1008000 806400 1024800 Metal3
+-789600 1008000 823200 1024800 Metal3
+-806400 1008000 840000 1024800 Metal3
+-823200 1008000 856800 1024800 Metal3
+-840000 1008000 873600 1024800 Metal3
+-856800 1008000 890400 1024800 Metal3
+-873600 1008000 907200 1024800 Metal3
+-890400 1008000 924000 1024800 Metal3
+-907200 1008000 940800 1024800 Metal3
+-924000 1008000 957600 1024800 Metal3
+-940800 1008000 974400 1024800 Metal3
+-957600 1008000 991200 1024800 Metal3
+-974400 1008000 1008000 1024800 Metal3
++688800 1008000 1008000 1024800 Metal3
+ 991200 1008000 1008000 1024800 Metal2
+ 991200 991200 1008000 1024800 Metal2
+ 991200 991200 1008000 1008000 Metal1
+ )
+ net2
+ (
+-940800 420000 957600 453600 Metal2
+-940800 436800 957600 470400 Metal2
+-940800 453600 957600 487200 Metal2
+-940800 470400 957600 504000 Metal2
+-940800 487200 957600 520800 Metal2
+-940800 504000 957600 537600 Metal2
+-940800 520800 957600 554400 Metal2
+-940800 537600 957600 571200 Metal2
+-940800 554400 957600 588000 Metal2
+-940800 571200 957600 604800 Metal2
+-940800 588000 957600 621600 Metal2
+-940800 604800 957600 638400 Metal2
+-940800 621600 957600 655200 Metal2
+-940800 638400 957600 672000 Metal2
+-940800 655200 957600 688800 Metal2
+-940800 672000 957600 705600 Metal2
+-940800 688800 957600 722400 Metal2
+-940800 705600 957600 739200 Metal2
+-940800 722400 957600 756000 Metal2
+-940800 739200 957600 772800 Metal2
+-940800 756000 957600 789600 Metal2
+-940800 772800 957600 806400 Metal2
+-940800 789600 957600 823200 Metal2
+-940800 806400 957600 840000 Metal2
+-940800 823200 957600 856800 Metal2
++940800 420000 957600 856800 Metal2
+ 940800 840000 957600 856800 Metal2
+ 940800 840000 974400 856800 Metal3
+ 957600 840000 974400 856800 Metal1
+@@ -57,36 +16,10 @@ net2
+ )
+ net3
+ (
+-940800 1159200 957600 1192800 Metal2
+-940800 1176000 957600 1209600 Metal2
+-940800 1192800 957600 1226400 Metal2
+-940800 1209600 957600 1243200 Metal2
+-940800 1226400 957600 1260000 Metal2
+-940800 1243200 957600 1276800 Metal2
+-940800 1260000 957600 1293600 Metal2
+-940800 1276800 957600 1310400 Metal2
+-940800 1293600 957600 1327200 Metal2
+-940800 1310400 957600 1344000 Metal2
+-940800 1327200 957600 1360800 Metal2
+-940800 1344000 957600 1377600 Metal2
+-940800 1360800 957600 1394400 Metal2
+-940800 1377600 957600 1411200 Metal2
+-940800 1394400 957600 1428000 Metal2
+-940800 1411200 957600 1444800 Metal2
+-940800 1428000 957600 1461600 Metal2
+-940800 1444800 957600 1478400 Metal2
+-940800 1461600 957600 1495200 Metal2
+-940800 1478400 957600 1512000 Metal2
+-940800 1495200 957600 1528800 Metal2
+-940800 1512000 957600 1545600 Metal2
+-940800 1528800 957600 1562400 Metal2
+-940800 1545600 957600 1579200 Metal2
++940800 1159200 957600 1310400 Metal2
++940800 1293600 957600 1579200 Metal2
+ 940800 1159200 957600 1176000 Metal2
+-940800 1159200 974400 1176000 Metal3
+-957600 1159200 991200 1176000 Metal3
+-974400 1159200 1008000 1176000 Metal3
+-991200 1159200 1024800 1176000 Metal3
+-1008000 1159200 1041600 1176000 Metal3
++940800 1159200 1041600 1176000 Metal3
+ 1024800 1159200 1041600 1176000 Metal1
+ 1024800 1159200 1041600 1176000 Metal2
+ )
+@@ -95,13 +28,6 @@ net4
+ 1159200 957600 1176000 974400 Metal1
+ 1159200 957600 1176000 991200 Metal2
+ 1159200 974400 1176000 991200 Metal2
+-1159200 974400 1192800 991200 Metal3
+-1176000 974400 1209600 991200 Metal3
+-1192800 974400 1226400 991200 Metal3
+-1209600 974400 1243200 991200 Metal3
+-1226400 974400 1260000 991200 Metal3
+-1243200 974400 1276800 991200 Metal3
+-1260000 974400 1293600 991200 Metal3
+-1276800 974400 1310400 991200 Metal3
++1159200 974400 1310400 991200 Metal3
+ 1293600 974400 1310400 991200 Metal2
+ )
+-- 
+2.53.0
+
