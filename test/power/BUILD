@@ -62,3 +62,21 @@ sh_test(
         "//:power_per_module.tcl",
     ],
 )
+
+# power_per_module.tcl: instances of the module map that are not in the
+# design are counted and left out; a map with none in it is an error.
+sh_test(
+    name = "power_per_module_test",
+    size = "small",
+    srcs = ["power_per_module_test.sh"],
+    data = [
+        "power_per_module_test.tcl",
+        "//:power_per_module.tcl",
+        "@tcl_lang//:tclsh",
+    ],
+    env = {
+        "POWER_PER_MODULE_TCL": "$(rootpath //:power_per_module.tcl)",
+        "POWER_TEST_TCL": "$(rootpath power_per_module_test.tcl)",
+        "TCLSH": "$(rootpath @tcl_lang//:tclsh)",
+    },
+)
