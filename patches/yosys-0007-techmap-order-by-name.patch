@@ -15,8 +15,8 @@ The TopoSort now orders cells by IdString::lt_by_name, the name's
 characters, as techmap already orders its templates (sort_by_id_str).
 
 Upstream candidate for YosysHQ/yosys; not filed. Carried by bazel-orfs
-as yosys-0007 with its test, yosys-0008. Retires at the bump onto a
-BCR yosys that orders techmap's cells by name.
+as yosys-0007; test/yosys_techmap_order tests it. Retires at the bump
+onto a BCR yosys that orders techmap's cells by name.
 
 --- a/passes/techmap/techmap.cc
 +++ b/passes/techmap/techmap.cc

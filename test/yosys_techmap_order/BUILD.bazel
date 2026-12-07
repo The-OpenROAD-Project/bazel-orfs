@@ -1,10 +1,33 @@
-# yosys's own test for patches/yosys-0007: techmap maps a module's cells
-# in the order of their names' characters, so a module comes out of
-# techmap alike whichever of its names were interned first.
+# techmap maps a module's cells in the order of their names' characters,
+# so a module comes out of techmap alike whichever of its names were
+# interned first. patches/yosys-0007-techmap-order-by-name.patch.
 # test/verilog_slices:rom_equal_test is the flow-level check.
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+package(default_visibility = ["//visibility:private"])
+
+# yosys from its runfiles tree: it looks for share/ beside /proc/self/exe,
+# and on a remote executor only the runfiles tree holds it there.
+genrule(
+    name = "techmap_order_by_name_log",
+    srcs = ["techmap_order_by_name.ys"],
+    outs = ["techmap_order_by_name.log"],
+    cmd = " && ".join([
+        "status=0",
+        "$(execpath @yosys).runfiles/$(rlocationpath @yosys) -q -l $@ -s $< > /dev/null 2>&1 || status=$$?",
+        "echo \"yosys exit $$status\" >> $@",
+    ]),
+    tools = ["@yosys"],
+)
+
+sh_test(
+    name = "techmap_order_by_name_test",
+    srcs = ["check_log.sh"],
+    args = ["$(location :techmap_order_by_name_log)"],
+    data = [":techmap_order_by_name_log"],
+)
+
 test_suite(
     name = "yosys_techmap_order",
-    tests = [
-        "@yosys//tests:ys_techmap__techmap_order_by_name_ys",
-    ],
+    tests = [":techmap_order_by_name_test"],
 )

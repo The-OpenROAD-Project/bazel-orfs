@@ -1,13 +1,39 @@
-# yosys's own tests for patches/yosys-0003..0006: proc_rom and
-# memory_bmux2rom number a ROM within its module, so a module gets the
-# same ROM names alone and after a module whose ROMs are created first.
+# proc_rom and memory_bmux2rom number a ROM within its module, so a module
+# gets the same ROM names alone and after a module whose ROMs are created
+# first. patches/yosys-0003-rom-names-per-module-proc-rom.patch and
+# patches/yosys-0005-rom-names-per-module-memory-bmux2rom.patch.
 # test/verilog_slices:rom_rtlil_test is the flow-level check.
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+package(default_visibility = ["//visibility:private"])
+
+SCRIPTS = [
+    "proc_rom_names",
+    "memory_bmux2rom_names",
+]
+
+# yosys from its runfiles tree: it looks for share/ beside /proc/self/exe,
+# and on a remote executor only the runfiles tree holds it there.
+[genrule(
+    name = "%s_log" % script,
+    srcs = ["%s.ys" % script],
+    outs = ["%s.log" % script],
+    cmd = " && ".join([
+        "status=0",
+        "$(execpath @yosys).runfiles/$(rlocationpath @yosys) -q -l $@ -s $< > /dev/null 2>&1 || status=$$?",
+        "echo \"yosys exit $$status\" >> $@",
+    ]),
+    tools = ["@yosys"],
+) for script in SCRIPTS]
+
+[sh_test(
+    name = "%s_test" % script,
+    srcs = ["check_log.sh"],
+    args = ["$(location :%s_log)" % script],
+    data = [":%s_log" % script],
+) for script in SCRIPTS]
+
 test_suite(
     name = "yosys_rom_names",
-    tests = [
-        "@yosys//tests:ys_opt__memory_bmux2rom_names_ys",
-        "@yosys//tests:ys_opt__memory_bmux2rom_ys",
-        "@yosys//tests:ys_proc__proc_rom_names_ys",
-        "@yosys//tests:ys_proc__proc_rom_ys",
-    ],
+    tests = ["%s_test" % script for script in SCRIPTS],
 )
