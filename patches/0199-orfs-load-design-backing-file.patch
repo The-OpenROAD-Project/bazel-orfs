@@ -26,7 +26,7 @@ Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
  2 files changed, 15 insertions(+), 7 deletions(-)
 
 diff --git a/flow/scripts/global_route.tcl b/flow/scripts/global_route.tcl
-index 4e6e8f5..8ee3c77 100644
+index 378e687..badbf99 100644
 --- a/flow/scripts/global_route.tcl
 +++ b/flow/scripts/global_route.tcl
 @@ -1,7 +1,7 @@
@@ -39,7 +39,7 @@ index 4e6e8f5..8ee3c77 100644
  source_step_tcl PRE GLOBAL_ROUTE
  
 diff --git a/flow/scripts/load.tcl b/flow/scripts/load.tcl
-index a557493..b04e244 100644
+index 7e5bee4..0964095 100644
 --- a/flow/scripts/load.tcl
 +++ b/flow/scripts/load.tcl
 @@ -3,13 +3,13 @@ source $::env(SCRIPTS_DIR)/util.tcl
@@ -79,11 +79,11 @@ index a557493..b04e244 100644
 +  }
    # Do not reload if design is already loaded
    set db [ord::get_db]
-   if { [$db getChip] != "NULL" && [[$db getChip] getBlock] != "NULL" } {
-@@ -59,7 +67,7 @@ proc load_design_from { dir design_file } {
+   if { [$db getChip] ne "NULL" && [[$db getChip] getBlock] ne "NULL" } {
+@@ -57,7 +65,7 @@ proc load_design_from { dir design_file } {
      read_verilog $dir/$design_file
      log_cmd link_design {*}[hier_options] $::env(DESIGN_NAME)
-   } elseif { $ext == ".odb" } {
+   } elseif { $ext eq ".odb" } {
 -    log_cmd read_db {*}[hier_options] $dir/$design_file
 +    log_cmd read_db {*}[hier_options] {*}$backing $dir/$design_file
    } else {
@@ -91,4 +91,3 @@ index a557493..b04e244 100644
    }
 -- 
 2.53.0
-

@@ -34,7 +34,6 @@ Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
  flow/scripts/check_clock_tree_paths.tcl | 51 +++++++++++++++++++++++++
  flow/scripts/generate_abstract.tcl      |  3 ++
  2 files changed, 54 insertions(+)
- create mode 100644 flow/scripts/check_clock_tree_paths.tcl
 
 diff --git a/flow/scripts/check_clock_tree_paths.tcl b/flow/scripts/check_clock_tree_paths.tcl
 new file mode 100644
@@ -94,7 +93,7 @@ index 0000000..e4918dc
 +  }
 +}
 diff --git a/flow/scripts/generate_abstract.tcl b/flow/scripts/generate_abstract.tcl
-index 7fc2fd9..c25908a 100644
+index f1c94f1..84775a9 100644
 --- a/flow/scripts/generate_abstract.tcl
 +++ b/flow/scripts/generate_abstract.tcl
 @@ -1,4 +1,5 @@
@@ -102,9 +101,9 @@ index 7fc2fd9..c25908a 100644
 +source $::env(SCRIPTS_DIR)/check_clock_tree_paths.tcl
  erase_non_stage_variables generate_abstract
  
- set stem [expr {
-@@ -22,9 +23,11 @@ puts "Generating abstract views"
- if { [env_var_exists_and_non_empty CORNERS] } {
+ set stem $::env(ABSTRACT_SOURCE)
+@@ -18,9 +19,11 @@ puts "Generating abstract views"
+ if { $::env(CORNERS) ne "" } {
    foreach corner $::env(CORNERS) {
      log_cmd write_timing_model -scene $corner $::env(RESULTS_DIR)/$::env(DESIGN_NAME)_$corner.lib
 +    check_clock_tree_paths $::env(RESULTS_DIR)/$::env(DESIGN_NAME)_$corner.lib
@@ -117,4 +116,3 @@ index 7fc2fd9..c25908a 100644
  
 -- 
 2.53.0
-

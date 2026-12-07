@@ -68,7 +68,7 @@ index ca0c9aa..5a4dbbe 100644
 +  foreach {name offset} $offsets {
 +    set inst [[ord::get_db_block] findInst $name]
 +    if { $inst == "NULL" || ![[$inst getMaster] isBlock] } {
-+      utl::error FLW 50 "CTS_LATENCY_OFFSETS: $name is not a hard block instance."
++      utl::error FLW 51 "CTS_LATENCY_OFFSETS: $name is not a hard block instance."
 +    }
 +    log_cmd cts::set_latency_offset $name $offset
 +  }
