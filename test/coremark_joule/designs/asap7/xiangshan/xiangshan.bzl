@@ -1906,6 +1906,8 @@ def _flat_compact_macros(name, variant, plan, utilization, density, margin, tags
         cmd = " ".join([
             "$(execpath %s:compact)" % kit,
             "--utilization %s --density %s --margin %s" % (utilization, density, margin),
+            # asap7sc7p5t's site and row: the grid the floorplan snaps the core to
+            "--site '0.054 0.27'",
             "--plan-core '%s'" % plan["parent"]["CORE_AREA"],
             "--flat-cells $(location :%s_flat_blocks/flat_cells.txt)" % name,
             " ".join(blocks),
@@ -1918,7 +1920,7 @@ def _flat_compact_macros(name, variant, plan, utilization, density, margin, tags
     )
     return [":" + o for o in outs]
 
-def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, plan = None, plan_die = None, kit_floorplan = None, synth = None, core_utilization = None, place_density = None, compact_plan = None, compact_utilization = None, tags = ["manual"]):
+def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, plan = None, plan_die = None, kit_floorplan = None, synth = None, core_utilization = None, place_density = None, compact_plan = None, compact_utilization = None, floorplan_arguments = {}, tags = ["manual"]):
     """The whole tile as one flow, <name>_<variant>_<stage>: no hardened blocks.
 
     With a plan, the tile is synthesised as the plan's parts are, in one
@@ -1962,7 +1964,9 @@ def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, p
     in the plan's rows and order, the register files between the rows;
     the die from (standard cells + macros) / utilization, the ports
     where the floorplan's pin placer puts them. It needs
-    xiangshan_flat_blocks declared for the plan. synth, a synthesis
+    xiangshan_flat_blocks declared for the plan. floorplan_arguments,
+    ORFS variables of the floorplan (rtl_macro_placer's RTLMP_*), replace
+    the parent's. synth, a synthesis
     target of the same netlist, is the floorplan's input instead of a
     synthesis of this flow's own.
     """
@@ -1988,6 +1992,7 @@ def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, p
     sources.pop("MACRO_PLACEMENT_TCL", None)
     parent_user_arguments = {k: v for k, v in parent["user_arguments"].items() if not k.startswith("ANNEAL_")}
     parent_user_sources = {k: v for k, v in parent["user_sources"].items() if not k.startswith("ANNEAL_")}
+    arguments.update(floorplan_arguments)
     if core_utilization:
         arguments["CORE_UTILIZATION"] = core_utilization
     if place_density:

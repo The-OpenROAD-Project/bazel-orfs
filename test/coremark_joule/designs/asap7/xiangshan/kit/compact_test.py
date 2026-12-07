@@ -91,6 +91,22 @@ class Layout(unittest.TestCase):
         self.assertGreaterEqual(x, 50)
         self.assertEqual(y, 20)
 
+    def test_core_on_the_site_grid(self):
+        core, origins, rf = compact.layout(
+            10000,
+            [self.sized("A", 50, 40)],
+            [self.sized("B", 50, 40)],
+            [],
+            [0, 0, 100, 100],
+            2,
+            (0.054, 0.27),
+        )
+        # 2 um rounds up to 2.052 and 2.16, the core's sides up to the grid
+        self.assertEqual(core[:2], [2.052, 2.16])
+        for v, step in ((core[2] - core[0], 0.054), (core[3] - core[1], 0.27)):
+            self.assertAlmostEqual(v / step, round(v / step), places=6)
+        self.assertGreaterEqual((core[2] - core[0]) * (core[3] - core[1]), 10000)
+
     def test_nothing_fits(self):
         rf = {"name": "rf", "x": 0, "y": 0, "w": 100, "h": 30}
         self.assertIsNone(
@@ -129,8 +145,10 @@ class Compact(unittest.TestCase):
         fp = compact.compact(blocks, regfiles, std, [0, 0, 300, 500], 0.5, 0.65, 2)
         macro_um2 = 4 * 400 + 900
         c = fp["core"]
-        self.assertAlmostEqual((c[2] - c[0]) * (c[3] - c[1]), (std + macro_um2) / 0.5)
-        self.assertAlmostEqual(fp["utilization"], 0.5)
+        self.assertAlmostEqual(
+            (c[2] - c[0]) * (c[3] - c[1]), (std + macro_um2) / 0.5, places=2
+        )
+        self.assertAlmostEqual(fp["utilization"], 0.5, places=6)
         self.assertEqual(c[:2], [2, 2])
         self.assertEqual(fp["die"], [0, 0, c[2] + 2, c[3] + 2])
         by = {b["name"]: b for b in fp["blocks"]}
