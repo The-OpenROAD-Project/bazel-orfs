@@ -345,10 +345,12 @@ index 22cf884..103a088 100644
      makeSetupHoldTimingArcs(input_pin, end_visitor.margins());
      makeInputOutputTimingArcs(input_pin, output_delays);
 diff --git a/openroad/sta/search/Path.cc b/openroad/sta/search/Path.cc
-index 45d9355..ded339a 100644
+index 45d93556..ded339ac 100644
 --- a/openroad/sta/search/Path.cc
 +++ b/openroad/sta/search/Path.cc
-@@ -292,7 +292,12 @@ Path::pathIndex(const StaState *sta) const
+@@ -290,11 +290,16 @@ Path::tagIndex(const StaState *) const
+ size_t
+ Path::pathIndex(const StaState *sta) const
  {
    Vertex *vertex = this->vertex(sta);
    Path *paths = vertex->paths();
@@ -362,7 +364,11 @@ index 45d9355..ded339a 100644
  }
  
  const ClkInfo *
-@@ -532,6 +537,17 @@ Path::vertexPath(const Vertex *vertex,
+ Path::clkInfo(const StaState *sta) const
+ {
+@@ -530,10 +535,21 @@ Path::vertexPath(const Vertex *vertex,
+       Path &src_vpath = paths[path_index];
+       if (!src_vpath.isNull())
          return &src_vpath;
      }
    }
@@ -380,7 +386,11 @@ index 45d9355..ded339a 100644
    return nullptr;
  }
  
-@@ -723,13 +739,20 @@ VertexPathIterator::VertexPathIterator(Vertex *vertex,
+ int
+ Path::cmpPinTrClk(const Path *path1,
+@@ -721,17 +737,24 @@ VertexPathIterator::VertexPathIterator(Vertex *vertex,
+   rf_(nullptr),
+   filtered_(false),
    paths_(vertex->paths()),
    path_count_(0),
    path_index_(0),
@@ -403,7 +413,11 @@ index 45d9355..ded339a 100644
  }
  
  VertexPathIterator::VertexPathIterator(Vertex *vertex,
-@@ -745,13 +768,20 @@ VertexPathIterator::VertexPathIterator(Vertex *vertex,
+                                        const Scene *scene,
+                                        const MinMax *min_max,
+@@ -743,17 +766,24 @@ VertexPathIterator::VertexPathIterator(Vertex *vertex,
+   rf_(rf),
+   filtered_(true),
    paths_(vertex->paths()),
    path_count_(0),
    path_index_(0),
@@ -426,7 +440,11 @@ index 45d9355..ded339a 100644
  }
  
  VertexPathIterator::VertexPathIterator(Vertex *vertex,
-@@ -766,19 +796,36 @@ VertexPathIterator::VertexPathIterator(Vertex *vertex,
+                                        const RiseFall *rf,
+                                        const MinMax *min_max,
+@@ -764,23 +794,40 @@ VertexPathIterator::VertexPathIterator(Vertex *vertex,
+   rf_(rf),
+   filtered_(true),
    paths_(vertex->paths()),
    path_count_(0),
    path_index_(0),
@@ -466,6 +484,8 @@ index 45d9355..ded339a 100644
      Path *path = &paths_[path_index_++];
      if (filtered_) {
        const Tag *tag = path->tag(search_);
+       if ((scene_ == nullptr || path->scene(search_) == scene_)
+           && (rf_ == nullptr || tag->rfIndex() == rf_->index())
 diff --git a/openroad/sta/search/PathEnum.cc b/openroad/sta/search/PathEnum.cc
 index e228f4d..e05da9b 100644
 --- a/openroad/sta/search/PathEnum.cc
