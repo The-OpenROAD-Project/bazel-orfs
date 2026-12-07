@@ -5083,5 +5083,265 @@
       },
       "note": "the six-block carve: MemBlock's and Frontend's logic left the parent with their blocks"
     }
+  ],
+  "flat_flow": [
+    {
+      "flow": "XSTile_flat",
+      "date": "2026-12-07",
+      "die_um": [
+        3263.0,
+        3263.0
+      ],
+      "utilization": 0.18,
+      "sdc_ps": 1800,
+      "period_ps": 2601,
+      "wns_ps": -801,
+      "macro_placement": "rtl_macro_placer",
+      "legal": "yes",
+      "stages": {
+        "floorplan": {
+          "minutes": 69.1,
+          "peak_gb": 40.6
+        },
+        "place": {
+          "minutes": 627.3,
+          "peak_gb": 93.5
+        },
+        "cts": {
+          "minutes": 178.2,
+          "peak_gb": 104.5
+        },
+        "grt": {
+          "minutes": 876.1,
+          "peak_gb": 115.7
+        }
+      },
+      "worst_path": {
+        "from": "l2top/inner_l2cache/slices_0/directory/replacer_sram_opt.array/array_ext/RW0_rdata[6]",
+        "to": "l2top/inner_l2cache/slices_0/directory/repl_state_s3[6]$_DFFE_PP0P_/D",
+        "what": "The L2 directory's replacement-state SRAM read into its stage-3 replacement-state register"
+      },
+      "vs_run": 39
+    },
+    {
+      "flow": "XSTile_flat_u30",
+      "date": "2026-12-07",
+      "die_um": [
+        2528.8,
+        2528.8
+      ],
+      "utilization": 0.3,
+      "sdc_ps": 1800,
+      "stopped": "floorplan, MPL-0008 at core.frontend/inner_bpu/sc (16 macros)",
+      "macro_placement": "rtl_macro_placer",
+      "legal": "no",
+      "stages": {
+        "floorplan": {
+          "minutes": 52.9,
+          "peak_gb": 36.9
+        }
+      },
+      "vs_run": 39
+    },
+    {
+      "flow": "XSTile_flat_u40",
+      "date": "2026-12-07",
+      "die_um": [
+        2190.4,
+        2190.4
+      ],
+      "utilization": 0.4,
+      "sdc_ps": 1800,
+      "stopped": "floorplan, MPL-0008 at core.frontend/inner_bpu/sc (16 macros)",
+      "macro_placement": "rtl_macro_placer",
+      "legal": "no",
+      "stages": {
+        "floorplan": {
+          "minutes": 60.7,
+          "peak_gb": 37.8
+        }
+      },
+      "vs_run": 39
+    },
+    {
+      "flow": "XSTile_flat_u50",
+      "date": "2026-12-06",
+      "die_um": [
+        1959.6,
+        1959.6
+      ],
+      "utilization": 0.5,
+      "sdc_ps": 1800,
+      "stopped": "floorplan, MPL-0008 at core.frontend/inner_bpu/sc (16 macros)",
+      "macro_placement": "rtl_macro_placer",
+      "legal": "no",
+      "stages": {
+        "floorplan": {
+          "minutes": 42.7,
+          "peak_gb": 37.8
+        }
+      },
+      "vs_run": 39
+    },
+    {
+      "flow": "XSTile_flat_u60",
+      "date": "2026-12-06",
+      "die_um": [
+        1789.2,
+        1789.2
+      ],
+      "utilization": 0.6,
+      "sdc_ps": 1800,
+      "stopped": "floorplan, MPL-0008 at core.frontend/inner_bpu/sc (16 macros)",
+      "macro_placement": "rtl_macro_placer",
+      "legal": "no",
+      "stages": {
+        "floorplan": {
+          "minutes": 46.9,
+          "peak_gb": 37.8
+        }
+      },
+      "vs_run": 39
+    },
+    {
+      "flow": "XSTile_flat_u70",
+      "date": "2026-12-07",
+      "die_um": [
+        1656.8,
+        1656.8
+      ],
+      "utilization": 0.7,
+      "sdc_ps": 1800,
+      "stopped": "floorplan, MPL-0008 at core.frontend/inner_bpu/mbtb||commonHR (40 macros)",
+      "macro_placement": "rtl_macro_placer",
+      "legal": "no",
+      "stages": {
+        "floorplan": {
+          "minutes": 45.9,
+          "peak_gb": 37.8
+        }
+      },
+      "vs_run": 39
+    },
+    {
+      "flow": "XSTile_flat_mpl_plan",
+      "date": "2026-12-07",
+      "die_um": [
+        2067.7,
+        2648.5
+      ],
+      "utilization": 0.355,
+      "sdc_ps": 1800,
+      "stopped": "floorplan, MPL-0008 at core.frontend/inner_bpu/sc (16 macros)",
+      "macro_placement": "rtl_macro_placer",
+      "legal": "no",
+      "stages": {
+        "floorplan": {
+          "minutes": 44.9,
+          "peak_gb": 37.8
+        }
+      },
+      "vs_run": 39
+    },
+    {
+      "flow": "XSTile_flat_c50",
+      "date": "2026-12-07",
+      "die_um": [
+        1967.1,
+        1952.5
+      ],
+      "utilization": 0.5,
+      "sdc_ps": 1800,
+      "stopped": "floorplan only (legal)",
+      "macro_placement": "the kit's, compacted",
+      "legal": "yes",
+      "stages": {
+        "floorplan": {
+          "minutes": 35.7,
+          "peak_gb": 37.8
+        }
+      },
+      "vs_run": 39
+    },
+    {
+      "flow": "XSTile_flat_c60",
+      "date": "2026-12-07",
+      "die_um": [
+        1789.7,
+        1789.1
+      ],
+      "utilization": 0.6,
+      "sdc_ps": 1800,
+      "stopped": "floorplan only (legal)",
+      "macro_placement": "the kit's, compacted",
+      "legal": "yes",
+      "stages": {
+        "floorplan": {
+          "minutes": 34.8,
+          "peak_gb": 37.8
+        }
+      },
+      "vs_run": 39
+    },
+    {
+      "flow": "XSTile_flat_c70",
+      "date": "2026-12-07",
+      "die_um": [
+        1607.5,
+        1707.9
+      ],
+      "utilization": 0.7,
+      "sdc_ps": 1800,
+      "stopped": "floorplan only (legal)",
+      "macro_placement": "the kit's, compacted",
+      "legal": "yes",
+      "stages": {
+        "floorplan": {
+          "minutes": 34.3,
+          "peak_gb": 37.8
+        }
+      },
+      "vs_run": 39
+    },
+    {
+      "flow": "XSTile_flat_c75",
+      "date": "2026-12-07",
+      "die_um": [
+        1739.4,
+        1473.5
+      ],
+      "utilization": 0.75,
+      "sdc_ps": 1800,
+      "stopped": "floorplan only (legal)",
+      "macro_placement": "the kit's, compacted",
+      "legal": "yes",
+      "stages": {
+        "floorplan": {
+          "minutes": 34.2,
+          "peak_gb": 37.8
+        }
+      },
+      "vs_run": 39
+    },
+    {
+      "flow": "XSTile_flat_u60_loose",
+      "date": "2026-12-07",
+      "die_um": [
+        1789.2,
+        1789.2
+      ],
+      "utilization": 0.6,
+      "sdc_ps": 1800,
+      "stopped": "floorplan only (legal)",
+      "macro_placement": "rtl_macro_placer, RTLMP_MAX_LEVEL 1, no minimum channel",
+      "legal": "yes",
+      "stages": {
+        "floorplan": {
+          "minutes": 40.2,
+          "peak_gb": 37.8
+        }
+      },
+      "vs_run": 39
+    }
   ]
 }
