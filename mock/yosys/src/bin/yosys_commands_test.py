@@ -351,5 +351,66 @@ class TestLog:
         assert "hello world" in captured.err
 
 
+class TestYosysMain:
+    """mock-yosys's command line: errors fail, nothing is made up."""
+
+    def _run(self, tmp_path, monkeypatch, script_text=None, args=None):
+        import yosys
+
+        results = tmp_path / "results"
+        monkeypatch.setenv("RESULTS_DIR", str(results))
+        monkeypatch.setenv("DESIGN_NAME", "top")
+        monkeypatch.setenv("VERILOG_FILES", "")
+        if args is None:
+            script = tmp_path / "s.tcl"
+            script.write_text(script_text)
+            args = ["-c", str(script)]
+        yosys_commands.reset_state()
+        return yosys.main(args), results
+
+    def test_c_runs_tcl_script_file(self, tmp_path, monkeypatch):
+        # yosys -c <tcl_scriptfile>, as ORFS's synth.sh calls it.
+        status, results = self._run(
+            tmp_path,
+            monkeypatch,
+            "write_file $::env(RESULTS_DIR)/out.txt\n",
+        )
+        assert status == 0
+        assert (results / "out.txt").exists()
+
+    def test_error_in_script_fails(self, tmp_path, monkeypatch, capsys):
+        status, _ = self._run(tmp_path, monkeypatch, 'error "boom"\n')
+        assert status == 1
+        assert "boom" in capsys.readouterr().err
+
+    def test_missing_script_fails(self, tmp_path, monkeypatch, capsys):
+        missing = str(tmp_path / "missing.tcl")
+        status, _ = self._run(tmp_path, monkeypatch, args=["-c", missing])
+        assert status == 1
+        assert "no such script" in capsys.readouterr().err
+
+    def test_no_outputs_made_up(self, tmp_path, monkeypatch):
+        # A script that writes nothing leaves nothing: no fallback
+        # 1_2_yosys.v, canonicalized RTLIL or mem.json.
+        status, results = self._run(tmp_path, monkeypatch, "set x 1\n")
+        assert status == 0
+        assert not results.exists() or sorted(os.listdir(results)) == []
+
+
+class TestEscapes:
+    """An escape is resolved once, where Tcl resolves it."""
+
+    def test_escaped_dollar_is_literal(self, interp):
+        # ORFS's synth.tcl: `delete t:\$print`, a yosys cell type, not a
+        # read of a Tcl variable named print. Resolved at parse and again
+        # at substitution, it was "can't read print".
+        assert interp.eval("set r t:\\$print") == "t:$print"
+        assert interp.eval('set r "a \\$x b"') == "a $x b"
+
+    def test_escaped_backslash_then_variable(self, interp):
+        interp.eval("set x v")
+        assert interp.eval("set r a\\\\$x") == "a\\v"
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
