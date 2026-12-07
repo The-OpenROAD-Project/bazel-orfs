@@ -39,6 +39,47 @@
 #   AF_RESULT                       result dict output path
 #   AF_SRC_RESULTS                  the shared RESULTS_DIR, holding 1_synth.*
 
+# The achieved period, post-route: clock - WNS, as {clock wns}. Never WNS
+# on its own -- it lives near zero, so a fractional change in it means
+# nothing. A design without a clock, or without a constrained setup
+# path, has no period to achieve: an error, not a clock of 0 or a WNS of
+# 0, which ranked such a candidate as the best floorplan there is.
+proc af_measure_period { } {
+  set clks [get_clocks]
+  if { [llength $clks] == 0 } {
+    error "auto_floorplan: the design has no clock; a candidate has no\
+ period to measure"
+  }
+  set clk [get_property [lindex $clks 0] period]
+  set ws [sta::worst_slack_cmd max]
+  if { abs($ws) >= 1.0e20 } {
+    error "auto_floorplan: no constrained setup path; a candidate has no\
+ period to measure"
+  }
+  return [list $clk [sta::time_sta_ui $ws]]
+}
+
+# DRC: detail_route.tcl has detailed_route write its violations to a
+# report, which it writes empty when there are none. No report means
+# detail routing did not finish, or did not run (SKIP_DETAILED_ROUTE):
+# the candidate's DRCs are unknown, an error, not zero. A candidate with
+# DRCs is not a cheaper floorplan.
+proc af_count_drc { rpt } {
+  if { ![file exists $rpt] } {
+    error "auto_floorplan: no $rpt; detail routing did not write it,\
+ so the candidate's DRCs are unknown"
+  }
+  set fh [open $rpt r]
+  set n [regexp -all {violation type:} [read $fh]]
+  close $fh
+  return $n
+}
+
+# auto_floorplan_candidate_test.tcl sources this file for the procs above.
+if { [info exists ::af_procs_only] } {
+  return
+}
+
 source $::env(SCRIPTS_DIR)/load.tcl
 
 proc af_env { name { default "" } } {
@@ -162,27 +203,8 @@ foreach inst [$af_blk getInsts] {
   }
 }
 
-# The achieved period, post-route: clock - WNS. Never WNS on its own --
-# it lives near zero, so a fractional change in it means nothing.
-set af_clk 0
-set af_wns 0
-set af_clks [get_clocks]
-if { [llength $af_clks] > 0 } {
-  set af_clk [get_property [lindex $af_clks 0] period]
-}
-if { ![catch { sta::worst_slack_cmd "max" } af_ws] && abs($af_ws) < 1.0e20 } {
-  set af_wns [sta::time_sta_ui $af_ws]
-}
-
-# DRC: detail_route.tcl writes its violations to a report; an empty or
-# absent file is zero. A candidate with DRCs is not a cheaper floorplan.
-set af_drc 0
-set af_drc_rpt [file join $::env(REPORTS_DIR) 5_route_drc.rpt]
-if { [file exists $af_drc_rpt] } {
-  set fh [open $af_drc_rpt r]
-  set af_drc [regexp -all {violation type:} [read $fh]]
-  close $fh
-}
+lassign [af_measure_period] af_clk af_wns
+set af_drc [af_count_drc [file join $::env(REPORTS_DIR) 5_route_drc.rpt]]
 
 set af_rec [list \
   ok 1 \
