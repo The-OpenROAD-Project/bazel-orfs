@@ -1,0 +1,12 @@
+load("@rules_python//python:defs.bzl", "py_test")
+
+# The carried ORFS patches follow ORFS's Tcl contract: no env guards in
+# the Tcl they add, and a default for every variable they declare and
+# read plainly.
+py_test(
+    name = "orfs_patches_tcl_contract_test",
+    size = "small",
+    srcs = ["orfs_patches_tcl_contract_test.py"],
+    args = ["$(locations //patches:orfs_patches)"],
+    data = ["//patches:orfs_patches"],
+)

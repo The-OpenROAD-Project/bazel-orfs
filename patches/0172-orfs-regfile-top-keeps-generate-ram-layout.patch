@@ -33,10 +33,10 @@ ORFS that carries it.
  create mode 100644 flow/scripts/regfile_place.tcl
 
 diff --git a/flow/scripts/floorplan.tcl b/flow/scripts/floorplan.tcl
-index 2488218..87801b6 100644
+index 516e4dc..f079fdf 100644
 --- a/flow/scripts/floorplan.tcl
 +++ b/flow/scripts/floorplan.tcl
-@@ -89,11 +89,23 @@ if { $use_floorplan_def } {
+@@ -88,11 +88,23 @@ if { $use_floorplan_def } {
      {*}$additional_args
    # Method 4: Calculate core area from utilization, aspect ratio, and margins
  } elseif { $use_core_utilization } {
@@ -67,7 +67,7 @@ index 2488218..87801b6 100644
    exit 1
 diff --git a/flow/scripts/regfile_place.tcl b/flow/scripts/regfile_place.tcl
 new file mode 100644
-index 0000000..b29ad8e
+index 0000000..0b65e55
 --- /dev/null
 +++ b/flow/scripts/regfile_place.tcl
 @@ -0,0 +1,154 @@
@@ -85,7 +85,7 @@ index 0000000..b29ad8e
 +
 +# The flow's top module when it is an inlined register file, else "".
 +proc regfile_top { } {
-+  if { ![env_var_equals AUTO_MEMORIES 1] } {
++  if { !$::env(AUTO_MEMORIES) } {
 +    return ""
 +  }
 +  set f $::env(RESULTS_DIR)/memories/inline.txt
@@ -226,10 +226,10 @@ index 0000000..b29ad8e
 +    synthesis, $resized resized since, $left left to placement"
 +}
 diff --git a/flow/scripts/tapcell.tcl b/flow/scripts/tapcell.tcl
-index 95de249..271cec8 100644
+index 41fcbf8..a410bf9 100644
 --- a/flow/scripts/tapcell.tcl
 +++ b/flow/scripts/tapcell.tcl
-@@ -10,6 +10,10 @@ if { [env_var_exists_and_non_empty TAPCELL_TCL] } {
+@@ -10,6 +10,10 @@ if { $::env(TAPCELL_TCL) ne "" } {
    cut_rows
  }
  
@@ -242,4 +242,3 @@ index 95de249..271cec8 100644
  report_design_area
 -- 
 2.53.0
-

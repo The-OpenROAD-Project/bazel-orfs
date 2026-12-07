@@ -26,15 +26,15 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
 ---
  docs/user/FlowVariables.md  |  2 ++
- flow/scripts/cts.tcl        | 16 ++++++++++++++++
- flow/scripts/variables.yaml |  8 ++++++++
- 3 files changed, 26 insertions(+)
+ flow/scripts/cts.tcl        | 14 ++++++++++++++
+ flow/scripts/variables.yaml |  9 +++++++++
+ 3 files changed, 25 insertions(+)
 
 diff --git a/docs/user/FlowVariables.md b/docs/user/FlowVariables.md
-index 1455aa1..9be7aa1 100644
+index a1c830d..16d83d0 100644
 --- a/docs/user/FlowVariables.md
 +++ b/docs/user/FlowVariables.md
-@@ -131,6 +131,7 @@ configuration file.
+@@ -133,6 +133,7 @@ configuration file.
  | <a name="CTS_BUF_LIST"></a>CTS_BUF_LIST| List of cells used to construct the clock tree. Overrides buffer inference.| |
  | <a name="CTS_CLUSTER_DIAMETER"></a>CTS_CLUSTER_DIAMETER| Maximum diameter (in microns) of sink cluster.| |
  | <a name="CTS_CLUSTER_SIZE"></a>CTS_CLUSTER_SIZE| Maximum number of sinks per cluster.| |
@@ -42,7 +42,7 @@ index 1455aa1..9be7aa1 100644
  | <a name="CTS_LIB_NAME"></a>CTS_LIB_NAME| Name of the Liberty library to use in selecting the clock buffers.| |
  | <a name="CTS_USEFUL_SKEW"></a>CTS_USEFUL_SKEW| Enable useful skew during the CTS balancing phase.| 0|
  | <a name="DESIGN_NAME"></a>DESIGN_NAME| The name of the top-level module of the design.| |
-@@ -558,6 +559,7 @@ configuration file.
+@@ -557,6 +558,7 @@ configuration file.
  - [CTS_BUF_LIST](#CTS_BUF_LIST)
  - [CTS_CLUSTER_DIAMETER](#CTS_CLUSTER_DIAMETER)
  - [CTS_CLUSTER_SIZE](#CTS_CLUSTER_SIZE)
@@ -51,37 +51,35 @@ index 1455aa1..9be7aa1 100644
  - [CTS_USEFUL_SKEW](#CTS_USEFUL_SKEW)
  - [DETAILED_METRICS](#DETAILED_METRICS)
 diff --git a/flow/scripts/cts.tcl b/flow/scripts/cts.tcl
-index ca0c9aa..5a4dbbe 100644
+index 1e6fb55..b626dc6 100644
 --- a/flow/scripts/cts.tcl
 +++ b/flow/scripts/cts.tcl
-@@ -27,6 +27,22 @@ if { [env_var_exists_and_non_empty CTS_ARGS] } {
+@@ -27,6 +27,20 @@ if { $::env(CTS_ARGS) ne "" } {
  
  set_dont_use $::env(DONT_USE_CELLS)
  
 +# Block-granular clock skew the flow chooses: each named hard block's clock
 +# lands that much later than CTS's latency balance (negative: earlier).
-+if { [env_var_exists_and_non_empty CTS_LATENCY_OFFSETS] } {
-+  set offsets $::env(CTS_LATENCY_OFFSETS)
-+  if { [llength $offsets] % 2 != 0 } {
-+    utl::error FLW 50 "CTS_LATENCY_OFFSETS is <instance> <offset> pairs: $offsets"
++set offsets $::env(CTS_LATENCY_OFFSETS)
++if { [llength $offsets] % 2 != 0 } {
++  utl::error FLW 50 "CTS_LATENCY_OFFSETS is <instance> <offset> pairs: $offsets"
++}
++foreach {name offset} $offsets {
++  set inst [[ord::get_db_block] findInst $name]
++  if { $inst == "NULL" || ![[$inst getMaster] isBlock] } {
++    utl::error FLW 51 "CTS_LATENCY_OFFSETS: $name is not a hard block instance."
 +  }
-+  foreach {name offset} $offsets {
-+    set inst [[ord::get_db_block] findInst $name]
-+    if { $inst == "NULL" || ![[$inst getMaster] isBlock] } {
-+      utl::error FLW 51 "CTS_LATENCY_OFFSETS: $name is not a hard block instance."
-+    }
-+    log_cmd cts::set_latency_offset $name $offset
-+  }
++  log_cmd cts::set_latency_offset $name $offset
 +}
 +
  log_cmd clock_tree_synthesis {*}$cts_args
  
  if { $::env(DETAILED_METRICS) } {
 diff --git a/flow/scripts/variables.yaml b/flow/scripts/variables.yaml
-index c482a73..9c9daf9 100644
+index 3bf4dff..64e2825 100644
 --- a/flow/scripts/variables.yaml
 +++ b/flow/scripts/variables.yaml
-@@ -1379,6 +1379,14 @@ CTS_CLUSTER_SIZE:
+@@ -1474,6 +1474,15 @@ CTS_CLUSTER_SIZE:
      - cts
    tunable: 1
    type: int
@@ -93,9 +91,9 @@ index c482a73..9c9daf9 100644
 +    or a parasitic drift between CTS and global route made up for.
 +  stages:
 +    - cts
++  default: ""
  CTS_LIB_NAME:
    description: |
      Name of the Liberty library to use in selecting the clock buffers.
 -- 
 2.53.0
-

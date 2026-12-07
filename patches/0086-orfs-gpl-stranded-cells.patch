@@ -24,15 +24,15 @@ GPL_STRANDED_CELLS_CHECK=warn or none for a flow that wants them.
 
 Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
 ---
- flow/scripts/global_place.tcl | 111 ++++++++++++++++++++++++++++++++++
- flow/scripts/variables.yaml   |  17 ++++++
+ flow/scripts/global_place.tcl | 109 ++++++++++++++++++++++++++++++++++
+ flow/scripts/variables.yaml   |  19 ++++++
  2 files changed, 128 insertions(+)
 
 diff --git a/flow/scripts/global_place.tcl b/flow/scripts/global_place.tcl
-index deff59de2..2167c3cf0 100644
+index 612a636..a34e308 100644
 --- a/flow/scripts/global_place.tcl
 +++ b/flow/scripts/global_place.tcl
-@@ -80,6 +80,117 @@ if { $::env(CLUSTER_FLOPS) } {
+@@ -80,6 +80,115 @@ if { $::env(CLUSTER_FLOPS) } {
    log_cmd estimate_parasitics
  }
  
@@ -48,8 +48,7 @@ index deff59de2..2167c3cf0 100644
 +# that produced them. GPL_STRANDED_CELLS_CHECK: error (default), warn, or
 +# none.
 +proc report_stranded_cells { } {
-+  set mode [expr { [info exists ::env(GPL_STRANDED_CELLS_CHECK)] ?
-+                   $::env(GPL_STRANDED_CELLS_CHECK) : "error" }]
++  set mode $::env(GPL_STRANDED_CELLS_CHECK)
 +  if { $mode eq "none" } {
 +    return
 +  }
@@ -73,8 +72,7 @@ index deff59de2..2167c3cf0 100644
 +  # The search is an expanding ring over rows and sites, so its cost grows
 +  # with the distance: a cell a fraction of a micron past a row's edge is
 +  # seated immediately, one a millimetre out is not.
-+  set limit_um [expr { [info exists ::env(GPL_STRANDED_CELLS_UM)] ?
-+                       $::env(GPL_STRANDED_CELLS_UM) : 10 }]
++  set limit_um $::env(GPL_STRANDED_CELLS_UM)
 +  set limit [expr { int($limit_um * $dbu) }]
 +  set stranded 0
 +  set worst 0
@@ -151,10 +149,10 @@ index deff59de2..2167c3cf0 100644
  
  source_step_tcl POST GLOBAL_PLACE
 diff --git a/flow/scripts/variables.yaml b/flow/scripts/variables.yaml
-index 58d761ab5..a044b3830 100644
+index f9ec050..3bf4dff 100644
 --- a/flow/scripts/variables.yaml
 +++ b/flow/scripts/variables.yaml
-@@ -943,6 +943,23 @@ SKIP_LAST_GASP:
+@@ -1010,6 +1010,25 @@ SKIP_LAST_GASP:
      - cts
      - floorplan
      - grt
@@ -167,6 +165,7 @@ index 58d761ab5..a044b3830 100644
 +    nearest site.
 +  stages:
 +    - place
++  default: error
 +GPL_STRANDED_CELLS_UM:
 +  description: >
 +    How far from a site a cell must be before GPL_STRANDED_CELLS_CHECK counts
@@ -175,10 +174,9 @@ index 58d761ab5..a044b3830 100644
 +    a cell that has to travel is worth reporting.
 +  stages:
 +    - place
++  default: 10
  SKIP_PIN_ACCESS:
    description: >
      Run the global route without building access points. pin_access fails on
-
 -- 
 2.53.0
-
