@@ -314,6 +314,15 @@ archive_override(
         # (gui_<stage>, the odb-debug daemon). Not upstreamed; retires at
         # a //:bump onto an OpenROAD whose Bazel build makes Qt optional.
         "//patches:0251-openroad-no-qt.patch",
+        # 0252: a route an rsz journal restore puts back from its guides is
+        # merged like every other route, once its pins sit where the
+        # restore put them, not left a segment per GCell. est estimated the
+        # split route differently, so a rejected move changed the in-stage
+        # WNS: gcd's grt read -10.7171 in the stage and -10.5485 on the
+        # saved odb (//test/metrics_split). Tests in grt's TestGuideRestore
+        # and est's TestEstimateParasitics. Not upstreamed yet; retires at
+        # a //:bump onto an OpenROAD that has it.
+        "//patches:0252-openroad-grt-restore-merge-segments.patch",
     ],
     strip_prefix = "OpenROAD-2bbb9bb4d57476f34f79c334026e15b77d839400",
     urls = ["https://github.com/The-OpenROAD-Project/OpenROAD/archive/2bbb9bb4d57476f34f79c334026e15b77d839400.tar.gz"],
