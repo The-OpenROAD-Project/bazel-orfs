@@ -28,6 +28,7 @@ load(":slang_frontend_test.bzl", "slang_frontend_test_suite")
 load(":source_input_propagation_test.bzl", "source_input_propagation_test")
 load(":stage_exec_properties_test.bzl", "stage_exec_properties_test")
 load(":stages_filter_test.bzl", "stages_filter_test_suite")
+load(":synth_metrics_not_fabricated_test.bzl", "synth_metrics_not_fabricated_test")
 load(":work_home_test.bzl", "work_home_test_suite")
 load(":yosys_tcl_library_test.bzl", "yosys_tcl_library_test")
 
@@ -3525,3 +3526,15 @@ diff_test(
     file1 = "@orfs//flow:scripts/variables.yaml",
     file2 = "@orfs_variable_metadata//:variables.yaml",
 )
+
+# Synthesis makes up no logs/1_synth.json: flow.sh's `openroad -metrics`
+# writes it in do-1_synth, for yosys (serial and parallel) and for
+# OpenROAD-SYN (gcd), and a run that did not fails.
+[synth_metrics_not_fabricated_test(
+    name = "%s_metrics_not_fabricated_test" % name,
+    target_under_test = target,
+) for name, target in [
+    ("lb_32x128", ":lb_32x128_synth"),
+    ("discovered_modules", ":discovered_modules_synth"),
+    ("gcd_syn", "@orfs//flow/designs/asap7/gcd:gcd_synth"),
+]]

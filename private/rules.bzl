@@ -2309,15 +2309,11 @@ def _yosys_parallel_synth(ctx, config, canon_output, synth_outputs, synth_logs, 
     # do-1_synth is a .PHONY target that runs synth_odb.tcl to read the
     # merged Verilog and produce the ODB; it does not trigger yosys rebuilds.
     if save_odb:
-        # No generation_commands for 1_synth.odb/.sdc: they are the
-        # step's contract; a missing one must fail the action, not be
-        # papered over with a touched empty file.
-        odb_commands = [_make_cmd(ctx)] + [
-            # flow.sh writes logs/1_synth.json during do-1_synth; guarantee a
-            # parseable declared output either way (genMetrics json.load()s it).
-            "[ -s {p} ] || echo '{{}}' > {p}".format(p = f.path)
-            for f in synth_jsons
-        ]
+        # No generation_commands for 1_synth.odb/.sdc, nor for
+        # logs/1_synth.json, which flow.sh's `openroad -metrics` writes:
+        # they are the step's contract; a missing one must fail the
+        # action, not be papered over with a made-up file.
+        odb_commands = [_make_cmd(ctx)]
         ctx.actions.run_shell(
             arguments = [
                 "--file",
@@ -2893,14 +2889,6 @@ def _yosys_impl(ctx):
     keep_report = []
     synth_passes = []
 
-    # Ensure declared metrics .json outputs exist and are parseable even if
-    # make did not write them; genMetrics.py json.load()s every 1_*.json, so
-    # the fallback must be "{}" rather than a touched empty file.
-    json_fallback = [
-        "[ -s {p} ] || echo '{{}}' > {p}".format(p = f.path)
-        for f in synth_jsons
-    ]
-
     if ctx.attr.partition_arguments and (use_syn or num_partitions == 0):
         fail("partition_arguments needs parallel yosys synthesis (SYNTH_KEEP_MODULES pinned, SYNTH_NUM_PARTITIONS > 0).")
 
@@ -2910,9 +2898,11 @@ def _yosys_impl(ctx):
         # VERILOG_FILES is set from verilog_files exactly like the
         # yosys canonicalize action does. Uses the full flow makefile
         # filegroup (synth_syn.tcl sources load.tcl etc.), no yosys tools.
+        # logs/1_synth.json is written by flow.sh's `openroad -metrics`
+        # in do-1_synth, as for the yosys engine; a run without it fails.
         commands = [_make_cmd(ctx)] + generation_commands(
             synth_logs + synth_reports,
-        ) + json_fallback
+        )
         ctx.actions.run_shell(
             arguments = [
                 "--file",
@@ -3036,7 +3026,7 @@ def _yosys_impl(ctx):
         )
 
         if save_odb:
-            odb_commands = [_make_cmd(ctx)] + generation_commands(odb_logs) + json_fallback
+            odb_commands = [_make_cmd(ctx)] + generation_commands(odb_logs)
             ctx.actions.run_shell(
                 arguments = [
                     "--file",
