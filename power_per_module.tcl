@@ -23,6 +23,54 @@
 #   SPEF_PATHS_TCL            same per-instance SPEF scoping hook as in
 #                             power_base.tcl
 
+# The instances of the map that are in the design. The map can
+# legitimately name paths that are not present at this stage
+# (hardened-macro internals exposed at the model layer but not in this
+# ODB), and report_power -instances raises STA-0127 on the first missing
+# one, so those are left out: counted and reported, per module where a
+# module lost every instance, whose power is then not in the report. A
+# map none of whose instances is in the design is the wrong map, or the
+# wrong scope: an error.
+proc power_present_instances { module_instances } {
+  set present {}
+  set missing 0
+  set total 0
+  set lost {}
+  dict for { module instances } $module_instances {
+    set kept 0
+    foreach inst $instances {
+      incr total
+      if { [get_cells -quiet $inst] ne {} } {
+        lappend present $inst
+        incr kept
+      } else {
+        incr missing
+      }
+    }
+    if { $kept == 0 && [llength $instances] > 0 } {
+      lappend lost $module
+    }
+  }
+  if { $total > 0 && $missing == $total } {
+    error "power_per_module: none of the $total instances of\
+ MODULE_INSTANCE_MAP is in the design; check the map and SAIF_SCOPE"
+  }
+  if { $missing > 0 } {
+    puts "power_per_module: $missing of $total instances of\
+ MODULE_INSTANCE_MAP are not in the design and are left out"
+  }
+  if { [llength $lost] > 0 } {
+    puts "power_per_module: [llength $lost] module(s) with no instance in\
+ the design, not in the report: [join $lost {, }]"
+  }
+  return $present
+}
+
+# power_per_module_test.tcl sources this file for the proc above.
+if { [info exists ::power_procs_only] } {
+  return
+}
+
 source $::env(SCRIPTS_DIR)/util.tcl
 source $::env(SCRIPTS_DIR)/read_liberty.tcl
 log_cmd read_db -hier $::env(ODB_FILE)
@@ -54,18 +102,5 @@ set fh [open $::env(MODULE_INSTANCE_MAP) r]
 set dictData [read $fh]
 close $fh
 set d [dict create {*}$dictData]
-set instance_list [dict values $d]
-set instances [concat {*}$instance_list]
-
-# Filter to instances that actually exist in this scope. report_power
-# -instances raises STA-0127 on the first missing cell; the map can
-# legitimately contain paths that aren't present at this stage (e.g.
-# hardened-macro internals exposed at the model layer but not in this
-# ODB), so silently skip them.
-set valid_instances {}
-foreach inst $instances {
-    if { [get_cells -quiet $inst] ne {} } {
-        lappend valid_instances $inst
-    }
-}
+set valid_instances [power_present_instances $d]
 report_power -format json -instances $valid_instances > $::env(OUT_JSON)
