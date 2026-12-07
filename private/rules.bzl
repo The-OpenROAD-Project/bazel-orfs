@@ -1268,7 +1268,7 @@ CANON_OUTPUT = "1_1_yosys_canonicalize.rtlil"
 
 # 1_synth.odb/.sdc are not listed here: they are produced by do-1_synth
 # (synth_odb.tcl), not yosys, and are only declared when save_odb=True.
-SYNTH_OUTPUTS = ["1_2_yosys.v", "1_2_yosys.sdc", "mem.json"]
+SYNTH_OUTPUTS = ["1_2_yosys.v", "1_2_yosys.sdc"]
 
 # Outputs of the OpenROAD-SYN synthesis flow (SYNTH_USE_SYN=1). synth_syn.tcl
 # always writes the ODB, the canonicalized SDC and a gate-level Verilog
@@ -1432,9 +1432,7 @@ def _yosys_parallel_synth(ctx, config, canon_output, synth_outputs, synth_logs, 
         # Uses wrapper Makefile that includes ORFS Makefile + adds do-yosys-keep
         checkpoint_output = declare_artifact(ctx, "results", "1_1_yosys_keep.rtlil")
         keep_logs = declare_artifacts(ctx, "logs", ["1_1_yosys_keep.log"])
-        keep_commands = [_make_cmd(ctx)] + generation_commands(
-            [checkpoint_output] + keep_logs,
-        )
+        keep_commands = [_make_cmd(ctx)] + generation_commands(keep_logs)
         ctx.actions.run_shell(
             arguments = [
                 "--file",
@@ -1632,9 +1630,7 @@ def _yosys_parallel_synth(ctx, config, canon_output, synth_outputs, synth_logs, 
             "partition_{}_canonical.name".format(sanitized),
         )
         blackboxes = [m for m in kept_modules_list if m != module]
-        per_module_commands = [_make_cmd(ctx)] + generation_commands(
-            [per_module_out, per_module_name_out],
-        )
+        per_module_commands = [_make_cmd(ctx)]
         if slices:
             slice_checkpoint = declare_artifact(
                 ctx,
@@ -2099,7 +2095,7 @@ def _yosys_parallel_synth(ctx, config, canon_output, synth_outputs, synth_logs, 
         partition_stats.append(part_stat)
         part_log = declare_artifact(ctx, "logs", "partition_{}.log".format(suffix))
         partition_logs.append(part_log)
-        part_commands = [_make_cmd(ctx)] + generation_commands([part_output])
+        part_commands = [_make_cmd(ctx)]
         ctx.actions.run_shell(
             arguments = [
                 "--file",
@@ -2157,7 +2153,7 @@ def _yosys_parallel_synth(ctx, config, canon_output, synth_outputs, synth_logs, 
     partition_stats.append(top_stat)
     top_log = declare_artifact(ctx, "logs", "partition_top.log")
     partition_logs.append(top_log)
-    top_commands = [_make_cmd(ctx)] + generation_commands([top_output])
+    top_commands = [_make_cmd(ctx)]
     ctx.actions.run_shell(
         arguments = [
             "--file",
@@ -2352,9 +2348,8 @@ def _yosys_parallel_synth(ctx, config, canon_output, synth_outputs, synth_logs, 
             progress_message = "Building synth ODB for %s" % module_top(ctx),
         )
 
-    # Stub outputs that the serial path produces but parallel does not
-    for name in ["mem.json"]:
-        ctx.actions.write(output = synth_outputs[name], content = "")
+    # Stub the logs and reports that the serial path produces but
+    # parallel does not
     for f in synth_logs + synth_reports:
         ctx.actions.write(output = f, content = "")
 
@@ -2787,8 +2782,6 @@ def _yosys_impl(ctx):
         for f in canon_logs + [canon_output]:
             ctx.actions.write(output = f, content = "")
     else:
-        # SYNTH_NETLIST_FILES will not create an .rtlil file or reports, so we need
-        # an empty placeholder in that case.
         commands = [_make_cmd(ctx)]
         canon_memories_args = []
         if whole_memories:
@@ -2805,8 +2798,15 @@ def _yosys_impl(ctx):
                     src = src,
                     dst = dst.path,
                 ))
+
+        # The canonicalized RTLIL is the action's result: a run that does
+        # not write it fails here. Only SYNTH_NETLIST_FILES, a netlist
+        # given instead of RTL, skips canonicalization in ORFS
+        # (synth_preamble.tcl copies it and exits), and only there is the
+        # RTLIL an empty placeholder.
         commands += generation_commands(
-            canon_logs + [canon_output],
+            canon_logs +
+            ([canon_output] if all_arguments.get("SYNTH_NETLIST_FILES") else []),
         )
         canon_env = (
             verilog_arguments(verilog_files) |
@@ -2948,8 +2948,8 @@ def _yosys_impl(ctx):
         #      RTLIL, never the raw SDC.
         #   3. do-1_synth (save_odb only): 1_synth.odb/.sdc from
         #      1_2_yosys.v/.sdc.
-        # SYNTH_NETLIST_FILES will not create an .rtlil file, logs,
-        # reports or mem.json, so touch empty placeholders for those.
+        # SYNTH_NETLIST_FILES will not create logs or reports, so touch
+        # empty placeholders for those.
         # Primary artifacts (1_2_yosys.v/.sdc, 1_synth.odb/.sdc) are
         # deliberately excluded: a missing one must fail the action,
         # not be papered over with a touched empty file.
@@ -2986,7 +2986,7 @@ def _yosys_impl(ctx):
         yosys_logs = [f for f in synth_logs if f.basename != "1_synth.log"]
         odb_logs = [f for f in synth_logs if f.basename == "1_synth.log"]
         yosys_commands = [_make_cmd(ctx)] + generation_commands(
-            yosys_logs + synth_reports + [synth_outputs["mem.json"]],
+            yosys_logs + synth_reports,
         )
         ctx.actions.run_shell(
             arguments = [
@@ -3020,8 +3020,7 @@ def _yosys_impl(ctx):
                     deps_inputs(ctx, gds = False, lef = False),
                 ],
             ),
-            outputs = [synth_outputs["1_2_yosys.v"], synth_outputs["mem.json"]] +
-                      yosys_logs + synth_reports,
+            outputs = [synth_outputs["1_2_yosys.v"]] + yosys_logs + synth_reports,
             tools = serial_tools,
         )
 

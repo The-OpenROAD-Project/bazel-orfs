@@ -29,6 +29,7 @@ load(":source_input_propagation_test.bzl", "source_input_propagation_test")
 load(":stage_exec_properties_test.bzl", "stage_exec_properties_test")
 load(":stages_filter_test.bzl", "stages_filter_test_suite")
 load(":synth_metrics_not_fabricated_test.bzl", "synth_metrics_not_fabricated_test")
+load(":synth_results_not_touched_test.bzl", "synth_results_not_touched_test")
 load(":work_home_test.bzl", "work_home_test_suite")
 load(":yosys_tcl_library_test.bzl", "yosys_tcl_library_test")
 
@@ -3553,3 +3554,20 @@ py_test(
     env = {"ORFS_DESIGNS_ROOT": "$(rlocationpath @orfs_config_mk//:flow/designs/ROOT)"},
     deps = ["//:config_mk_parser_lib"],
 )
+
+# No synthesis action touches a result it is meant to write: a keep
+# checkpoint, a partition's netlist or a canonicalized RTLIL that make
+# did not write fails the action, instead of reaching the next one as an
+# empty file. One test per path: serial, discovered keep with
+# partitions, a pinned list grouped into one partition, and pinned
+# per-module slices with AUTO_MEMORIES, the global and the sliced.
+[synth_results_not_touched_test(
+    name = "%s_results_not_touched_test" % target,
+    target_under_test = ":%s_synth" % target,
+) for target in [
+    "lb_32x128",
+    "discovered_modules",
+    "nested_kept",
+    "lb_32x128_keep_top_global",
+    "lb_32x128_keep_top_slices",
+]]
