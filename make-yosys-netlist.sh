@@ -15,8 +15,45 @@
 # 6_final.odb.  Two comparison columns:
 #   1. bazel-natural vs make            -> usually DIFFER (yosys-env drift)
 #   2. bazel-with-make-netlist vs make  -> expected MATCH (the proof)
+# A stage neither the second bazel run nor make wrote is MISSING: nothing
+# was compared, an error, never a MATCH. A failed `make finish` is an
+# error too: the stages it did not write would read as DIFFER, which is
+# not a divergence.
 
 set -e -u -o pipefail
+
+ODB_STAGES="1_synth.odb 2_floorplan.odb 3_place.odb 4_cts.odb 5_1_grt.odb 5_route.odb 6_final.odb"
+
+# The .odb SHA table: bazel-natural, make and bazel-with-make-netlist.
+# Returns 0 when every stage of the last column MATCHes make's, 1 when
+# one DIFFERs, 3 when one is MISSING on both sides.
+compare_odbs() {
+    local natural=$1 make_res=$2 overlay=$3 f bs ms os tag status=0
+    printf '%-22s  %-18s  %-18s  %-18s  %s\n' \
+        stage bazel-natural make 'bazel+make-netlist' outcome
+    for f in $ODB_STAGES; do
+        bs=$(sha256sum "$natural/$f"  2>/dev/null | cut -c1-16 || true)
+        ms=$(sha256sum "$make_res/$f" 2>/dev/null | cut -c1-16 || true)
+        os=$(sha256sum "$overlay/$f"  2>/dev/null | cut -c1-16 || true)
+        if [[ -z "$os" && -z "$ms" ]]; then
+            tag=MISSING
+            status=3
+        elif [[ "$os" == "$ms" ]]; then
+            tag=MATCH
+        else
+            tag=DIFFER
+            [[ $status -eq 3 ]] || status=1
+        fi
+        printf '%-22s  %-18s  %-18s  %-18s  %s\n' \
+            "$f" "${bs:--}" "${ms:--}" "${os:--}" "$tag"
+    done
+    return $status
+}
+
+# Sourced by test/odb_compare_test.sh for compare_odbs alone.
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
+    return 0
+fi
 
 if [[ $# -ne 1 ]]; then
     echo "usage: bazelisk run //:make-yosys-netlist <final-label>" >&2
@@ -85,8 +122,11 @@ echo "==> Installing OpenROAD into tools/install/ (idempotent)"
 ( cd tools/OpenROAD && bazelisk run //:install )
 
 echo "==> Running full make flow (yields make's 1_2_yosys.v and full .odb chain)"
-( cd flow && make clean_all DESIGN_CONFIG="designs/$PLAT/$DESIGN/config.mk" ) || true
-( cd flow && make finish DESIGN_CONFIG="designs/$PLAT/$DESIGN/config.mk" ) || true
+( cd flow && make clean_all DESIGN_CONFIG="designs/$PLAT/$DESIGN/config.mk" )
+# A failed make still leaves the stages it wrote to compare, so the table
+# is printed; the verdict below is then an error, not a divergence.
+make_status=0
+( cd flow && make finish DESIGN_CONFIG="designs/$PLAT/$DESIGN/config.mk" ) || make_status=$?
 
 MAKE_NETLIST_RO="$MAKE_RES/1_2_yosys.v"
 if [[ ! -f "$MAKE_NETLIST_RO" ]]; then
@@ -105,8 +145,7 @@ NATURAL_STAGED="$(mktemp -d --suffix=-bazel-natural)"
 trap 'rm -f "$MAKE_NETLIST"; rm -rf "$NATURAL_STAGED"' EXIT
 cp --no-preserve=mode "$MAKE_NETLIST_RO" "$MAKE_NETLIST"
 echo "==> Snapshotting bazel-natural .odb to $NATURAL_STAGED"
-for f in 1_synth.odb 2_floorplan.odb 3_place.odb 4_cts.odb \
-         5_1_grt.odb 5_route.odb 6_final.odb; do
+for f in $ODB_STAGES; do
     [[ -f "$BAZEL_NATURAL/$f" ]] && cp "$BAZEL_NATURAL/$f" "$NATURAL_STAGED/$f"
 done
 
@@ -133,37 +172,33 @@ BAZEL_OVERLAY="$BAZEL_NATURAL"
 
 echo ""
 echo "==> .odb SHA matrix"
-printf '%-22s  %-18s  %-18s  %-18s  %s\n' \
-    stage bazel-natural make 'bazel+make-netlist' outcome
-all_overlay_match=1
-for f in 1_synth.odb 2_floorplan.odb 3_place.odb 4_cts.odb \
-         5_1_grt.odb 5_route.odb 6_final.odb; do
-    bs=$(sha256sum "$NATURAL_STAGED/$f" 2>/dev/null | cut -c1-16 || true)
-    ms=$(sha256sum "$MAKE_RES/$f"       2>/dev/null | cut -c1-16 || true)
-    os=$(sha256sum "$BAZEL_OVERLAY/$f"  2>/dev/null | cut -c1-16 || true)
-    if [[ -z "$os" && -z "$ms" ]]; then
-        ovl_tag=skip
-    elif [[ -n "$os" && "$os" == "$ms" ]]; then
-        ovl_tag=MATCH
-    else
-        ovl_tag=DIFFER
-        all_overlay_match=0
-    fi
-    printf '%-22s  %-18s  %-18s  %-18s  %s\n' \
-        "$f" "${bs:--}" "${ms:--}" "${os:--}" "$ovl_tag"
-done
+compare_status=0
+compare_odbs "$NATURAL_STAGED" "$MAKE_RES" "$BAZEL_OVERLAY" || compare_status=$?
 
 echo ""
-if [[ $all_overlay_match -eq 1 ]]; then
-    echo "make-yosys-netlist: every stage MATCHes in the 'bazel-with-make-netlist'"
-    echo "  column -> bazel-test OpenROAD is bit-identical to tools/install"
-    echo "  OpenROAD given the same yosys netlist.  Any bazel-vs-make QoR"
-    echo "  difference on this design is yosys-environment drift, not a"
-    echo "  bazel-orfs or OpenROAD bug."
-    exit 0
-else
-    echo "make-yosys-netlist: some stages DIFFER even with the same netlist ->"
-    echo "  real bazel-vs-make OpenROAD divergence on this design.  Worth"
-    echo "  filing the per-stage SHA matrix as an issue."
+if [[ $make_status -ne 0 ]]; then
+    echo "make-yosys-netlist: make finish failed (exit $make_status); the stages it" >&2
+    echo "  did not write are not a divergence. Fix the make run first." >&2
     exit 1
 fi
+case $compare_status in
+    0)
+        echo "make-yosys-netlist: every stage MATCHes in the 'bazel-with-make-netlist'"
+        echo "  column -> bazel-test OpenROAD is bit-identical to tools/install"
+        echo "  OpenROAD given the same yosys netlist.  Any bazel-vs-make QoR"
+        echo "  difference on this design is yosys-environment drift, not a"
+        echo "  bazel-orfs or OpenROAD bug."
+        exit 0
+        ;;
+    3)
+        echo "make-yosys-netlist: a stage is MISSING on both sides -> nothing was" >&2
+        echo "  compared there; check $BAZEL_OVERLAY and $MAKE_RES." >&2
+        exit 1
+        ;;
+    *)
+        echo "make-yosys-netlist: some stages DIFFER even with the same netlist ->"
+        echo "  real bazel-vs-make OpenROAD divergence on this design.  Worth"
+        echo "  filing the per-stage SHA matrix as an issue."
+        exit 1
+        ;;
+esac
