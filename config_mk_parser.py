@@ -104,7 +104,7 @@ class Warning:
 
     line_number: int
     message: str
-    category: str  # "deprecated", "unsupported", "info"
+    category: str  # "deprecated", "unsupported", "info", "error"
 
 
 @dataclass
@@ -1098,12 +1098,10 @@ class ConfigMkParser:
         if labels:
             return labels
 
-        # Fallback: try to map as a single file or unresolved
-        label = self._file_to_label(resolved.strip(), result, line_num)
-        if label:
-            return [label]
-
-        return [resolved]  # Return raw if can't resolve
+        # Nothing left to map: an empty VERILOG_FILES.
+        if not resolved.strip():
+            return []
+        return [self._file_to_label(resolved.strip(), result, line_num)]
 
     @staticmethod
     def _tokenize_make_expr(value):
@@ -1161,9 +1159,23 @@ class ConfigMkParser:
 
     def _file_to_label(self, path, result, line_num):
         """Convert a file path to a Bazel label."""
-        if not path or path.startswith("$("):
-            return path  # Can't resolve
+        if not path:
+            return path
         return self._path_to_label(path.strip(), result, line_num)
+
+    @staticmethod
+    def _unresolved(path, result, line_num):
+        """Record a path the parser could not resolve as an error."""
+        if result is None:
+            return
+        result.warnings.append(
+            Warning(
+                line_number=line_num,
+                message=f"unresolved path: {path} (a make variable or function "
+                "the parser cannot evaluate; spell the path out)",
+                category="error",
+            )
+        )
 
     def _map_source_file(self, var_name, resolved, ctx, result, line_num):
         """Map a source file variable to Bazel labels.
@@ -1240,8 +1252,11 @@ class ConfigMkParser:
         if path.startswith("//") or path.startswith("@"):
             return path
 
-        # Unresolved variable refs — pass through
+        # An unresolved variable reference cannot be made into a label.
+        # It is passed on as it is, so the design that names it fails
+        # (orfs_design), and recorded as an error at its config.mk line.
         if "$(" in path or "${" in path:
+            self._unresolved(path, result, line_num)
             return path
 
         # Normalize: ensure path starts with flow/
