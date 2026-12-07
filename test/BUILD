@@ -3571,3 +3571,21 @@ py_test(
     "lb_32x128_keep_top_global",
     "lb_32x128_keep_top_slices",
 ]]
+
+# compute_slack_margin.tcl: a design with no setup path, or no stage ODB,
+# is an error; no hold path keeps its generous default.
+sh_test(
+    name = "compute_slack_margin_test",
+    size = "small",
+    srcs = ["compute_slack_margin_test.sh"],
+    data = [
+        "compute_slack_margin_test.tcl",
+        "//:compute_slack_margin.tcl",
+        "@tcl_lang//:tclsh",
+    ],
+    env = {
+        "COMPUTE_SLACK_MARGIN_TCL": "$(rootpath //:compute_slack_margin.tcl)",
+        "SLACK_MARGIN_TEST_TCL": "$(rootpath compute_slack_margin_test.tcl)",
+        "TCLSH": "$(rootpath @tcl_lang//:tclsh)",
+    },
+)
