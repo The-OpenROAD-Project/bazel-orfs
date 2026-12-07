@@ -5,7 +5,7 @@ load("//test/coremark_joule/designs/asap7/xiangshan/kit:kit.bzl", "xs_kit", "xs_
 load("//test/coremark_joule/flow:power.bzl", "census_probe", "grt_netlist", "hier_probe", "physical_probe", "shard_replays", "stage_power", "stage_power_shards", "stage_power_units")
 load(":plan/plan.bzl", "PLAN")
 load(":shards.bzl", "XS_BLOCK_UNITS", "XS_COUNT_OUTPUTS", "XS_FROM_RESET", "XS_REPLAY_CUTS", "XS_REPLAY_VOPTS", "XS_SAIF_SCOPE", "XS_SHARDS", "XS_SHARD_SIMS", "XS_TRACE_ROOT", "xs_replay")
-load(":xiangshan.bzl", "xiangshan_flat_flow", "xiangshan_flow", "xs_regfile_modules")
+load(":xiangshan.bzl", "xiangshan_flat_blocks", "xiangshan_flat_flow", "xiangshan_flow", "xs_regfile_modules")
 
 exports_files(["constraints.sdc"])
 
@@ -237,6 +237,59 @@ xiangshan_flat_flow(
     variant = "flat_kit",
 )
 
+# Each planned block's macros and standard-cell area, from its
+# floorplan, and the flat netlist's standard-cell area, for the
+# compacted flat floorplans below.
+xiangshan_flat_blocks(
+    name = "XSTile",
+    plan = PLAN,
+    synth = ":XSTile_flat_synth",
+)
+
+# The kit's flat floorplan compacted onto the smallest die a utilization
+# allows (kit/compact.py): each block's macros in their relative
+# positions, in a region of their area plus the block's standard cells
+# at PLACE_DENSITY, the blocks abutting in the plan's two rows, the
+# register files between them; (standard cells + macros) / core is 0.5,
+# 0.6, 0.7 and 0.75. Every macro FIXED by flat_kit_place.tcl, as in
+# XSTile_flat_kit. PLACE_DENSITY is the flat variant's 0.65 at 0.5 and
+# 0.6, and 0.72 at 0.7 and 0.75, as XSTile_flat_u70's: the blocks'
+# regions are sized at it, and at 0.65 they leave the parent too little.
+# The flat variant's synthesis.
+xiangshan_flat_flow(
+    name = "XSTile",
+    compact_plan = PLAN,
+    compact_utilization = "0.50",
+    synth = ":XSTile_flat_synth",
+    variant = "flat_c50",
+)
+
+xiangshan_flat_flow(
+    name = "XSTile",
+    compact_plan = PLAN,
+    compact_utilization = "0.60",
+    synth = ":XSTile_flat_synth",
+    variant = "flat_c60",
+)
+
+xiangshan_flat_flow(
+    name = "XSTile",
+    compact_plan = PLAN,
+    compact_utilization = "0.70",
+    place_density = "0.72",
+    synth = ":XSTile_flat_synth",
+    variant = "flat_c70",
+)
+
+xiangshan_flat_flow(
+    name = "XSTile",
+    compact_plan = PLAN,
+    compact_utilization = "0.75",
+    place_density = "0.72",
+    synth = ":XSTile_flat_synth",
+    variant = "flat_c75",
+)
+
 # The implementation kit's netlist: the whole tile in one synthesis,
 # partitioned as the plan is, the core with every arrays extraction in
 # place, the register files and the memories as macros (kit/EXPORT.md).
@@ -315,7 +368,13 @@ xs_kit_snapshot(
 # and exited 0. A part whose global placement log shows no timing-driven
 # iteration (GPL-0100) or no routability-mode iteration (GPL-1017) fails
 # here, in the wave that placed it (gpl_driven.sh).
-GPL_DRIVEN_PARTS = sorted(PLAN["macros"].keys()) + ["XSTile"]
+# The compacted flat variants are held to the same.
+GPL_DRIVEN_PARTS = sorted(PLAN["macros"].keys()) + ["XSTile"] + ["XSTile_flat_c%d" % u for u in [
+    50,
+    60,
+    70,
+    75,
+]]
 
 [
     filegroup(
@@ -476,6 +535,58 @@ orfs_schedule(
     parent = {"XSTile_flat_kit": [
         ":XSTile_flat_kit_grt",
         ":XSTile_flat_kit_kpi",
+    ]},
+    tags = ["manual"],
+)
+
+# The same on the compacted floorplan at utilization 0.50 (XSTile_flat_c50):
+#
+#   bazelisk run //test/coremark_joule/designs/asap7/xiangshan:build_flat_c50
+orfs_schedule(
+    name = "build_flat_c50",
+    parent = {"XSTile_flat_c50": [
+        ":XSTile_flat_c50_grt",
+        ":XSTile_flat_c50_kpi",
+        ":XSTile_flat_c50_gpl_driven",
+    ]},
+    tags = ["manual"],
+)
+
+# The same on the compacted floorplan at utilization 0.60 (XSTile_flat_c60):
+#
+#   bazelisk run //test/coremark_joule/designs/asap7/xiangshan:build_flat_c60
+orfs_schedule(
+    name = "build_flat_c60",
+    parent = {"XSTile_flat_c60": [
+        ":XSTile_flat_c60_grt",
+        ":XSTile_flat_c60_kpi",
+        ":XSTile_flat_c60_gpl_driven",
+    ]},
+    tags = ["manual"],
+)
+
+# The same on the compacted floorplan at utilization 0.70 (XSTile_flat_c70):
+#
+#   bazelisk run //test/coremark_joule/designs/asap7/xiangshan:build_flat_c70
+orfs_schedule(
+    name = "build_flat_c70",
+    parent = {"XSTile_flat_c70": [
+        ":XSTile_flat_c70_grt",
+        ":XSTile_flat_c70_kpi",
+        ":XSTile_flat_c70_gpl_driven",
+    ]},
+    tags = ["manual"],
+)
+
+# The same on the compacted floorplan at utilization 0.75 (XSTile_flat_c75):
+#
+#   bazelisk run //test/coremark_joule/designs/asap7/xiangshan:build_flat_c75
+orfs_schedule(
+    name = "build_flat_c75",
+    parent = {"XSTile_flat_c75": [
+        ":XSTile_flat_c75_grt",
+        ":XSTile_flat_c75_kpi",
+        ":XSTile_flat_c75_gpl_driven",
     ]},
     tags = ["manual"],
 )
