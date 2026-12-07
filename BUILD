@@ -344,12 +344,6 @@ py_binary(
     visibility = ["//visibility:public"],
 )
 
-py_test(
-    name = "config_mk_parser_test",
-    srcs = ["config_mk_parser_test.py"],
-    deps = [":config_mk_parser_lib"],
-)
-
 py_library(
     name = "rtlil_kept_modules_lib",
     srcs = ["rtlil_kept_modules.py"],

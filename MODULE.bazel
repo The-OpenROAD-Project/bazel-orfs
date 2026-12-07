@@ -736,6 +736,17 @@ orfs_designs(
     platforms = ["asap7"],
 )
 
+# ORFS's config.mk corpus in one package, for config_mk_parser_test's
+# integration tests: every design's config.mk and the .mk files it
+# includes, and each platform's config.mk. Dev-only, as the test is.
+orfs_config_mk = use_repo_rule("//test:orfs_config_mk.bzl", "orfs_config_mk")
+
+orfs_config_mk(
+    name = "orfs_config_mk",
+    dev_dependency = True,
+    flow = "@orfs//flow:BUILD",
+)
+
 # --- //test/coremark_joule: the CoreMark-per-Joule study -------------------
 #
 # Everything below belongs to one study under test/, which is never
