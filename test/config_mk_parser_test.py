@@ -1380,6 +1380,32 @@ class TestLintReport(unittest.TestCase):
         self.assertIn("WARNING", report)
         self.assertIn("USE_FILL", report)
 
+    def test_unresolved_path_is_an_error_at_its_line(self):
+        # A path the parser cannot resolve is passed on (the design that
+        # names it fails in orfs_design) and is an error at its line,
+        # not a silent pass-through.
+        config, _ = _write_config("""\
+            export PLATFORM = asap7
+            export DESIGN_NAME = gcd
+            export VERILOG_FILES = $(UNDEFINED_DIR)/gcd.v $(DESIGN_HOME)/src/gcd/a.v
+            export SDC_FILE = $(NOPE)/constraint.sdc
+        """)
+        result = self.parser.parse(config)
+        self.assertIn("$(UNDEFINED_DIR)/gcd.v", result.verilog_files)
+        errors = [
+            (w.line_number, w.message)
+            for w in result.warnings
+            if isinstance(w, Warning) and w.category == "error"
+        ]
+        self.assertEqual([line for line, _ in errors], [3, 4], errors)
+        report = lint_report(result)
+        self.assertIn(
+            f"{config}:3: ERROR: unresolved path: $(UNDEFINED_DIR)/gcd.v", report
+        )
+        self.assertIn(
+            f"{config}:4: ERROR: unresolved path: $(NOPE)/constraint.sdc", report
+        )
+
 
 # ========================================================================
 # Integration tests — parse real config.mk files from the repository
