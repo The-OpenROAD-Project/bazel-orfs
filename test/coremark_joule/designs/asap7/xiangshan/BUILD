@@ -225,6 +225,22 @@ xiangshan_flat_flow(
     variant = "flat_u70",
 )
 
+# XSTile_flat_u60 with rtl_macro_placer loosened: no minimum channel
+# between macros (the flow's 4 um, rtl_macro_placer's stand-in for a
+# halo) and one level of physical hierarchy instead of two, so the BPU's
+# small macro clusters (sc, where u40..u60 stopped at MPL-0008) are
+# placed with the rest of the frontend instead of fitted on their own.
+xiangshan_flat_flow(
+    name = "XSTile",
+    core_utilization = "60",
+    floorplan_arguments = {
+        "RTLMP_MAX_LEVEL": "1",
+        "RTLMP_MIN_CHANNEL_SIZE": "0 0",
+    },
+    synth = ":XSTile_flat_synth",
+    variant = "flat_u60_loose",
+)
+
 # The flat tile on the floorplan the kit gives another place-and-route
 # tool (kit/EXPORT.md, "Flat"): the plan's die and ports, every macro
 # FIXED where the planned blocks' own floorplans put it, each block
