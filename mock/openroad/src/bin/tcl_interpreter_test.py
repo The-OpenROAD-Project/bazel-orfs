@@ -231,6 +231,17 @@ class TestControlFlow:
 
 
 class TestExpr:
+    def test_empty_variable_is_one_operand(self, interp):
+        # ORFS defaults optional variables to "": `$x ne ""` must compare an
+        # empty operand, not lose it.
+        interp.eval('set x ""')
+        assert interp.eval('expr { $x ne "" }') == "0"
+        assert interp.eval('expr { $x eq "" }') == "1"
+        interp.eval("set x {a b}")
+        assert interp.eval('expr { $x ne "" }') == "1"
+        interp.eval("set n 3")
+        assert interp.eval("expr { $n + 1 }") == "4"
+
     def test_arithmetic(self, interp):
         assert interp.eval("expr 3 + 4") == "7"
         assert interp.eval("expr 10 / 3") == "3"
@@ -725,3 +736,22 @@ class TestEnvArray:
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+class TestCatchOptions:
+    def test_options_var_and_return_options_reraise(self, interp):
+        # ORFS run_step.tcl: catch ... msg opts, then return -options $opts.
+        assert interp.eval("catch { error boom } msg opts") == "1"
+        assert interp.eval("set msg") == "boom"
+        assert "-code 1" in interp.eval("set opts")
+        with pytest.raises(TclError, match="boom"):
+            interp.eval("return -options $opts $msg")
+
+    def test_python_bug_is_not_a_tcl_error(self, interp):
+        # A Python exception inside the mock must not pass for a Tcl error.
+        def broken(interp, args):
+            raise IndexError("mock bug")
+
+        interp.commands["broken"] = broken
+        with pytest.raises(IndexError):
+            interp.eval("catch { broken } msg")

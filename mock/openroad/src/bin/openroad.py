@@ -9,6 +9,7 @@ Replaces real OpenROAD with a seconds-fast linter that:
 
 import os
 import sys
+import traceback
 
 
 def setup_module_path():
@@ -117,7 +118,7 @@ def main(argv=None):
             return 0
 
     setup_module_path()
-    from tcl_interpreter import TclInterpreter
+    from tcl_interpreter import TclError, TclInterpreter
     import openroad_commands
 
     interp = TclInterpreter()
@@ -178,6 +179,9 @@ def main(argv=None):
             break
         except Exception as e:
             print(f"mock-openroad: error in {script_path}: {e}", file=sys.stderr)
+            if not isinstance(e, TclError):
+                # Not a Tcl error: a bug in this mock. Show where.
+                traceback.print_exc()
             # Tolerance for UNIMPLEMENTED commands lives in the
             # interpreter (unknown commands return ""), so an exception
             # here means the script genuinely broke. Fail the action —

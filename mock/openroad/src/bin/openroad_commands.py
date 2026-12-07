@@ -600,7 +600,7 @@ def cmd_initialize_floorplan(interp, args):
     validate_env_vars()
 
     die_area = os.environ.get("DIE_AREA", "")
-    core_util = os.environ.get("CORE_UTILIZATION", "50")
+    core_util = os.environ.get("CORE_UTILIZATION") or "50"
     if die_area:
         coords = [float(x) for x in die_area.split()]
         if len(coords) == 4:
@@ -784,10 +784,11 @@ def _register_mock_odb_methods(interp):
     dbu = 1000  # database units per micron
 
     # Die/core area from env or defaults
-    die = os.environ.get("DIE_AREA", "0 0 100 100").split()
+    # ORFS defaults optional variables to "": empty means not set.
+    die = (os.environ.get("DIE_AREA") or "0 0 100 100").split()
     core = os.environ.get("CORE_AREA", "")
     if not core:
-        margin = float(os.environ.get("CORE_MARGIN", "2"))
+        margin = float(os.environ.get("CORE_MARGIN") or "2")
         core = [
             str(float(die[0]) + margin),
             str(float(die[1]) + margin),
