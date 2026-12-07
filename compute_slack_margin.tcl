@@ -1,5 +1,3 @@
-source $::env(SCRIPTS_DIR)/load.tcl
-
 # Slack-margin heuristic: emits SETUP_SLACK_MARGIN + HOLD_SLACK_MARGIN
 # from the previous stage's worst slack, plus a Δ safety budget so the
 # next stage's repair_timing has a defined target instead of "fix to ≥ 0".
@@ -12,29 +10,54 @@ source $::env(SCRIPTS_DIR)/load.tcl
 # the JSON; the destination is only encoded in the orfs_arguments
 # target name.
 
-foreach odb_file {4_cts.odb 3_place.odb 2_floorplan.odb 1_synth.odb} {
-    if { [file exists $::env(RESULTS_DIR)/$odb_file] } {
-        load_design $odb_file
-        break
+# The latest stage ODB in dir: none is an error, not a run against no
+# design.
+proc latest_stage_odb { dir } {
+    foreach odb_file {4_cts.odb 3_place.odb 2_floorplan.odb 1_synth.odb} {
+        if { [file exists $dir/$odb_file] } {
+            return $odb_file
+        }
     }
+    error "compute_slack_margin: no 4_cts, 3_place, 2_floorplan or 1_synth\
+ .odb in $dir"
 }
 
-# Worst slacks in the user's current time unit (round-trip safe with
-# repair_timing's -setup_margin / -hold_margin via sta::time_ui_sta).
-set setup_wns [sta::time_sta_ui [sta::worst_slack_cmd "max"]]
-set hold_whs  [sta::time_sta_ui [sta::worst_slack_cmd "min"]]
+# OpenSTA returns ~1e30 when no path exists.
+proc is_finite_slack { v } {
+    return [expr { [string is double -strict $v] && abs($v) <= 1.0e20 }]
+}
 
-# Sentinel handling: OpenSTA returns ~1e30 when no path exists (e.g. an
-# unconstrained pre-CTS design has no real hold path). Fall back to
-# generous defaults that trigger no useful repair work.
-proc finite_or_default { v default } {
-    if { ![string is double -strict $v] || abs($v) > 1.0e20 } {
-        return $default
+# Setup: a design with no constrained setup path has no worst slack to
+# set a margin from; an error, not a made-up -12000 that the next stage's
+# repair_timing then aims at. Hold: an unconstrained pre-CTS design has
+# no real hold path, and a generous default that triggers no useful
+# repair work is the intended answer there.
+proc setup_slack_or_error { v } {
+    if { ![is_finite_slack $v] } {
+        error "compute_slack_margin: no constrained setup path, so no worst\
+ setup slack to set SETUP_SLACK_MARGIN from; check the SDC"
     }
     return $v
 }
-set setup_wns [finite_or_default $setup_wns -12000]
-set hold_whs  [finite_or_default $hold_whs  -1000]
+proc hold_slack_or_default { v } {
+    if { ![is_finite_slack $v] } {
+        return -1000
+    }
+    return $v
+}
+
+# compute_slack_margin_test.tcl sources this file for the procs above.
+if { [info exists ::slack_margin_procs_only] } {
+    return
+}
+
+source $::env(SCRIPTS_DIR)/load.tcl
+load_design [latest_stage_odb $::env(RESULTS_DIR)]
+
+# Worst slacks in the user's current time unit (round-trip safe with
+# repair_timing's -setup_margin / -hold_margin via sta::time_ui_sta).
+set setup_wns [setup_slack_or_error [sta::time_sta_ui [sta::worst_slack_cmd "max"]]]
+set hold_whs  [hold_slack_or_default [sta::time_sta_ui [sta::worst_slack_cmd "min"]]]
 
 # Margin formula: min(slack, 0) - Δ.
 #
