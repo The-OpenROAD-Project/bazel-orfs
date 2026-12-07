@@ -47,7 +47,7 @@ proc kit_place { inst x0 y0 orient } {
   }
   set used($name) 1
   place_macro -macro_name $name -location [list $x0 $y0] -orientation $orient -exact
-  $inst setPlacementStatus FIXED
+  $inst setPlacementStatus FIRM
   set b [$inst getBBox]
   set dbu [[ord::get_db_tech] getDbUnitsPerMicron]
   if { abs([$b xMin] - round($x0 * $dbu)) > 1 || abs([$b yMin] - round($y0 * $dbu)) > 1 } {
@@ -131,8 +131,8 @@ set core [$block getCoreArea]
 set boxes {}
 foreach key $flat_keys {
   set inst $flat($key)
-  if { [$inst getPlacementStatus] ne "FIXED" } {
-    utl::error FLW 17 "flat_kit_place: [$inst getName] is [$inst getPlacementStatus], not FIXED"
+  if { [$inst getPlacementStatus] ne "FIRM" } {
+    utl::error FLW 17 "flat_kit_place: [$inst getName] is [$inst getPlacementStatus], not FIRM (DEF FIXED)"
   }
   set b [$inst getBBox]
   if { [$b xMin] < [$core xMin] || [$b yMin] < [$core yMin] || [$b xMax] > [$core xMax] || [$b yMax] > [$core yMax] } {
