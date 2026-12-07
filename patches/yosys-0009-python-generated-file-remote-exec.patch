@@ -1,0 +1,51 @@
+yosys: run the Python generators with the runtime's own interpreter
+
+From 0.68.bcr.4 the BCR overlay's yosys_python_generated_file runs the
+generator scripts (pmgen.py and the like) with the Python exec tools
+toolchain's exec_interpreter. That is a symlink to the interpreter,
+which Python resolves to find its standard library; a remote executor
+materializes it as a copy (bazelbuild/bazel#23620, and rules_python's
+own docs for exec_interpreter: "This does not work correctly with RBE.
+Use exec_runtime instead."), so under remote execution every such
+action failed with "Fatal Python error: Failed to import encodings
+module". Built locally, it worked.
+
+The action now runs the runtime's interpreter file, with the runtime's
+files as tools, so the standard library sits beside it in the input
+tree wherever the action runs.
+
+A fix to the BCR overlay (modules/yosys/0.68.bcr.5/overlay), not to
+yosys's source. Not upstreamed. Retires at the bump onto a BCR yosys
+whose overlay runs the generators with exec_runtime.
+
+--- a/yosys_utils.bzl
++++ b/yosys_utils.bzl
+@@ -85,9 +85,16 @@
+ ])
+ 
+ def _yosys_python_generated_file_impl(ctx):
++    # The runtime's own interpreter, not exec_interpreter: that is a symlink
++    # Python resolves to find its standard library, and a remote executor
++    # materializes it as a copy (bazelbuild/bazel#23620), so every action
++    # failed there with "No module named 'encodings'".
+     interpreter = ctx.toolchains[_PY_EXEC_TOOLS_TOOLCHAIN].exec_tools.exec_interpreter
+     if not interpreter:
+         fail("yosys_python_generated_file: the Python exec tools toolchain has no exec_interpreter")
++    runtime = interpreter[platform_common.ToolchainInfo].py3_runtime
++    if not runtime or not runtime.interpreter:
++        fail("yosys_python_generated_file: the Python exec tools toolchain has no in-build runtime")
+ 
+     args = ctx.actions.args()
+     args.add("-B")
+@@ -104,9 +111,10 @@
+             args.add(arg)
+ 
+     ctx.actions.run(
+-        executable = interpreter[DefaultInfo].files_to_run,
++        executable = runtime.interpreter,
+         arguments = [args],
+         inputs = [ctx.file.script] + ctx.files.srcs,
++        tools = runtime.files,
+         outputs = [ctx.outputs.out],
+         mnemonic = "YosysPythonGeneratedFile",
+         progress_message = "Generating %{output}",

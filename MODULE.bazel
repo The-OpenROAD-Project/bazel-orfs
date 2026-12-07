@@ -31,12 +31,7 @@ bazel_dep(name = "abc", version = "0.68-yosyshq.bcr.1")
 # readline -> ncurses), at the version the graph resolves anyway.
 bazel_dep(name = "ncurses", version = "6.6.20261024", dev_dependency = True)
 
-# Held at 0.68.bcr.3, the same yosys source as the newer revisions: from
-# 0.68.bcr.4 the BCR overlay moves yosys's tests into a module of their own
-# (.bazelignore: tests), and test/yosys_rom_names and test/yosys_techmap_order
-# run @yosys//tests targets, which then fail to load. The bump writes the
-# newest revision; put this one back until those tests move.
-bazel_dep(name = "yosys", version = "0.68.bcr.3")
+bazel_dep(name = "yosys", version = "0.68.bcr.5")
 
 # Root-only, as every override. Each patch retires at the bump onto a BCR
 # yosys that has its fix.
@@ -47,14 +42,18 @@ bazel_dep(name = "yosys", version = "0.68.bcr.3")
 # 0002: abc_new took "-script" anywhere in its arguments, such as in a
 # liberty path under OpenROAD-flow-scripts, for a given -script and
 # dropped its default script. YosysHQ/yosys#6320, not fixed upstream.
-# 0003-0006: proc_rom and memory_bmux2rom named a ROM with the design-wide
+# 0003, 0005: proc_rom and memory_bmux2rom named a ROM with the design-wide
 # counter, so a module synthesized on its own (verilog_slices) got other
 # ROM names than inside its design. Each ROM is numbered within its module.
-# Not filed upstream.
-# 0007-0008: techmap ordered a module's cells by IdString index, which
+# Not filed upstream. test/yosys_rom_names.
+# 0007: techmap ordered a module's cells by IdString index, which
 # depends on the names the rest of the design held, so a module synthesized
 # on its own got another netlist than inside its design. Cells are ordered
-# by their names' characters. Not filed upstream.
+# by their names' characters. Not filed upstream. test/yosys_techmap_order.
+# 0009: the BCR overlay ran yosys's Python generators (pmgen.py) through
+# rules_python's exec_interpreter symlink, which a remote executor copies,
+# so Python found no standard library there. A fix to the overlay, not to
+# yosys. Not filed upstream.
 single_version_override(
     module_name = "yosys",
     patch_strip = 1,
@@ -62,11 +61,9 @@ single_version_override(
         "//patches:yosys-0001-aiger2-holes-output-order.patch",
         "//patches:yosys-0002-abc-new-script-option.patch",
         "//patches:yosys-0003-rom-names-per-module-proc-rom.patch",
-        "//patches:yosys-0004-rom-names-per-module-proc-rom-test.patch",
         "//patches:yosys-0005-rom-names-per-module-memory-bmux2rom.patch",
-        "//patches:yosys-0006-rom-names-per-module-memory-bmux2rom-test.patch",
         "//patches:yosys-0007-techmap-order-by-name.patch",
-        "//patches:yosys-0008-techmap-order-by-name-test.patch",
+        "//patches:yosys-0009-python-generated-file-remote-exec.patch",
     ],
 )
 

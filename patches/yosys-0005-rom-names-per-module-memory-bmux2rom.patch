@@ -15,9 +15,9 @@ first n whose name and derived names ($rdata, $rd, $init) are free in
 the module. Nothing else's naming changes.
 
 Upstream candidate for YosysHQ/yosys; not filed. Carried by bazel-orfs
-as four patches, one file each (Bazel applies one file per patch):
-yosys-0003..0006. Retires at the bump onto a BCR yosys that names ROMs
-within their module.
+as two patches, one file each: yosys-0003 for proc_rom, yosys-0005 for
+memory_bmux2rom; test/yosys_rom_names tests them. Retires at the bump
+onto a BCR yosys that names ROMs within their module.
 
 --- a/passes/memory/memory_bmux2rom.cc
 +++ b/passes/memory/memory_bmux2rom.cc
