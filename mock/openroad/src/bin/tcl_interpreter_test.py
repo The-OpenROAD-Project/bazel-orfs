@@ -734,10 +734,6 @@ class TestEnvArray:
         assert interp.eval("set y $::env(TEST_VAR_123)") == "abc"
 
 
-if __name__ == "__main__":
-    pytest.main([__file__, "-v"])
-
-
 class TestCatchOptions:
     def test_options_var_and_return_options_reraise(self, interp):
         # ORFS run_step.tcl: catch ... msg opts, then return -options $opts.
@@ -755,3 +751,7 @@ class TestCatchOptions:
         interp.commands["broken"] = broken
         with pytest.raises(IndexError):
             interp.eval("catch { broken } msg")
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-v"]))
