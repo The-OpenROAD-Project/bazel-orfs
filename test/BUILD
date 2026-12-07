@@ -3630,3 +3630,21 @@ diff_test(
     file1 = ":unlabelable_verilog_files_list",
     file2 = ":unlabelable_verilog_files_expected",
 )
+
+# auto_floorplan_candidate.tcl: a candidate with no clock, no constrained
+# path or no DRC report is an error, never period 0 or zero DRCs.
+sh_test(
+    name = "auto_floorplan_candidate_test",
+    size = "small",
+    srcs = ["auto_floorplan_candidate_test.sh"],
+    data = [
+        "auto_floorplan_candidate_test.tcl",
+        "//:auto_floorplan_candidate.tcl",
+        "@tcl_lang//:tclsh",
+    ],
+    env = {
+        "AF_CANDIDATE_TCL": "$(rootpath //:auto_floorplan_candidate.tcl)",
+        "AF_TEST_TCL": "$(rootpath auto_floorplan_candidate_test.tcl)",
+        "TCLSH": "$(rootpath @tcl_lang//:tclsh)",
+    },
+)
