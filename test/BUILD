@@ -3539,3 +3539,17 @@ diff_test(
     ("discovered_modules", ":discovered_modules_synth"),
     ("gcd_syn", "@orfs//flow/designs/asap7/gcd:gcd_synth"),
 ]]
+
+# config_mk_parser over its DSL fixtures and over ORFS's own config.mk
+# corpus (@orfs_config_mk, dev-only, hence here and not beside the parser
+# in the shipped root package).
+py_test(
+    name = "config_mk_parser_test",
+    srcs = ["config_mk_parser_test.py"],
+    data = [
+        "@orfs_config_mk//:config_mk",
+        "@orfs_config_mk//:flow/designs/ROOT",
+    ],
+    env = {"ORFS_DESIGNS_ROOT": "$(rlocationpath @orfs_config_mk//:flow/designs/ROOT)"},
+    deps = ["//:config_mk_parser_lib"],
+)

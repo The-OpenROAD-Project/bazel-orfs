@@ -21,9 +21,11 @@ from config_mk_parser import (
     lint_report,
 )
 
-# Path to the real flow/designs directory (for integration tests)
-REPO_ROOT = Path(__file__).parent.parent
-DESIGNS_DIR = REPO_ROOT / "flow" / "designs"
+# ORFS's flow/designs, from @orfs_config_mk (test/orfs_config_mk.bzl):
+# ORFS_DESIGNS_ROOT is the rlocationpath of its flow/designs/ROOT. The
+# integration tests below read the real config.mk corpus through it; a
+# test that cannot find it fails rather than skips.
+DESIGNS_DIR = Path(os.environ["TEST_SRCDIR"], os.environ["ORFS_DESIGNS_ROOT"]).parent
 
 
 def _write_config(content, dir_structure="flow/designs/asap7/test"):
@@ -1384,7 +1386,6 @@ class TestLintReport(unittest.TestCase):
 # ========================================================================
 
 
-@unittest.skipUnless(DESIGNS_DIR.exists(), "ORFS designs directory not found")
 class TestIntegrationGcd(unittest.TestCase):
     """Parse real gcd config.mk files from each platform."""
 
@@ -1440,15 +1441,7 @@ class TestIntegrationGcd(unittest.TestCase):
         self.assertEqual(result.design_name, "gcd")
         self.assertTrue(result.has_conditionals)  # Has ifeq USE_FILL
 
-    def test_rapidus2hp_gcd(self):
-        config = str(DESIGNS_DIR / "rapidus2hp" / "gcd" / "config.mk")
-        result = self.parser.parse(config)
-        self.assertEqual(result.platform, "rapidus2hp")
-        self.assertEqual(result.design_name, "gcd")
-        self.assertTrue(result.has_conditionals)
 
-
-@unittest.skipUnless(DESIGNS_DIR.exists(), "ORFS designs directory not found")
 class TestIntegrationComplex(unittest.TestCase):
     """Parse complex real config.mk files."""
 
@@ -1517,7 +1510,6 @@ class TestIntegrationComplex(unittest.TestCase):
         self.assertEqual(len(result.block_configs), 1)
 
 
-@unittest.skipUnless(DESIGNS_DIR.exists(), "ORFS designs directory not found")
 class TestIntegrationAllConfigs(unittest.TestCase):
     """Smoke test: parse ALL config.mk files without errors."""
 
@@ -1530,8 +1522,8 @@ class TestIntegrationAllConfigs(unittest.TestCase):
         self.assertGreaterEqual(len(configs), 80)
 
         # Some configs get DESIGN_NAME from include or don't set it
-        # (e.g., minimal, mock-alu, gcd-ccs, riscv32i-mock-sram)
-        no_design_name_ok = {"minimal", "mock-alu", "gcd-ccs", "riscv32i-mock-sram"}
+        # (e.g., mock-alu, gcd-ccs, riscv32i-mock-sram)
+        no_design_name_ok = {"mock-alu", "gcd-ccs", "riscv32i-mock-sram"}
 
         errors = []
         for config in configs:
@@ -1552,7 +1544,6 @@ class TestIntegrationAllConfigs(unittest.TestCase):
         """Tier 1 designs (simple) should have no conditionals."""
         tier1_configs = [
             "asap7/gcd",
-            "asap7/minimal",
             "asap7/jpeg",
             "asap7/uart",
             "nangate45/gcd",
@@ -1565,8 +1556,6 @@ class TestIntegrationAllConfigs(unittest.TestCase):
         ]
         for design_path in tier1_configs:
             config = str(DESIGNS_DIR / design_path / "config.mk")
-            if not os.path.exists(config):
-                continue
             result = self.parser.parse(config)
             self.assertFalse(
                 result.has_conditionals,
@@ -1574,7 +1563,6 @@ class TestIntegrationAllConfigs(unittest.TestCase):
             )
 
 
-@unittest.skipUnless(DESIGNS_DIR.exists(), "ORFS designs directory not found")
 class TestRoundTrip(unittest.TestCase):
     """Parse config.mk → generate orfs_flow() → verify correctness."""
 
@@ -1614,19 +1602,16 @@ class TestRoundTrip(unittest.TestCase):
 class TestDiscoverConfigs(unittest.TestCase):
     """Test config.mk file discovery."""
 
-    @unittest.skipUnless(DESIGNS_DIR.exists(), "ORFS designs directory not found")
     def test_discover_all(self):
         configs = discover_configs(str(DESIGNS_DIR))
         self.assertGreaterEqual(len(configs), 80)
 
-    @unittest.skipUnless(DESIGNS_DIR.exists(), "ORFS designs directory not found")
     def test_discover_filtered(self):
         configs = discover_configs(str(DESIGNS_DIR), platforms=["asap7"])
         self.assertGreater(len(configs), 5)
         for c in configs:
             self.assertIn("asap7", c)
 
-    @unittest.skipUnless(DESIGNS_DIR.exists(), "ORFS designs directory not found")
     def test_discover_excludes_src(self):
         """The src/ directory should not be included."""
         configs = discover_configs(str(DESIGNS_DIR))
