@@ -4,7 +4,9 @@
 Replaces real Yosys with a seconds-fast linter that:
 - Parses Verilog source for module structure (canonicalization)
 - Estimates cell counts and area (synthesis)
-- Creates all expected output files (netlist, synth_stat.txt, mem.json)
+- Writes the outputs the synthesis scripts ask for (write_verilog,
+  write_rtlil, write_json, ...); an error or a missing script fails the
+  run, as it does in yosys
 """
 
 import os
@@ -36,8 +38,8 @@ def parse_yosys_args(argv):
     """Parse yosys command-line arguments.
 
     Returns (commands_list, script_files, verilog_files, flags).
-    - commands_list: list of -c/-p command strings to execute
-    - script_files: list of -s script files to execute
+    - commands_list: list of -p command strings to execute
+    - script_files: list of -c/-s script files to execute
     - verilog_files: positional Verilog files
     - flags: dict of parsed flags
     """
@@ -53,9 +55,11 @@ def parse_yosys_args(argv):
         elif arg in ("-h", "-help", "--help"):
             flags["help"] = True
         elif arg == "-c":
+            # yosys -c <tcl_scriptfile>: ORFS's synth.sh runs every
+            # synthesis script this way.
             i += 1
             if i < len(argv):
-                commands.append(argv[i])
+                scripts.append(argv[i])
         elif arg == "-p":
             i += 1
             if i < len(argv):
@@ -111,57 +115,25 @@ def main(argv=None):
         if d and d != ".":
             os.makedirs(d, exist_ok=True)
 
-    # Execute -c commands (TCL)
+    # Execute -c commands, then -s scripts (TCL). An error stops the run
+    # with a nonzero exit, as yosys's does; nothing is made up in place of
+    # an output the scripts did not write.
     for cmd in commands:
         try:
             interp.eval(cmd)
         except Exception as e:
-            print(f"mock-yosys: error in command: {e}", file=sys.stderr)
+            print(f"mock-yosys: ERROR: in command: {e}", file=sys.stderr)
+            return 1
 
-    # Execute -s script files
     for script in scripts:
-        if os.path.isfile(script):
-            try:
-                interp.eval_file(script)
-            except Exception as e:
-                print(f"mock-yosys: error in {script}: {e}", file=sys.stderr)
-
-    # Create fallback outputs if TCL execution didn't
-    results_dir = os.environ.get("RESULTS_DIR", "")
-    design = os.environ.get("DESIGN_NAME", "mock")
-    if results_dir:
-        state = yosys_commands.get_state()
-
-        # If TCL execution didn't parse any verilog, try parsing VERILOG_FILES
-        if not state.modules:
-            vfiles = os.environ.get("VERILOG_FILES", "").split()
-            for vf in vfiles:
-                if os.path.isfile(vf):
-                    with open(vf) as f:
-                        parsed = yosys_commands.parse_verilog(f.read())
-                    state.modules.update(parsed)
-
-        # Build RTLIL from all parsed modules (not just the top)
-        if state.modules:
-            rtlil_content = "# Mock RTLIL\n"
-            for name, info in state.modules.items():
-                rtlil_content += f"module \\{name}\n"
-                for port in info.get("ports", []):
-                    rtlil_content += f"  wire \\{port}\n"
-                rtlil_content += "end\n"
-        else:
-            rtlil_content = f"# Mock RTLIL\nmodule \\{design}\nend\n"
-
-        for name_f, content in [
-            ("1_2_yosys.v", f"module {design}(); endmodule\n"),
-            ("1_1_yosys_canonicalize.rtlil", rtlil_content),
-            ("mem.json", "{}\n"),
-        ]:
-            path = os.path.join(results_dir, name_f)
-            if not os.path.exists(path):
-                os.makedirs(results_dir, exist_ok=True)
-                with open(path, "w") as f:
-                    f.write(content)
+        if not os.path.isfile(script):
+            print(f"mock-yosys: ERROR: no such script: {script}", file=sys.stderr)
+            return 1
+        try:
+            interp.eval_file(script)
+        except Exception as e:
+            print(f"mock-yosys: ERROR: in {script}: {e}", file=sys.stderr)
+            return 1
 
     return 0
 

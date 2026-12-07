@@ -2191,6 +2191,7 @@ py_test(
     srcs = ["yosys_commands_test_wrapper.py"],
     data = [
         "//mock/openroad/src/bin:tcl_interpreter.py",
+        "//mock/yosys/src/bin:yosys.py",
         "//mock/yosys/src/bin:yosys_commands.py",
         "//mock/yosys/src/bin:yosys_commands_test.py",
     ],

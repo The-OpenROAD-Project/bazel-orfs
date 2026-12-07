@@ -234,15 +234,9 @@ class TclInterpreter:
         while i < n:
             c = script[i]
             if c == "\\":
-                parts.append(script[start:i])
-                if i + 1 < n:
-                    escaped, i = self._parse_backslash(script, i)
-                    parts.append(escaped)
-                    start = i
-                    continue
-                else:
-                    i += 1
-                    start = i
+                # Kept verbatim: _substitute resolves the escape, once.
+                # Resolving it here too turned \$x into a variable read.
+                i += 2
             elif c == '"':
                 parts.append(script[start:i])
                 return "".join(parts), i + 1
@@ -273,17 +267,10 @@ class TclInterpreter:
             elif c in " \t\n;" and bracket_depth == 0:
                 break
             elif c == "\\" and bracket_depth == 0:
-                parts.append(script[start:i])
-                if i + 1 < n:
-                    if script[i + 1] == "\n":
-                        break
-                    escaped, i = self._parse_backslash(script, i)
-                    parts.append(escaped)
-                    start = i
-                    continue
-                else:
-                    i += 1
-                    start = i
+                if i + 1 < n and script[i + 1] == "\n":
+                    break
+                # Kept verbatim: _substitute resolves the escape, once.
+                i += 2
             else:
                 i += 1
         parts.append(script[start:i])
