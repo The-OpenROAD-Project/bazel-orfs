@@ -766,7 +766,7 @@ def flat_flow_table(rows, runs):
             (
                 f"{period:,}"
                 if period is not None
-                else "not reached: " + r.get("stopped", "")
+                else "not reached: " + r.get("stopped", "").replace("|", "\\|")
             ),
             f"{r['wns_ps']:+,}" if "wns_ps" in r else "",
             r["macro_placement"],

@@ -454,6 +454,64 @@ bazelisk run //test/coremark_joule/designs/asap7/xiangshan:XSTile_flat_grt gui_g
 capture never executes a flow action, a miss is killed as it appears and
 the build carries on, so a laptop can ask in minutes.
 
+## The flat flow
+
+The same tile as one flow, no hardened block (`xiangshan_flat_flow`):
+one synthesis of the whole tile (`XSTile_flat_synth`), every variant
+below reusing it, then floorplan, timing- and routability-driven global
+placement (`<flow>_gpl_driven` fails a placement that ran without
+either), CTS and global route with run 39's repair. The period is the
+reg2reg period at global route, the SDC (1,800 ps) minus the worst
+reg2reg slack (`<flow>_kpi`), against run 39's hierarchical build.
+Utilization is standard cells plus macros over the core (1.053 mm² of
+standard cells and 0.859 mm² of macros, 338 of them).
+
+The variants differ in the die and in who places the macros:
+
+- `XSTile_flat`: ORFS's square die at `CORE_UTILIZATION` 18,
+  rtl_macro_placer.
+- `XSTile_flat_u30` .. `_u70`: square dies at 30 to 70 percent,
+  rtl_macro_placer.
+- `XSTile_flat_u60_loose`: 60 percent with rtl_macro_placer loosened:
+  no minimum channel between macros, one level of physical hierarchy.
+- `XSTile_flat_mpl_plan`: the planned parent's die and ports,
+  rtl_macro_placer.
+- `XSTile_flat_kit`: the kit's floorplan (kit/EXPORT.md, "Flat"): every
+  block's macros where its own run put them, on the planned parent's
+  die.
+- `XSTile_flat_c50` .. `_c75`: the kit's floorplan compacted
+  (`kit/compact.py`): each block's macros in their relative positions in
+  a region of their area plus the block's standard cells at
+  `PLACE_DENSITY`, the blocks abutting in the plan's two rows, the
+  register files on the bottom row's skyline, the core from the
+  utilization. `flat_kit_place.tcl` stops the floorplan unless every
+  macro is placed once, FIXED, inside the core and overlapping none.
+
+<!-- kpi-flat-flow begin: written by kpi.py -->
+| flow | date | die (um) | mm² | util | SDC | reg2reg period | WNS | macros | legal | floorplan h / GB | place h / GB | cts h / GB | grt h / GB | worst reg2reg path | against |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `XSTile_flat` | 2026-12-07 | 3,263 x 3,263 | 10.65 | 0.18 | 1,800 | 2,601 | -801 | rtl_macro_placer | yes | 1.2 / 40.6 | 10.5 / 93.5 | 3.0 / 104.5 | 14.6 / 115.7 | `l2top/inner_l2cache/slices_0/directory/replacer_sram_opt.array/array_ext/RW0_rdata[6]` → `l2top/inner_l2cache/slices_0/directory/repl_state_s3[6]$_DFFE_PP0P_/D`: The L2 directory's replacement-state SRAM read into its stage-3 replacement-state register | run 39: parent 1,964, timed flat 1,937 |
+| `XSTile_flat_u30` | 2026-12-07 | 2,529 x 2,529 | 6.39 | 0.30 | 1,800 | not reached: floorplan, MPL-0008 at core.frontend/inner_bpu/sc (16 macros) |  | rtl_macro_placer | no | 0.9 / 36.9 |  |  |  |  | run 39: parent 1,964, timed flat 1,937 |
+| `XSTile_flat_u40` | 2026-12-07 | 2,190 x 2,190 | 4.80 | 0.40 | 1,800 | not reached: floorplan, MPL-0008 at core.frontend/inner_bpu/sc (16 macros) |  | rtl_macro_placer | no | 1.0 / 37.8 |  |  |  |  | run 39: parent 1,964, timed flat 1,937 |
+| `XSTile_flat_u50` | 2026-12-06 | 1,960 x 1,960 | 3.84 | 0.50 | 1,800 | not reached: floorplan, MPL-0008 at core.frontend/inner_bpu/sc (16 macros) |  | rtl_macro_placer | no | 0.7 / 37.8 |  |  |  |  | run 39: parent 1,964, timed flat 1,937 |
+| `XSTile_flat_u60` | 2026-12-06 | 1,789 x 1,789 | 3.20 | 0.60 | 1,800 | not reached: floorplan, MPL-0008 at core.frontend/inner_bpu/sc (16 macros) |  | rtl_macro_placer | no | 0.8 / 37.8 |  |  |  |  | run 39: parent 1,964, timed flat 1,937 |
+| `XSTile_flat_u70` | 2026-12-07 | 1,657 x 1,657 | 2.74 | 0.70 | 1,800 | not reached: floorplan, MPL-0008 at core.frontend/inner_bpu/mbtb\|\|commonHR (40 macros) |  | rtl_macro_placer | no | 0.8 / 37.8 |  |  |  |  | run 39: parent 1,964, timed flat 1,937 |
+| `XSTile_flat_mpl_plan` | 2026-12-07 | 2,068 x 2,648 | 5.48 | 0.35 | 1,800 | not reached: floorplan, MPL-0008 at core.frontend/inner_bpu/sc (16 macros) |  | rtl_macro_placer | no | 0.7 / 37.8 |  |  |  |  | run 39: parent 1,964, timed flat 1,937 |
+| `XSTile_flat_c50` | 2026-12-07 | 1,967 x 1,952 | 3.84 | 0.50 | 1,800 | not reached: floorplan only (legal) |  | the kit's, compacted | yes | 0.6 / 37.8 |  |  |  |  | run 39: parent 1,964, timed flat 1,937 |
+| `XSTile_flat_c60` | 2026-12-07 | 1,790 x 1,789 | 3.20 | 0.60 | 1,800 | not reached: floorplan only (legal) |  | the kit's, compacted | yes | 0.6 / 37.8 |  |  |  |  | run 39: parent 1,964, timed flat 1,937 |
+| `XSTile_flat_c70` | 2026-12-07 | 1,608 x 1,708 | 2.75 | 0.70 | 1,800 | not reached: floorplan only (legal) |  | the kit's, compacted | yes | 0.6 / 37.8 |  |  |  |  | run 39: parent 1,964, timed flat 1,937 |
+| `XSTile_flat_c75` | 2026-12-07 | 1,739 x 1,474 | 2.56 | 0.75 | 1,800 | not reached: floorplan only (legal) |  | the kit's, compacted | yes | 0.6 / 37.8 |  |  |  |  | run 39: parent 1,964, timed flat 1,937 |
+| `XSTile_flat_u60_loose` | 2026-12-07 | 1,789 x 1,789 | 3.20 | 0.60 | 1,800 | not reached: floorplan only (legal) |  | rtl_macro_placer, RTLMP_MAX_LEVEL 1, no minimum channel | yes | 0.7 / 37.8 |  |  |  |  | run 39: parent 1,964, timed flat 1,937 |
+<!-- kpi-flat-flow end -->
+
+rtl_macro_placer, as the flow sets it, places the 338 macros legally only
+on the 0.18 die: on every smaller one, the planned die among them, it
+stops with MPL-0008 in a small BPU cluster (`sc`, 16 macros; `mbtb`, 40
+at 0.70), never in the big ones. With one level of physical hierarchy
+and no minimum channel it places them at 0.60. The kit's floorplan,
+compacted, is legal at every utilization tried, up to 0.75: 2.55 mm² of
+core, 47 % of the planned die and 24 % of `XSTile_flat`'s.
+
 ## Where the period is
 
 Run 21, the single top's last build, is 2,206 ps at global route, set by
