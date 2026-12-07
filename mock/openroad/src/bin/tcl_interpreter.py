@@ -719,13 +719,25 @@ class TclInterpreter:
         return str(self._eval_expr(expr_str))
 
     def _cmd_return(self, interp, args):
-        value = args[0] if args else ""
-        # Handle -code option
-        if len(args) >= 2 and args[0] == "-code":
-            code = args[1]
-            value = args[2] if len(args) > 2 else ""
-            if code == "error":
-                raise TclError(value)
+        # return ?-code code? ?-level n? ?-options dict? ?value?
+        code = "ok"
+        i = 0
+        while i + 1 < len(args) and args[i] in ("-code", "-level", "-options"):
+            if args[i] == "-code":
+                code = args[i + 1]
+            elif args[i] == "-options":
+                opts = self._parse_list(args[i + 1])
+                for k, v in zip(opts[::2], opts[1::2]):
+                    if k == "-code":
+                        code = v
+            i += 2
+        value = args[i] if i < len(args) else ""
+        if code in ("error", "1"):
+            raise TclError(value)
+        if code in ("break", "3"):
+            raise TclBreak()
+        if code in ("continue", "4"):
+            raise TclContinue()
         raise TclReturn(value)
 
     def _cmd_break(self, interp, args):
@@ -748,26 +760,30 @@ class TclInterpreter:
 
     def _cmd_catch(self, interp, args):
         if len(args) < 1:
-            raise TclError('wrong # args: should be "catch script ?resultVar?"')
+            raise TclError(
+                'wrong # args: should be "catch script ?resultVar? ?optionsVar?"'
+            )
         script = args[0]
         result_var = args[1] if len(args) > 1 else None
+        options_var = args[2] if len(args) > 2 else None
         try:
             result = self._eval_script(script)
-            if result_var:
-                self.variables[result_var] = result
-            return "0"
+            code, value = 0, result
         except TclError as e:
-            if result_var:
-                self.variables[result_var] = str(e)
-            return "1"
+            code, value = 1, str(e)
         except TclReturn as e:
-            if result_var:
-                self.variables[result_var] = e.value
-            return "2"
-        except Exception as e:
-            if result_var:
-                self.variables[result_var] = str(e)
-            return "1"
+            code, value = 2, e.value
+        except TclBreak:
+            code, value = 3, ""
+        except TclContinue:
+            code, value = 4, ""
+        # Only Tcl errors are caught: a Python exception is a bug in this
+        # mock and must crash with its traceback, not pass for a Tcl error.
+        if result_var:
+            self.variables[result_var] = value
+        if options_var:
+            self.variables[options_var] = f"-code {code} -level 0"
+        return str(code)
 
     def _cmd_error(self, interp, args):
         if len(args) < 1:
@@ -1666,7 +1682,48 @@ class TclInterpreter:
     def _eval_expr(self, expr_str):
         """Evaluate a TCL expression. Returns result as appropriate Python type."""
         # First, substitute variables and commands
-        return self._eval_substituted_expr(self._substitute(expr_str))
+        return self._eval_substituted_expr(self._substitute_expr(expr_str))
+
+    @staticmethod
+    def _expr_operand(value):
+        """A substituted value as one expr operand.
+
+        In Tcl, $x inside expr is one operand whatever it holds; spliced in
+        as text, an empty value vanished ($x ne "" became ` != ""`) and a
+        value with spaces became several tokens. Numbers stay bare, anything
+        else becomes a quoted string literal.
+        """
+        try:
+            float(value)
+            return value
+        except ValueError:
+            escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+            return f'"{escaped}"'
+
+    def _substitute_expr(self, word):
+        """_substitute for expr: each $var and [cmd] is one operand."""
+        result = []
+        i = 0
+        n = len(word)
+        while i < n:
+            c = word[i]
+            if c == "$":
+                val, i = self._subst_variable(word, i)
+                result.append(self._expr_operand(val))
+            elif c == "[":
+                val, i = self._subst_command(word, i)
+                result.append(self._expr_operand(val))
+            elif c == "\\":
+                if i + 1 < n:
+                    escaped, i = self._parse_backslash(word, i)
+                    result.append(escaped)
+                else:
+                    result.append("\\")
+                    i += 1
+            else:
+                result.append(c)
+                i += 1
+        return "".join(result)
 
     @staticmethod
     def _quote_bare_words(s):

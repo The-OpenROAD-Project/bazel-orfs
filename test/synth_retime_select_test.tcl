@@ -2,10 +2,6 @@
 # the fixture, with abc replaced by a recorder of what it would retime.
 yosys -import
 
-proc env_var_exists_and_non_empty { name } {
-  return [expr { [info exists ::env($name)] && $::env($name) ne "" }]
-}
-
 proc abc { args } {
   set ::retimed [lsort [split [string trim [tee -q -s result.string select -list-mod]] "\n"]]
 }
@@ -14,7 +10,7 @@ set fid [open $::env(SYNTH_TCL) r]
 set block ""
 set found 0
 while { [gets $fid line] >= 0 } {
-  if { !$found && $line ne "if \{ \[env_var_exists_and_non_empty SYNTH_RETIME_MODULES\] \} \{" } {
+  if { !$found && $line ne "if \{ \$::env(SYNTH_RETIME_MODULES) ne \"\" \} \{" } {
     continue
   }
   set found 1
