@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Unit tests for fix_lint.py."""
 
+import io
 import os
 import shutil
 import subprocess
@@ -191,20 +192,31 @@ class TestRunBlack(unittest.TestCase):
             self.assertEqual(f.read(), 'x = {"a": 1, "b": 2}\n')
 
 
+def _completed(returncode, stdout=b"", stderr=b""):
+    return subprocess.CompletedProcess([], returncode, stdout, stderr)
+
+
 class TestGetMergeBase(unittest.TestCase):
     @mock.patch(
-        "fix_lint.subprocess.check_output",
-        return_value=b"abc123\n",
+        "fix_lint.subprocess.run",
+        return_value=_completed(0, b"abc123\n"),
     )
     def test_returns_merge_base(self, _):
         self.assertEqual(fix_lint.get_merge_base(), "abc123")
 
     @mock.patch(
-        "fix_lint.subprocess.check_output",
-        side_effect=subprocess.CalledProcessError(1, "git"),
+        "fix_lint.subprocess.run",
+        return_value=_completed(
+            128, stderr=b"fatal: Not a valid object name origin/main"
+        ),
     )
-    def test_fallback_on_error(self, _):
-        self.assertEqual(fix_lint.get_merge_base(), "HEAD~1")
+    def test_error_exits(self, _):
+        # No guess at a base (HEAD~1 linted only the last commit).
+        with mock.patch("sys.stderr", new_callable=io.StringIO) as err:
+            with self.assertRaises(SystemExit) as cm:
+                fix_lint.get_merge_base()
+        self.assertEqual(cm.exception.code, 1)
+        self.assertIn("Not a valid object name origin/main", err.getvalue())
 
 
 def git_repo():
@@ -249,8 +261,8 @@ class TestChangedFiles(unittest.TestCase):
         self.assertEqual(files, ["untracked.bzl"])
 
     @mock.patch(
-        "fix_lint.subprocess.check_output",
-        return_value=b"a.bzl\nBUILD\n",
+        "fix_lint.subprocess.run",
+        return_value=_completed(0, b"a.bzl\nBUILD\n"),
     )
     def test_returns_changed_files(self, _):
         self.assertEqual(
@@ -259,11 +271,15 @@ class TestChangedFiles(unittest.TestCase):
         )
 
     @mock.patch(
-        "fix_lint.subprocess.check_output",
-        side_effect=subprocess.CalledProcessError(1, "git"),
+        "fix_lint.subprocess.run",
+        return_value=_completed(128, stderr=b"fatal: bad revision 'abc'"),
     )
-    def test_returns_empty_on_error(self, _):
-        self.assertEqual(fix_lint.changed_files("abc", "*.bzl"), [])
+    def test_error_exits(self, _):
+        # Not an empty list: that formatted nothing and passed.
+        with mock.patch("sys.stderr", new_callable=io.StringIO):
+            with self.assertRaises(SystemExit) as cm:
+                fix_lint.changed_files("abc", "*.bzl")
+        self.assertEqual(cm.exception.code, 1)
 
 
 if __name__ == "__main__":

@@ -59,19 +59,29 @@ def find_buildifier(runfiles=None):
     sys.exit(1)
 
 
+def git_output(command):
+    """stdout of a git command; a failure exits, with git's own message.
+
+    fix_lint formats what changed since origin/main. When git cannot say
+    what that is (no origin/main fetched, not a repository), linting a
+    guess -- the last commit, or nothing -- passes a tree whose changes
+    were never looked at.
+    """
+    result = subprocess.run(command, capture_output=True)
+    if result.returncode != 0:
+        print(
+            f"error: {' '.join(command)} failed: "
+            f"{result.stderr.decode().strip()}\n"
+            "fix_lint needs origin/main: git fetch origin main",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    return result.stdout.decode()
+
+
 def get_merge_base():
     """Find the merge base between origin/main and HEAD."""
-    try:
-        return (
-            subprocess.check_output(
-                ["git", "merge-base", "origin/main", "HEAD"],
-                stderr=subprocess.DEVNULL,
-            )
-            .decode()
-            .strip()
-        )
-    except subprocess.CalledProcessError:
-        return "HEAD~1"
+    return git_output(["git", "merge-base", "origin/main", "HEAD"]).strip()
 
 
 def load_bazelignore(path=".bazelignore"):
@@ -111,14 +121,8 @@ def changed_files(merge_base, *pathspecs):
         ["git", "diff", "--name-only", "--diff-filter=d", merge_base, "--"],
         ["git", "ls-files", "--others", "--exclude-standard", "--"],
     ):
-        try:
-            out = subprocess.check_output(
-                command + list(pathspecs),
-                stderr=subprocess.DEVNULL,
-            )
-        except subprocess.CalledProcessError:
-            continue
-        files += [f for f in out.decode().splitlines() if f and f not in files]
+        out = git_output(command + list(pathspecs))
+        files += [f for f in out.splitlines() if f and f not in files]
     return files
 
 
