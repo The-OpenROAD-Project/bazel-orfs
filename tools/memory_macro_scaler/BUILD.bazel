@@ -3,7 +3,10 @@ load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
 py_library(
     name = "memory_macro_scaler_lib",
     srcs = ["memory_macro_scaler.py"],
+    # The committed sweep, folded into the fit at import.
+    data = ["//tools/memory_macro_scaler/characterization:asap7_sweep.yaml"],
     imports = ["."],
+    deps = ["@bazel-orfs-pip//pyyaml"],
 )
 
 py_binary(
