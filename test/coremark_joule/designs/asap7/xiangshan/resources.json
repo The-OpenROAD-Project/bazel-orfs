@@ -153,27 +153,27 @@
       }
     },
     "XSTile_flat": {
-      "source": "estimated",
+      "source": "measured",
       "stages": {
-        "synth": {
-          "minutes": 120,
-          "peak_gb": 10
+        "cts": {
+          "minutes": 178.2,
+          "peak_gb": 104.5
         },
         "floorplan": {
-          "minutes": 60,
-          "peak_gb": 45
-        },
-        "place": {
-          "minutes": 300,
-          "peak_gb": 80
-        },
-        "cts": {
-          "minutes": 180,
-          "peak_gb": 50
+          "minutes": 69.1,
+          "peak_gb": 40.6
         },
         "grt": {
-          "minutes": 480,
-          "peak_gb": 130
+          "minutes": 876.1,
+          "peak_gb": 115.7
+        },
+        "place": {
+          "minutes": 627.3,
+          "peak_gb": 93.5
+        },
+        "synth": {
+          "minutes": 75.6,
+          "peak_gb": 9.2
         }
       }
     },
@@ -321,6 +321,90 @@
         "grt": {
           "minutes": 480,
           "peak_gb": 130
+        }
+      }
+    },
+    "XSTile_flat_c50": {
+      "source": "estimated",
+      "stages": {
+        "cts": {
+          "minutes": 178.2,
+          "peak_gb": 104.5
+        },
+        "floorplan": {
+          "minutes": 69.1,
+          "peak_gb": 40.6
+        },
+        "grt": {
+          "minutes": 876.1,
+          "peak_gb": 115.7
+        },
+        "place": {
+          "minutes": 627.3,
+          "peak_gb": 93.5
+        }
+      }
+    },
+    "XSTile_flat_c60": {
+      "source": "estimated",
+      "stages": {
+        "cts": {
+          "minutes": 178.2,
+          "peak_gb": 104.5
+        },
+        "floorplan": {
+          "minutes": 69.1,
+          "peak_gb": 40.6
+        },
+        "grt": {
+          "minutes": 876.1,
+          "peak_gb": 115.7
+        },
+        "place": {
+          "minutes": 627.3,
+          "peak_gb": 93.5
+        }
+      }
+    },
+    "XSTile_flat_c70": {
+      "source": "estimated",
+      "stages": {
+        "cts": {
+          "minutes": 178.2,
+          "peak_gb": 104.5
+        },
+        "floorplan": {
+          "minutes": 69.1,
+          "peak_gb": 40.6
+        },
+        "grt": {
+          "minutes": 876.1,
+          "peak_gb": 115.7
+        },
+        "place": {
+          "minutes": 627.3,
+          "peak_gb": 93.5
+        }
+      }
+    },
+    "XSTile_flat_c75": {
+      "source": "estimated",
+      "stages": {
+        "cts": {
+          "minutes": 178.2,
+          "peak_gb": 104.5
+        },
+        "floorplan": {
+          "minutes": 69.1,
+          "peak_gb": 40.6
+        },
+        "grt": {
+          "minutes": 876.1,
+          "peak_gb": 115.7
+        },
+        "place": {
+          "minutes": 627.3,
+          "peak_gb": 93.5
         }
       }
     }

@@ -8,6 +8,7 @@ package(default_visibility = ["//test/coremark_joule/designs/asap7/xiangshan:__p
 
 exports_files([
     "EXPORT.md",
+    "block_cells.tcl",
     "block_macros.tcl",
     "blocks.json",
     "clock_boundary.svg",
@@ -156,6 +157,32 @@ py_test(
     ],
     imports = ["."],
     main = "flat_macros_test.py",
+)
+
+# the kit's flat floorplan compacted onto the die a utilization allows
+# (xiangshan.bzl, _flat_compact_macros)
+py_binary(
+    name = "compact",
+    srcs = [
+        "compact.py",
+        "flat_macros.py",
+        "snapshot.py",
+    ],
+    imports = ["."],
+    main = "compact.py",
+)
+
+py_test(
+    name = "compact_test",
+    size = "small",
+    srcs = [
+        "compact.py",
+        "compact_test.py",
+        "flat_macros.py",
+        "snapshot.py",
+    ],
+    imports = ["."],
+    main = "compact_test.py",
 )
 
 py_binary(

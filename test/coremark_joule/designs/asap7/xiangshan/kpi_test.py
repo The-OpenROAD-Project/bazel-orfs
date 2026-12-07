@@ -93,6 +93,8 @@ class FlatFlowTest(unittest.TestCase):
             {
                 "flow": "XSTile_flat",
                 "date": "2026-12-06",
+                "die_um": [3263.2, 3263.2],
+                "utilization": 0.18,
                 "sdc_ps": 1800,
                 "period_ps": 2100,
                 "wns_ps": -300,
@@ -112,10 +114,14 @@ class FlatFlowTest(unittest.TestCase):
             },
         ]
         text = kpi.flat_flow_table(rows, runs)
-        self.assertIn("| `XSTile_flat` | 2026-12-06 | 1,800 | 2,100 | -300 |", text)
+        self.assertIn(
+            "| `XSTile_flat` | 2026-12-06 | 3,263 x 3,263 | 10.65 | 0.18 | 1,800 | 2,100 | -300 |",
+            text,
+        )
         self.assertIn("| 8.0 / 130 |", text)
         self.assertIn("run 1: parent 1,964, timed flat 1,937", text)
         self.assertIn("not reached: floorplan", text)
+        self.assertIn("| `XSTile_flat_kit` | 2026-12-07 |  |  |  | 1,800 |", text)
         self.assertIsNone(kpi.flat_flow_table([], runs))
 
 
