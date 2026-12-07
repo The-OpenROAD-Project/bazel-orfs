@@ -15,8 +15,43 @@
 #
 #   all MATCH    -> yosys-only false positive, ignore.
 #   any DIFFER   -> real bazel-vs-make OpenROAD divergence, investigate.
+#   any MISSING  -> a stage neither side wrote: nothing was compared, an
+#                   error, never a MATCH.
+#
+# A failed `make finish` is an error too: the stages it did not write
+# would read as DIFFER, which is not a divergence.
 
 set -e -u -o pipefail
+
+ODB_STAGES="1_synth.odb 2_floorplan.odb 3_place.odb 4_cts.odb 5_1_grt.odb 5_route.odb 6_final.odb"
+
+# The .odb SHA table of two results directories. Returns 0 when every
+# stage MATCHes, 1 when one DIFFERs, 3 when one is MISSING on both
+# sides (a wrong results path, a flow that never ran).
+compare_odbs() {
+    local bazel_res=$1 make_res=$2 f bs ms tag status=0
+    printf '%-22s  %-18s  %-18s  %s\n' stage bazel make outcome
+    for f in $ODB_STAGES; do
+        bs=$(sha256sum "$bazel_res/$f" 2>/dev/null | cut -c1-16 || true)
+        ms=$(sha256sum "$make_res/$f"  2>/dev/null | cut -c1-16 || true)
+        if [[ -z "$bs" && -z "$ms" ]]; then
+            tag=MISSING
+            status=3
+        elif [[ "$bs" == "$ms" ]]; then
+            tag=MATCH
+        else
+            tag=DIFFER
+            [[ $status -eq 3 ]] || status=1
+        fi
+        printf '%-22s  %-18s  %-18s  %s\n' "$f" "${bs:--}" "${ms:--}" "$tag"
+    done
+    return $status
+}
+
+# Sourced by test/odb_compare_test.sh for compare_odbs alone.
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
+    return 0
+fi
 
 if [[ $# -ne 1 ]]; then
     echo "usage: bazelisk run //:yosys-check <test-label>" >&2
@@ -108,41 +143,40 @@ trap 'rm -f "$BAZEL_NETLIST"' EXIT
 cp --no-preserve=mode "$BAZEL_NETLIST_RO" "$BAZEL_NETLIST"
 
 echo "==> make clean_all + finish with bazel netlist (SYNTH_NETLIST_FILES)"
-# Run make in a subshell that tolerates non-zero exit codes: only the
-# per-stage .odb SHAs are compared, and a stage that fails shows up as
-# DIFFER or skip in the table below.
 ( cd flow \
-  && make clean_all DESIGN_CONFIG="designs/$PLAT/$DESIGN/config.mk" ) || true
+  && make clean_all DESIGN_CONFIG="designs/$PLAT/$DESIGN/config.mk" )
+# A failed make still leaves the stages it wrote to compare, so the table
+# is printed; the verdict below is then an error, not a divergence.
+make_status=0
 ( cd flow \
   && make finish DESIGN_CONFIG="designs/$PLAT/$DESIGN/config.mk" \
-                 SYNTH_NETLIST_FILES="$BAZEL_NETLIST" ) || true
+                 SYNTH_NETLIST_FILES="$BAZEL_NETLIST" ) || make_status=$?
 
 echo ""
 echo "==> .odb SHA matrix (bazel vs make, same netlist)"
-printf '%-22s  %-18s  %-18s  %s\n' stage bazel make outcome
-all_match=1
-for f in 1_synth.odb 2_floorplan.odb 3_place.odb 4_cts.odb \
-         5_1_grt.odb 5_route.odb 6_final.odb; do
-    bs=$(sha256sum "$BAZEL_RES/$f" 2>/dev/null | cut -c1-16 || true)
-    ms=$(sha256sum "$MAKE_RES/$f"  2>/dev/null | cut -c1-16 || true)
-    if [[ -n "$bs" && "$bs" == "$ms" ]]; then
-        tag=MATCH
-    elif [[ -z "$bs" && -z "$ms" ]]; then
-        tag=skip
-    else
-        tag=DIFFER
-        all_match=0
-    fi
-    printf '%-22s  %-18s  %-18s  %s\n' "$f" "${bs:--}" "${ms:--}" "$tag"
-done
+compare_status=0
+compare_odbs "$BAZEL_RES" "$MAKE_RES" || compare_status=$?
 
 echo ""
-if [[ $all_match -eq 1 ]]; then
-    echo "yosys-check: all stages MATCH -> a bazel-vs-make difference (if any) is"
-    echo "             yosys-environment drift; OpenROAD is deterministic."
-    exit 0
-else
-    echo "yosys-check: some stages DIFFER -> bazel-vs-make OpenROAD divergence."
-    echo "             Investigate compile flags, abc version, etc."
+if [[ $make_status -ne 0 ]]; then
+    echo "yosys-check: make finish failed (exit $make_status); the stages it did" >&2
+    echo "             not write are not a divergence. Fix the make run first." >&2
     exit 1
 fi
+case $compare_status in
+    0)
+        echo "yosys-check: all stages MATCH -> a bazel-vs-make difference (if any) is"
+        echo "             yosys-environment drift; OpenROAD is deterministic."
+        exit 0
+        ;;
+    3)
+        echo "yosys-check: a stage is MISSING on both sides -> nothing was compared" >&2
+        echo "             there; check $BAZEL_RES and $MAKE_RES." >&2
+        exit 1
+        ;;
+    *)
+        echo "yosys-check: some stages DIFFER -> bazel-vs-make OpenROAD divergence."
+        echo "             Investigate compile flags, abc version, etc."
+        exit 1
+        ;;
+esac

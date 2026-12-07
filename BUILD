@@ -32,6 +32,8 @@ exports_files([
     "keep_report.py",
     "log_timestamps.py",
     "make.tpl",
+    # Sourced by //test:odb_compare_test for compare_odbs.
+    "make-yosys-netlist.sh",
     "mock_area.tcl",
     "mock_pins.tcl",
     "open_blend.sh",
@@ -57,6 +59,7 @@ exports_files([
     "synth_keep.tcl",
     "synth_keep_costs.tcl",
     "synth_partition.sh",
+    "yosys-check.sh",
     "synth_passes.py",
     "synth_searches.py",
     "synth_slice_memories.tcl",

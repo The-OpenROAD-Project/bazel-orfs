@@ -3571,3 +3571,15 @@ py_test(
     "lb_32x128_keep_top_global",
     "lb_32x128_keep_top_slices",
 ]]
+
+# //:yosys-check and //:make-yosys-netlist: a stage missing on both
+# sides fails the comparison, never a MATCH.
+sh_test(
+    name = "odb_compare_test",
+    size = "small",
+    srcs = ["odb_compare_test.sh"],
+    data = [
+        "//:make-yosys-netlist.sh",
+        "//:yosys-check.sh",
+    ],
+)
