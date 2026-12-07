@@ -130,6 +130,9 @@ The most expensive diagnoses are of failures that say nothing: the build is gree
 - **A monitor that never fires.** `pgrep -f` with a pattern that also appears in the monitor's own command line always finds a match, so "wait until it is gone" waits forever. Before trusting a detector overnight, try it against a running and a finished run.
 - **An edited tree under a running build.** Bazel reads sources from the checkout while actions run, and a checkout, stash or edit there fails actions hours in. Keep other work in a separate `git worktree` while a long build runs.
 - **An answer about another tree.** A daemon, report server or deployed tree answers about the tree it was started from (`odb-debug`'s `status`). Check the commit or file time it reports against the one being asked about.
+- **Fabricated output.** A step that writes an output it did not produce: a `touch`ed result, `{}` for a metrics file, a period of 0 for a design without a clock, a fallback netlist from a mock. The next step reads it as real. When an output looks plausible but small or round, find what wrote it.
+- **A test that never runs.** A `skipUnless` on a path that does not exist under Bazel, a `pytest.main()` whose status is thrown away, a test file nothing lists. Green says nothing about it. A new test is seen to fail once, against the bug it guards, before it is trusted.
+- **A comparison of nothing.** Two missing files compare equal; a check over an empty list passes. A comparison or a gate counts what it compared and fails when that is zero.
 
 When an investigation finds a silent guard or a swallowed error, make it loud in the same pull request as the diagnosis: turn the skip into an error, pass the exit status on, add the missing log line. A silent failure that is diagnosed and left silent will be paid for again.
 
