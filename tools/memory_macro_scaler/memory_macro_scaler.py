@@ -305,14 +305,20 @@ PORT_DELAY_FACTOR = {
 
 
 def _linear_regression(xs, ys):
-    """Return (a, b) minimizing sum((a + b*x_i - y_i)^2). Needs >= 2 points."""
+    """Return (a, b) minimizing sum((a + b*x_i - y_i)^2).
+
+    Needs two points at different x: with fewer, or all at one x, there
+    is no slope to fit, and a made-up one is not a model.
+    """
     n = len(xs)
+    if n < 2:
+        raise ValueError(f"a fit needs at least two data points, has {n}")
     mx = sum(xs) / n
     my = sum(ys) / n
     num = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
     den = sum((x - mx) ** 2 for x in xs)
     if den == 0:
-        return my, 0.0
+        raise ValueError(f"all {n} data points have the same size; no slope to fit")
     b = num / den
     a = my - b * mx
     return a, b
@@ -330,14 +336,10 @@ def _fit_area_model(data_points):
             y = math.log(area) - 2 * math.log(tech)  # area-per-tech^2
             xs.append(x)
             ys.append(y)
-        if len(xs) >= 2:
+        try:
             out[kind] = _linear_regression(xs, ys)
-        elif len(xs) == 1:
-            # Single point: slope = 1 (area ~ linear in bit-count), intercept
-            # fixed to the observation. Good enough as a fallback.
-            out[kind] = (ys[0] - xs[0], 1.0)
-        else:
-            out[kind] = (0.0, 1.0)
+        except ValueError as e:
+            raise ValueError(f"area model for {kind!r} memories: {e}") from e
     return out
 
 
@@ -345,24 +347,19 @@ def _load_sweep_yaml(path):
     """Append rows from a committed sweep-results YAML to MEMORY_DATA_POINTS.
 
     File format is documented in characterization/asap7_sweep.yaml.
-    Missing or empty files are silently skipped — the sweep runs
-    manual, and pre-sweep the YAML is a shell.
+    The file is committed, and `runs: []` is the sweep before any
+    results are harvested. A file that is missing or unreadable, a
+    document without a `runs:` list, or a run that does not match the
+    schema is an error naming it: dropped, it would leave the fit
+    without the numbers it was given.
     """
-    try:
-        import yaml
-    except ImportError:
-        return []
-    try:
-        raw = path.read_text()
-    except OSError:
-        return []
-    try:
-        doc = yaml.safe_load(raw) or {}
-    except Exception:
-        return []
-    runs = doc.get("runs") or []
+    import yaml
+
+    doc = yaml.safe_load(path.read_text())
+    if not isinstance(doc, dict) or not isinstance(doc.get("runs"), list):
+        raise ValueError(f"{path}: no `runs:` list")
     out = []
-    for r in runs:
+    for i, r in enumerate(doc["runs"]):
         try:
             out.append(
                 (
@@ -379,8 +376,8 @@ def _load_sweep_yaml(path):
                     ),
                 )
             )
-        except (KeyError, ValueError, TypeError):
-            continue
+        except (KeyError, ValueError, TypeError) as e:
+            raise ValueError(f"{path}: run {i}: {e!r}") from e
     return out
 
 

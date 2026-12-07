@@ -1487,5 +1487,64 @@ class TestBehavioralMacrosReadMode(unittest.TestCase):
             self.assertNotRegex(q_block, r"timing_type\s*:\s*combinational")
 
 
+class SweepAndFitFailLoudlyTest(unittest.TestCase):
+    """The sweep and the fit fail, naming the cause, rather than drop data."""
+
+    def _yaml(self, text):
+        d = Path(tempfile.mkdtemp())
+        p = d / "sweep.yaml"
+        p.write_text(textwrap.dedent(text))
+        return p
+
+    def test_committed_sweep_loads(self):
+        # The committed file is a data dependency and is read, not skipped.
+        self.assertTrue(mms._SWEEP_YAML.is_file(), mms._SWEEP_YAML)
+        self.assertIsInstance(mms._load_sweep_yaml(mms._SWEEP_YAML), list)
+
+    def test_empty_runs_is_the_empty_sweep(self):
+        self.assertEqual(mms._load_sweep_yaml(self._yaml("version: 1\nruns: []\n")), [])
+
+    def test_missing_file_fails(self):
+        with self.assertRaises(OSError):
+            mms._load_sweep_yaml(Path(tempfile.mkdtemp()) / "missing.yaml")
+
+    def test_no_runs_list_fails(self):
+        with self.assertRaisesRegex(ValueError, "no `runs:` list"):
+            mms._load_sweep_yaml(self._yaml("version: 1\n"))
+
+    def test_bad_run_fails(self):
+        path = self._yaml("""\
+            runs:
+              - {tech_nm: 7, rows: 8, bits: 8, ports_key: 1RW, kind: ff, area_um2: 1.0}
+              - {tech_nm: 7, rows: 8, bits: 8, ports_key: 1RW, kind: ff}
+            """)
+        with self.assertRaisesRegex(ValueError, r"run 1: KeyError\('area_um2'\)"):
+            mms._load_sweep_yaml(path)
+
+    def test_fit_needs_two_points(self):
+        one_ff = [(7, 8, 8, "1RW", "ff", 1.0, None)]
+        two_sram = [
+            (7, 8, 8, "1RW", "sram", 1.0, None),
+            (7, 16, 8, "1RW", "sram", 2.0, None),
+        ]
+        with self.assertRaisesRegex(
+            ValueError, "'ff' memories: .* two data points, has 1"
+        ):
+            mms._fit_area_model(one_ff + two_sram)
+        with self.assertRaisesRegex(
+            ValueError, "'ff' memories: .* two data points, has 0"
+        ):
+            mms._fit_area_model(two_sram)
+
+    def test_fit_needs_two_sizes(self):
+        same = [
+            (7, 8, 8, "1RW", kind, area, None)
+            for kind in ("ff", "sram")
+            for area in (1.0, 2.0)
+        ]
+        with self.assertRaisesRegex(ValueError, "same size; no slope"):
+            mms._fit_area_model(same)
+
+
 if __name__ == "__main__":
     unittest.main()
