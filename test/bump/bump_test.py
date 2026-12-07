@@ -809,6 +809,43 @@ class TestNetworkErrorHandling(unittest.TestCase):
                 os.unlink(tmp.name)
 
 
+class TestBumpWrapperFetch(unittest.TestCase):
+    """bump.py runs the bump_impl.py it fetched, or fails: no stale fallback."""
+
+    def _run(self, url):
+        import subprocess
+
+        d = tempfile.mkdtemp()
+        wrapper = os.path.join(d, "bump.py")
+        shutil.copyfile(
+            os.path.join(os.path.dirname(bump.__file__), "bump.py"), wrapper
+        )
+        marker = os.path.join(d, "stale_ran")
+        # The bump_impl.py beside the wrapper, as a consumer's pin has it.
+        with open(os.path.join(d, "bump_impl.py"), "w") as f:
+            f.write(f"open({marker!r}, 'w').close()\n")
+        env = dict(os.environ, BUMP_IMPL_URL=url)
+        result = subprocess.run(
+            [sys.executable, wrapper], env=env, capture_output=True, text=True
+        )
+        return result, os.path.exists(marker), d
+
+    def test_fetch_failure_fails(self):
+        result, stale_ran, d = self._run("file:///nonexistent/bump_impl.py")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertFalse(stale_ran, "ran the stale local bump_impl.py")
+        self.assertIn("BUMP_IMPL_URL=file://", result.stderr)
+
+    def test_explicit_file_url_runs(self):
+        d = tempfile.mkdtemp()
+        impl = os.path.join(d, "chosen_impl.py")
+        with open(impl, "w") as f:
+            f.write("import sys\nsys.exit(7)\n")
+        result, stale_ran, _ = self._run("file://" + impl)
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertFalse(stale_ran)
+
+
 class TestBazelOrfsArchiveOverride(unittest.TestCase):
     """bazel-orfs project bumping ORFS pinned via archive_override.
 

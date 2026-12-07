@@ -15,7 +15,8 @@ import tempfile
 def main():
     url = "https://raw.githubusercontent.com/The-OpenROAD-Project/bazel-orfs/main/bump_impl.py"
 
-    # Allow overriding the implementation URL for testing
+    # An explicit override of the implementation, for testing or offline:
+    # BUMP_IMPL_URL=file:///path/to/bump_impl.py runs that file.
     if "BUMP_IMPL_URL" in os.environ:
         url = os.environ["BUMP_IMPL_URL"]
 
@@ -24,18 +25,15 @@ def main():
         req = urllib.request.urlopen(url, timeout=15)
         script_content = req.read()
     except Exception as e:
-        print(f"Failed to fetch latest bump implementation: {e}", file=sys.stderr)
+        # No fallback to the bump_impl.py beside this file: it is the one
+        # the consumer pinned, the stale bumper this wrapper exists to
+        # avoid, and running it would rewrite MODULE.bazel with old rules.
         print(
-            "Fallback: Attempting to run local bump_impl.py if available...",
+            f"Failed to fetch latest bump implementation: {e}\n"
+            "Fix the network, or run a bump_impl.py you choose with\n"
+            "  BUMP_IMPL_URL=file:///<path>/bump_impl.py",
             file=sys.stderr,
         )
-        local_impl = os.path.join(
-            os.path.dirname(os.path.abspath(__file__)), "bump_impl.py"
-        )
-        if os.path.exists(local_impl):
-            sys.exit(
-                subprocess.run([sys.executable, local_impl] + sys.argv[1:]).returncode
-            )
         sys.exit(1)
 
     with tempfile.NamedTemporaryFile(suffix=".py", delete=False) as tf:
