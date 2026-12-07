@@ -1573,22 +1573,6 @@ NON_BCR_DEPS = [
 ]
 
 
-def read_bazel_orfs_overrides(bazel_orfs_module_path):
-    """Read git_override blocks from bazel-orfs's MODULE.bazel.
-
-    Returns dict of module_name -> (bazel_dep line, git_override block text).
-    """
-    with open(bazel_orfs_module_path) as f:
-        text = f.read()
-
-    overrides = {}
-    for name in NON_BCR_DEPS:
-        span = find_git_override_block(text, name)
-        if span:
-            overrides[name] = text[span[0] : span[1]]
-    return overrides
-
-
 # Patches bazel-orfs applies to a shared dependency live here in the
 # consumer's tree.  A separate directory from the consumer's own patches is
 # not cosmetic: the two sets can collide by name (both once carried a patch
@@ -1676,19 +1660,6 @@ def write_patches(workspace_dir, staged):
             )
 
 
-def rewrite_patch_labels(override_block):
-    """Point every patch label in a bazel-orfs override block at the local copy.
-
-    In bazel-orfs's own MODULE.bazel these read //patches:foo.patch or
-    //:foo.patch; a consumer must reference its own copy instead.
-    """
-
-    def rewrite(m):
-        return f'"//{BAZEL_ORFS_PATCHES_DIR}:{m.group(1).split(":")[-1]}"'
-
-    return re.sub(r'"(//(?:patches|)[^"]*\.patch)"', rewrite, override_block)
-
-
 def bazel_orfs_patch_strips(text):
     """Map module name -> the patch_strip bazel-orfs's own override sets."""
     strips = {}
@@ -1744,9 +1715,9 @@ def _drop_inlined_bazel_orfs_patches(block, owned):
 def reconcile_patch_labels(content, owned, patch_strips=None):
     """Bring an existing consumer's override patch lists back in step.
 
-    inject_non_bcr_deps only fires while a dependency is missing, so after
-    bootstrap a consumer never heard about a patch bazel-orfs added, dropped
-    or moved.  For each shared dependency: relabel the entries naming a
+    The patch lists are read from the MODULE.bazel of the bazel-orfs
+    commit being pinned, so a consumer hears about every patch bazel-orfs
+    added, dropped or moved.  For each shared dependency: relabel the entries naming a
     bazel-orfs patch to bazel-orfs-patches/, drop the ones it no longer
     applies, and insert any it has added ahead of the consumer's own, which
     is the order the patches are written against.  An override with no
@@ -1877,43 +1848,6 @@ def remove_qt_bazel(content):
         flags=re.MULTILINE,
     )
     return re.sub(r"\n{3,}", "\n\n", content)
-
-
-def inject_non_bcr_deps(content, bazel_orfs_dir):
-    """Inject git_override blocks for non-BCR deps that downstream projects need.
-
-    Reads the override blocks from bazel-orfs's own MODULE.bazel and
-    injects them (with rewritten patch labels) into the downstream content.
-    """
-    module_path = os.path.join(bazel_orfs_dir, "MODULE.bazel")
-    if not os.path.exists(module_path):
-        return content
-
-    overrides = read_bazel_orfs_overrides(module_path)
-    missing = [name for name in NON_BCR_DEPS if not has_bazel_dep(content, name)]
-    if not missing:
-        return content
-
-    # Find insertion point: after the bazel-orfs git_override
-    span = find_git_override_block(content, "bazel-orfs")
-    if not span:
-        return content
-    insert_pos = span[1]
-
-    blocks = []
-    for name in missing:
-        if name in overrides:
-            block = overrides[name]
-            block = rewrite_patch_labels(block)
-            # Strip inline comments but preserve structure
-            lines = block.split("\n")
-            lines = [l for l in lines if not l.strip().startswith("#")]
-            block = "\n".join(lines)
-            blocks.append(f'\nbazel_dep(name = "{name}")\n' + block)
-
-    if blocks:
-        return content[:insert_pos] + "\n" + "\n".join(blocks) + content[insert_pos:]
-    return content
 
 
 def fetch_json(url):
@@ -2257,9 +2191,6 @@ def bump(
     orfs_source = resolve_orfs_source(project, orfs_source)
     updated_modules = []
 
-    # --- Locate bazel-orfs source (for reading overrides and copying patches) ---
-    bazel_orfs_dir = os.path.dirname(os.path.abspath(__file__))
-
     # --- Update bazel-orfs commit (skip for bazel-orfs itself) ---
     bazel_orfs_commit = None
     staged = None
@@ -2275,9 +2206,6 @@ def bump(
         content = update_git_override_commit(content, "bazel-orfs", bazel_orfs_commit)
         updated_modules.append(f"bazel-orfs -> {bazel_orfs_commit[:12]}")
 
-        # Inject non-BCR deps (orfs, openroad, sv-elab) with commits
-        # pinned to the same versions bazel-orfs uses
-        content = inject_non_bcr_deps(content, bazel_orfs_dir)
         # The patches come from the commit being pinned, not from the
         # bazel-orfs running this bump: that is the previous pin, and its
         # runfiles hold neither MODULE.bazel nor patches/.

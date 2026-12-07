@@ -276,7 +276,6 @@ which project it's running in and does the right thing:
 | OpenROAD git commit   | yes          | — (is self) | yes (if present) |
 | ORFS git commit       | yes          | —         | —               |
 | qt-bazel override     | removed      | commit    | removed (if present) |
-| Non-BCR deps injected | —            | —         | yes (on first bump) |
 
 Detection works by checking `module(name = ...)` in `MODULE.bazel`:
 `bazel-orfs` and `openroad` are recognized; everything else is treated

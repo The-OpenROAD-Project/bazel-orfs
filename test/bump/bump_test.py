@@ -846,6 +846,50 @@ class TestBumpWrapperFetch(unittest.TestCase):
         self.assertFalse(stale_ran)
 
 
+class TestNoOverridesFromTheBumpersCheckout(unittest.TestCase):
+    """A bump reads bazel-orfs's overrides from the pinned commit only.
+
+    The bump_impl.py that runs sits in a temporary file (bump.py) or in a
+    checkout of some other commit: a MODULE.bazel beside it is not the
+    one being pinned, and nothing of it reaches the consumer.
+    """
+
+    def test_local_module_bazel_not_read(self):
+        import importlib.util
+
+        d = tempfile.mkdtemp()
+        impl = os.path.join(d, "bump_impl.py")
+        shutil.copyfile(bump.__file__, impl)
+        with open(os.path.join(d, "MODULE.bazel"), "w") as f:
+            f.write(
+                'bazel_dep(name = "sv-elab")\n'
+                "git_override(\n"
+                '    module_name = "sv-elab",\n'
+                '    commit = "STALE_LOCAL_CHECKOUT",\n'
+                '    remote = "https://example.invalid/sv-elab.git",\n'
+                ")\n"
+            )
+        spec = importlib.util.spec_from_file_location("bump_impl_copy", impl)
+        copy = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(copy)
+
+        tmp = os.path.join(d, "consumer.MODULE.bazel")
+        shutil.copyfile(os.path.join(FIXTURES_DIR, "downstream.MODULE.bazel"), tmp)
+        copy.bump(
+            tmp,
+            fetch_commit_fn=mock_fetch_commit,
+            fetch_integrity_fn=mock_fetch_integrity,
+            fetch_orfs_tool_sha_fn=mock_fetch_orfs_tool_sha,
+            fetch_yosys_makefile_version_fn=mock_fetch_yosys_makefile_version,
+            fetch_bcr_versions_fn=mock_fetch_bcr_versions,
+            fetch_sha256_hex_fn=mock_fetch_sha256_hex,
+            fetch_submodule_sha_fn=mock_fetch_submodule_sha,
+            fetch_raw_text_fn=mock_fetch_raw_text,
+        )
+        with open(tmp) as f:
+            self.assertNotIn("STALE_LOCAL_CHECKOUT", f.read())
+
+
 class TestBazelOrfsArchiveOverride(unittest.TestCase):
     """bazel-orfs project bumping ORFS pinned via archive_override.
 
