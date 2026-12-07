@@ -1843,7 +1843,82 @@ def _flat_kit_macros(name, variant, plan, tags):
     )
     return ":" + out
 
-def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, plan = None, plan_die = None, kit_floorplan = None, synth = None, core_utilization = None, place_density = None, tags = ["manual"]):
+def xiangshan_flat_blocks(name, plan, synth, tags = ["manual"]):
+    """<name>_flat_blocks_<block>: each planned block's macros
+    (kit/block_macros.tcl) and standard-cell area (kit/block_cells.tcl)
+    from its floorplan, and the flat netlist's standard-cell area from
+    synth, a synthesis of it, for the compacted flat floorplans
+    (xiangshan_flat_flow's compact_plan). Declare it once."""
+    kit = "//test/coremark_joule/designs/asap7/xiangshan/kit"
+    out = "%s_flat_blocks/flat_cells.txt" % name
+    orfs_run(
+        name = "%s_flat_blocks_flat_cells" % name,
+        src = synth,
+        outs = [out],
+        script = kit + ":block_cells.tcl",
+        tags = tags,
+        user_arguments = {"CELLS_TXT": "$(location %s)" % out},
+    )
+    for block in sorted(plan["macros"].keys()):
+        out = "%s_flat_blocks/%s.csv" % (name, block)
+        orfs_run(
+            name = "%s_flat_blocks_%s_macros" % (name, block),
+            src = ":%s_floorplan" % block,
+            outs = [out],
+            script = kit + ":block_macros.tcl",
+            tags = tags,
+            user_arguments = {"MACROS_CSV": "$(location %s)" % out},
+        )
+        out = "%s_flat_blocks/%s_cells.txt" % (name, block)
+        orfs_run(
+            name = "%s_flat_blocks_%s_cells" % (name, block),
+            src = ":%s_floorplan" % block,
+            outs = [out],
+            script = kit + ":block_cells.tcl",
+            tags = tags,
+            user_arguments = {"CELLS_TXT": "$(location %s)" % out},
+        )
+
+def _flat_compact_macros(name, variant, plan, utilization, density, margin, tags):
+    """The kit's flat floorplan compacted to a utilization (kit/compact.py)
+    from xiangshan_flat_blocks's outputs and the plan: the macro positions
+    for flat_kit_place.tcl, the floorplan's DIE_AREA and CORE_AREA as an
+    argument file, and a report; their labels."""
+    kit = "//test/coremark_joule/designs/asap7/xiangshan/kit"
+    srcs = []
+    blocks = []
+    for b, cfg in sorted(plan["macros"].items()):
+        csv = ":%s_flat_blocks/%s.csv" % (name, b)
+        cells = ":%s_flat_blocks/%s_cells.txt" % (name, b)
+        srcs += [csv, cells]
+        side = float(cfg["DIE_AREA"].split(" ")[2]) * float(cfg["MOCK_AREA"])
+        blocks.append("--block %s,%s,%s,%s,$(location %s),$(location %s)" % (b, cfg["x_um"], cfg["y_um"], side, csv, cells))
+    regfiles = " ".join([
+        "--regfile %s,%s,%s,%s,%s" % (n["instance"], n["x_um"], n["y_um"], n["w_um"], n["h_um"])
+        for n in plan["parent"].get("netlists", [])
+    ])
+    prefix = "%s_%s_compact" % (name, variant)
+    outs = [prefix + "_macros.tcl", prefix + "_floorplan.json", prefix + ".txt"]
+    native.genrule(
+        name = prefix,
+        srcs = srcs + [":%s_flat_blocks/flat_cells.txt" % name],
+        outs = outs,
+        cmd = " ".join([
+            "$(execpath %s:compact)" % kit,
+            "--utilization %s --density %s --margin %s" % (utilization, density, margin),
+            "--plan-core '%s'" % plan["parent"]["CORE_AREA"],
+            "--flat-cells $(location :%s_flat_blocks/flat_cells.txt)" % name,
+            " ".join(blocks),
+            regfiles,
+            "--out $(location %s) --arguments $(location %s) --report $(location %s)" % tuple(outs),
+            "> /dev/null",
+        ]),
+        tags = tags,
+        tools = [kit + ":compact"],
+    )
+    return [":" + o for o in outs]
+
+def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, plan = None, plan_die = None, kit_floorplan = None, synth = None, core_utilization = None, place_density = None, compact_plan = None, compact_utilization = None, tags = ["manual"]):
     """The whole tile as one flow, <name>_<variant>_<stage>: no hardened blocks.
 
     With a plan, the tile is synthesised as the plan's parts are, in one
@@ -1879,7 +1954,15 @@ def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, p
     block dissolved, its macros where the block's own floorplan put them,
     squeezed into its footprint at its origin (_flat_kit_macros,
     flat_kit_place.tcl, which stops the floorplan unless every macro of
-    the netlist is placed from it, FIXED and legal). synth, a synthesis
+    the netlist is placed from it, FIXED and legal). compact_plan, a
+    plan, with compact_utilization, a fraction, compacts that floorplan
+    onto the smallest die the utilization allows (kit/compact.py): each
+    block's macros in their relative positions in a region of their area
+    plus the block's standard cells at PLACE_DENSITY, the blocks abutting
+    in the plan's rows and order, the register files between the rows;
+    the die from (standard cells + macros) / utilization, the ports
+    where the floorplan's pin placer puts them. It needs
+    xiangshan_flat_blocks declared for the plan. synth, a synthesis
     target of the same netlist, is the floorplan's input instead of a
     synthesis of this flow's own.
     """
@@ -1922,6 +2005,22 @@ def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, p
         arguments["IO_PLACER_V"] = "M3 M5"
         arguments["PLACE_PINS_ARGS"] = "-annealing"
         sources["IO_CONSTRAINTS"] = [":plan/%s" % die["parent"]["pins"]]
+    extra_arguments = {}
+    if compact_plan:
+        for k in ["CORE_UTILIZATION", "CORE_ASPECT_RATIO", "CORE_MARGIN"]:
+            arguments.pop(k, None)
+        compacted, floorplan_json, _ = _flat_compact_macros(
+            name,
+            variant,
+            compact_plan,
+            compact_utilization,
+            arguments["PLACE_DENSITY"],
+            parent["arguments"]["CORE_MARGIN"],
+            tags,
+        )
+        extra_arguments["floorplan"] = [floorplan_json]
+        sources["MACRO_PLACEMENT_TCL"] = ["//test/coremark_joule/designs/asap7/xiangshan:flat_kit_place.tcl"]
+        parent_user_sources["XS_KIT_MACROS"] = [compacted]
     if kit_floorplan:
         sources["MACRO_PLACEMENT_TCL"] = ["//test/coremark_joule/designs/asap7/xiangshan:flat_kit_place.tcl"]
         parent_user_sources["XS_KIT_MACROS"] = [_flat_kit_macros(name, variant, kit_floorplan, tags)]
@@ -1964,6 +2063,7 @@ def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, p
     orfs_flow(
         name = name,
         arguments = arguments,
+        extra_arguments = extra_arguments,
         macros = regfiles,
         previous_stage = {"floorplan": synth} if synth else {},
         # hold stays with CTS's repair, as the planned parent's; the

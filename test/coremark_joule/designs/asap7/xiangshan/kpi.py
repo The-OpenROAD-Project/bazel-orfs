@@ -730,12 +730,15 @@ def flat_table(runs):
 def flat_flow_table(rows, runs):
     """The flat flows against the hierarchical run each names (`vs_run`,
     numbered as the KPI table numbers them): reg2reg period at global
-    route, its worst slack, the macro placement and whether it was legal,
+    route, its worst slack, the die (`die_um`, width and height) and its
+    area, the utilization (standard cells and macros over the core), the
+    macro placement and whether it was legal,
     each stage's time and peak memory, and the worst path."""
     if not rows:
         return None
     start = first_drawn(runs)
-    head = ["flow", "date", "SDC", "reg2reg period", "WNS", "macros", "legal"]
+    head = ["flow", "date", "die (um)", "mm²", "util", "SDC", "reg2reg period"]
+    head += ["WNS", "macros", "legal"]
     head += ["%s h / GB" % s for s in FLAT_FLOW_STAGES]
     head += ["worst reg2reg path", "against"]
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
@@ -752,9 +755,13 @@ def flat_flow_table(rows, runs):
             ),
         )
         period = r.get("period_ps")
+        die = r.get("die_um")
         cells = [
             "`%s`" % r["flow"],
             r["date"],
+            "%s x %s" % (f"{die[0]:,.0f}", f"{die[1]:,.0f}") if die else "",
+            "%.2f" % (die[0] * die[1] / 1e6) if die else "",
+            "%.2f" % r["utilization"] if "utilization" in r else "",
             f"{r['sdc_ps']:,}",
             (
                 f"{period:,}"
