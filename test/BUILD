@@ -8,6 +8,7 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//:openroad.bzl", "orfs_arguments", "orfs_floorplan", "orfs_flow", "orfs_gds", "orfs_macro", "orfs_place", "orfs_run", "orfs_run_executable", "orfs_synth", "orfs_test", "orfs_variables")
 load("//:orfs_genrule.bzl", "orfs_genrule")
 load("//:sweep.bzl", "orfs_sweep")
+load("//private:orfs_design.bzl", "filter_verilog_files")
 load(":analysis_failure_test.bzl", "analysis_failure_test")
 load(":auto_memories_outputs_test.bzl", "auto_memories_outputs_test")
 load(":deps_output_group_rule.bzl", "deps_groups_test", "deps_output_group_test", "output_group_test")
@@ -3582,4 +3583,50 @@ sh_test(
         "//:make-yosys-netlist.sh",
         "//:yosys-check.sh",
     ],
+)
+
+# A VERILOG_FILES entry the config.mk parser could not make into a label
+# is not dropped: filter_verilog_files() adds a target that fails
+# analysis listing it, so the design's targets fail, not elaborate
+# without the file, while the package still loads.
+UNLABELABLE_VERILOG_FILES = filter_verilog_files(
+    [
+        "//test:rtl/kept_modules_top.v",
+        "$(PLATFORM_DIR)/clkgate.v",
+        "//.:x.v",
+        "//test:include",
+    ],
+    design = "unlabelable_fixture",
+)
+
+analysis_failure_test(
+    name = "unlabelable_verilog_files_test",
+    message = """unlabelable_fixture: 2 VERILOG_FILES entries could not be made into labels:
+  $(PLATFORM_DIR)/clkgate.v (unresolved make variable or wildcard)
+  //.:x.v (not a usable bazel label)""",
+    target_under_test = ":unlabelable_fixture_unlabelable_verilog_files",
+)
+
+# The failing target is among the flow's verilog files; the include
+# directory is not.
+write_file(
+    name = "unlabelable_verilog_files_list",
+    out = "unlabelable_verilog_files_list.txt",
+    content = UNLABELABLE_VERILOG_FILES + [""],
+)
+
+write_file(
+    name = "unlabelable_verilog_files_expected",
+    out = "unlabelable_verilog_files_expected.txt",
+    content = [
+        "//test:rtl/kept_modules_top.v",
+        ":unlabelable_fixture_unlabelable_verilog_files",
+        "",
+    ],
+)
+
+diff_test(
+    name = "unlabelable_verilog_files_list_test",
+    file1 = ":unlabelable_verilog_files_list",
+    file2 = ":unlabelable_verilog_files_expected",
 )
