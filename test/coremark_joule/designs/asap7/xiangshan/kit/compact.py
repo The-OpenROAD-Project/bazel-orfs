@@ -21,7 +21,7 @@ in their relative positions and shrinks the rest around them:
 - the core is (standard cells + macros) / utilization, as square as the
   rows and the register files allow.
 
-  python3 compact.py --utilization 0.6 --density 0.65 --margin 2 \
+  python3 compact.py --utilization 0.6 --density 0.65 --margin 2 --site "0.054 0.27" \
       --plan-core "x0 y0 x1 y1" --flat-cells <cells.txt> \
       --block <Block>,<x_um>,<y_um>,<side_um>,<macros.csv>,<cells.txt> ... \
       --regfile <instance>,<x_um>,<y_um>,<w_um>,<h_um> ... \
@@ -176,7 +176,12 @@ def place_regfiles(regfiles, bottom, top, core, want):
     return {n: (b[0], b[1]) for n, b in done.items()}
 
 
-def layout(area, bottom, top, regfiles, plan_core, margin):
+def snap(v, step):
+    """v rounded up to a multiple of step (v itself when step is 0)."""
+    return math.ceil(v / step - 1e-9) * step if step else v
+
+
+def layout(area, bottom, top, regfiles, plan_core, margin, site=(0.0, 0.0)):
     """(core, block origins, register file origins) of the most square
     core of area that holds the rows and the register files; None when
     no width tried does."""
@@ -191,7 +196,11 @@ def layout(area, bottom, top, regfiles, plan_core, margin):
     widths = [row_w + (hi - row_w) * i / WIDTH_STEPS for i in range(WIDTH_STEPS + 1)]
     for cw in sorted(widths, key=lambda w: abs(w - max(side, row_w))):
         ch = area / cw
-        core = [margin, margin, margin + cw, margin + ch]
+        # on the site grid, as the floorplan snaps the core: rounded up,
+        # never a smaller core than asked for
+        x0, y0 = snap(margin, site[0]), snap(margin, site[1])
+        cw, ch = snap(cw, site[0]), snap(ch, site[1])
+        core = [round(x0, 4), round(y0, 4), round(x0 + cw, 4), round(y0 + ch, 4)]
         for ab in ALIGNS:
             for at in ALIGNS:
                 sb = row_spans(bottom, core[0], cw, ab)
@@ -220,7 +229,9 @@ def layout(area, bottom, top, regfiles, plan_core, margin):
     return None
 
 
-def compact(blocks, regfiles, std, plan_core, utilization, density, margin):
+def compact(
+    blocks, regfiles, std, plan_core, utilization, density, margin, site=(0.0, 0.0)
+):
     """The compacted floorplan.
 
     blocks: [{name, x, y, side, die, macros, std}] in the plan's
@@ -250,7 +261,7 @@ def compact(blocks, regfiles, std, plan_core, utilization, density, margin):
     top = sorted(
         [b for b in blocks if b["y"] + b["side"] / 2 >= mid], key=lambda b: b["x"]
     )
-    found = layout(area, bottom, top, regfiles, plan_core, margin)
+    found = layout(area, bottom, top, regfiles, plan_core, margin, site)
     if found is None:
         raise ValueError(
             "utilization %.2f: no core of %.0f um2 holds the rows (%s | %s) and the register files"
@@ -398,6 +409,9 @@ def main():
     p.add_argument("--utilization", type=float, required=True)
     p.add_argument("--density", type=float, required=True)
     p.add_argument("--margin", type=float, required=True)
+    p.add_argument(
+        "--site", default="0 0", help="site width and row height, um: the core's grid"
+    )
     p.add_argument("--plan-core", required=True)
     p.add_argument("--flat-cells", required=True)
     p.add_argument("--block", action="append", default=[])
@@ -437,6 +451,7 @@ def main():
             a.utilization,
             a.density,
             a.margin,
+            tuple(float(v) for v in a.site.split()),
         )
     except ValueError as e:
         sys.exit("compact: %s" % e)
