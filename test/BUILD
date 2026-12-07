@@ -3571,3 +3571,23 @@ py_test(
     "lb_32x128_keep_top_global",
     "lb_32x128_keep_top_slices",
 ]]
+
+# synth.tcl: a SYNTH_BLACKBOXES name that is not in a whole-design
+# checkpoint fails; in a partition's own slice it is skipped.
+sh_test(
+    name = "synth_blackboxes_test",
+    size = "small",
+    srcs = ["synth_blackboxes_test.sh"],
+    data = [
+        ":synth_blackboxes_test.tcl",
+        ":synth_keep_modules_check_test.v",
+        ":yosys_exec",
+        "//:synth.tcl",
+    ],
+    env = {
+        "SYNTH_TCL": "$(rootpath //:synth.tcl)",
+        "TEST_TCL": "$(rootpath :synth_blackboxes_test.tcl)",
+        "TEST_VERILOG": "$(rootpath :synth_keep_modules_check_test.v)",
+        "YOSYS": "$(rootpath :yosys_exec)",
+    },
+)
