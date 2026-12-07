@@ -163,6 +163,38 @@ if {![catch {fork -parallel -jobs 2 x {1} {::orfs::posix_exit 0}} msg]} {
     puts "ok: parallel+jobs rejected"
 }
 
+# 12. A host with a thread pool is quiesced to one thread around the
+# fork and restored after; a quiesce that fails is an error, not a fork
+# into children that inherit a pool whose workers are gone.
+set ::threads 4
+set ::set_thread_fails 0
+proc ::thread_count {} { return $::threads }
+proc ::set_thread_count {n} {
+    if {$::set_thread_fails} {
+        error "set_thread_count: cannot stop the dispatch queue"
+    }
+    set ::threads $n
+}
+set st [fork x {a} {
+    close [open $dir/threads.$x w]
+    ::orfs::posix_exit [thread_count]
+}]
+check "quiesced to one thread in the child" {a 1} $st
+check "threads restored" 4 $::threads
+set ::set_thread_fails 1
+if {![catch {fork x {a} {close [open $dir/unquiesced.$x w]}} msg]} {
+    puts stderr "FAIL: a failed quiesce forked anyway"
+    incr ::failures
+} elseif {[file exists $dir/unquiesced.a]} {
+    puts stderr "FAIL: a child ran on an unquiesced host"
+    incr ::failures
+} else {
+    check "failed quiesce is an error" 1 \
+        [string match "*cannot stop the dispatch queue*" $msg]
+}
+rename ::thread_count {}
+rename ::set_thread_count {}
+
 if {$failures > 0} {
     puts stderr "$failures test(s) failed"
     exit 1

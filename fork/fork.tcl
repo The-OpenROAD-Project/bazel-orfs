@@ -149,16 +149,16 @@ proc fork {args} {
 
     # Quiesce the host's worker pools before forking (see header). At one
     # thread, OpenSTA bypasses its dispatch queue entirely, so the dead
-    # queue workers a child inherits are never touched.
+    # queue workers a child inherits are never touched. A host that has
+    # the commands and fails to quiesce is an error: forking it anyway
+    # hands every child a dispatch queue whose workers do not exist.
     set restore_threads -1
     if {[info commands ::thread_count] ne "" &&
         [info commands ::set_thread_count] ne ""} {
-        catch {
-            set n [thread_count]
-            if {$n > 1} {
-                set_thread_count 1
-                set restore_threads $n
-            }
+        set n [thread_count]
+        if {$n > 1} {
+            set_thread_count 1
+            set restore_threads $n
         }
     }
 
@@ -206,7 +206,7 @@ proc fork {args} {
         dict set statuses $value [::orfs::posix_waitpid $pid]
     }
     if {$restore_threads > 0} {
-        catch {set_thread_count $restore_threads}
+        set_thread_count $restore_threads
     }
     return $statuses
 }
