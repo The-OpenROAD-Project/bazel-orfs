@@ -19,25 +19,25 @@ that carries a knob for this.
  2 files changed, 14 insertions(+), 1 deletion(-)
 
 diff --git a/flow/scripts/synth.tcl b/flow/scripts/synth.tcl
-index 69b868b..e5b9922 100644
+index 6d988e4..826cce5 100644
 --- a/flow/scripts/synth.tcl
 +++ b/flow/scripts/synth.tcl
-@@ -252,7 +252,9 @@ if {
+@@ -270,7 +270,9 @@ if {
    )
  } {
    # extract the full adders
 -  extract_fa
-+  if { ![env_var_equals SKIP_EXTRACT_FA 1] } {
++  if { !$::env(SKIP_EXTRACT_FA) } {
 +    extract_fa
 +  }
    # map full adders
    techmap -map $::env(ADDER_MAP_FILE)
    techmap
 diff --git a/flow/scripts/variables.yaml b/flow/scripts/variables.yaml
-index 21b48f7..82a5531 100644
+index 59bc3b7..38968a7 100644
 --- a/flow/scripts/variables.yaml
 +++ b/flow/scripts/variables.yaml
-@@ -974,6 +974,17 @@ SKIP_CRIT_VT_SWAP:
+@@ -1044,6 +1044,17 @@ SKIP_CRIT_VT_SWAP:
      - cts
      - floorplan
      - grt
@@ -57,4 +57,3 @@ index 21b48f7..82a5531 100644
      Skipping CTS repair, which can take a long time, can be useful in
 -- 
 2.53.0
-

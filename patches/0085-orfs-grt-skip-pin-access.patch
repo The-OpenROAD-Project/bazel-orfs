@@ -22,14 +22,14 @@ is in bazel-orfs test/planned_parent.
 Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
 ---
  flow/scripts/global_route.tcl | 13 ++++++++++++-
- flow/scripts/variables.yaml   | 10 ++++++++++
- 2 files changed, 22 insertions(+), 1 deletion(-)
+ flow/scripts/variables.yaml   | 11 +++++++++++
+ 2 files changed, 23 insertions(+), 1 deletion(-)
 
 diff --git a/flow/scripts/global_route.tcl b/flow/scripts/global_route.tcl
-index aa8d4f7d3..c0699fc7d 100644
+index f8dedbc..42272e5 100644
 --- a/flow/scripts/global_route.tcl
 +++ b/flow/scripts/global_route.tcl
-@@ -61,7 +61,18 @@ append_env_var additional_args dbProcessNode -db_process_node 1
+@@ -60,7 +60,18 @@ append_env_var additional_args dbProcessNode -db_process_node 1
  append_env_var additional_args VIA_IN_PIN_MIN_LAYER -via_in_pin_bottom_layer 1
  append_env_var additional_args VIA_IN_PIN_MAX_LAYER -via_in_pin_top_layer 1
  
@@ -40,7 +40,7 @@ index aa8d4f7d3..c0699fc7d 100644
 +# and the congestion map the stage exists to produce. The guide the
 +# router writes without access points is not a routable result, so this
 +# is a knob for a study, not for a flow that goes on to detailed route.
-+if { [env_var_equals SKIP_PIN_ACCESS 1] } {
++if { $::env(SKIP_PIN_ACCESS) } {
 +  utl::warn FLW 21 "SKIP_PIN_ACCESS=1: pin access skipped; the global route's\
 +    guides have no access points and detailed route will not take them."
 +} else {
@@ -50,10 +50,10 @@ index aa8d4f7d3..c0699fc7d 100644
  # CUGR charges via demand and follows the design rules more closely than
  # FastRoute, so it may need less of the capacity the layer adjustments hold
 diff --git a/flow/scripts/variables.yaml b/flow/scripts/variables.yaml
-index a1717e4ea..58d761ab5 100644
+index 38968a7..f9ec050 100644
 --- a/flow/scripts/variables.yaml
 +++ b/flow/scripts/variables.yaml
-@@ -943,6 +943,16 @@ SKIP_LAST_GASP:
+@@ -1010,6 +1010,17 @@ SKIP_LAST_GASP:
      - cts
      - floorplan
      - grt
@@ -67,10 +67,9 @@ index a1717e4ea..58d761ab5 100644
 +    for a flow that goes on to route.
 +  stages:
 +    - grt
++  default: 0
  SKIP_BUFFER_REMOVAL:
    description: >
      Passed as -skip_buffer_removal to repair_timing. Do not remove buffers
-
 -- 
 2.53.0
-
