@@ -142,7 +142,11 @@ else
     # Top integration: synthesize the top module with every kept module
     # blackboxed.
     top_results="$RESULTS_DIR"
+    # The global checkpoints hold the whole design, so every blackbox name
+    # must be in them; the top's slice lacks the kept modules outside it.
+    blackboxes_strict=1
     if [ "${SYNTH_TOP_SLICE:-0}" = "1" ]; then
+      blackboxes_strict=0
       # The top's slice holds the kept modules it instantiates as black
       # boxes already, under the names the whole design gives them. The
       # bare names are listed only so synth.tcl takes the run for a
@@ -175,6 +179,7 @@ else
     echo "=== Synthesizing top module: $DESIGN_NAME (blackboxes: $(wc -l < "$BLACKBOXES_FILE") kept modules) ==="
     SYNTH_CHECKPOINT="$CHECKPOINT" \
     SYNTH_BLACKBOXES_FILE="$BLACKBOXES_FILE" \
+    SYNTH_BLACKBOXES_STRICT="$blackboxes_strict" \
     RESULTS_DIR="$top_results" \
       run_synth "$LOG_DIR/1_2_yosys_partition_top.log"
     stat_section "$DESIGN_NAME" "$LOG_DIR/1_2_yosys_partition_top.log"
@@ -238,6 +243,7 @@ for module in "${MY_MODULES[@]}"; do
     echo "=== Synthesizing module: $module (from 1_1_yosys_keep.rtlil, blackboxes: $(wc -l < "$BLACKBOXES_FILE") other kept modules) ==="
     SYNTH_CHECKPOINT="$RESULTS_DIR/1_1_yosys_keep.rtlil" \
     SYNTH_BLACKBOXES_FILE="$BLACKBOXES_FILE" \
+    SYNTH_BLACKBOXES_STRICT=1 \
     DESIGN_NAME="$module" \
       run_synth "$LOG_DIR/$(log_name "$log_module")"
     stat_section "$module" "$LOG_DIR/$(log_name "$log_module")"
@@ -271,7 +277,10 @@ for module in "${MY_MODULES[@]}"; do
     mkdir -p "$module_results"
     ln -sfn "$(realpath "$memories_dir")/memories" "$module_results/memories"
   fi
+  # The module's own checkpoint lacks the design outside it, so a
+  # SYNTH_BLACKBOXES name from elsewhere in the design is skipped.
   SYNTH_CHECKPOINT="$MODULE_CHECKPOINT" \
+  SYNTH_BLACKBOXES_STRICT=0 \
   DESIGN_NAME="$canonical_name" \
   RESULTS_DIR="$module_results" \
     run_synth "$LOG_DIR/$(log_name "$log_module")"

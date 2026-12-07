@@ -31,6 +31,38 @@ proc get_dfflegalize_args { file_path } {
   return $legalize_args
 }
 
+#
+# Blackboxes the named modules of the loaded checkpoint. With strict set
+# the checkpoint is the whole design, so every name must be in it: a name
+# that is not is a typo or a stale list, an error listing them all. yosys's
+# own `blackbox` only warns on a name that matches nothing. Without strict
+# the checkpoint is one partition's slice of the design, which lacks the
+# kept modules outside it, so a missing name is skipped
+# (synth_partition.sh, SYNTH_BLACKBOXES_STRICT).
+#
+proc synth_blackbox_modules { names strict } {
+  # =* lists the boxes too: a module blackboxed before this checkpoint
+  # was written is in the design.
+  set present [split [string trim [tee -q -s result.string select -list-mod =*]] "\n"]
+  set missing [list]
+  foreach m $names {
+    if { [lsearch -exact $present $m] >= 0 } {
+      blackbox $m
+    } elseif { $strict } {
+      lappend missing $m
+    }
+  }
+  if { [llength $missing] > 0 } {
+    error "SYNTH_BLACKBOXES names [llength $missing] module(s) not in the design\
+ (typos, post-refactor renames, or wrong-design list): [join $missing {, }]"
+  }
+}
+
+# synth_blackboxes_test.tcl sources this file for the procs above.
+if { [info exists ::synth_procs_only] } {
+  return
+}
+
 source $::env(SCRIPTS_DIR)/synth_preamble.tcl
 if { [env_var_exists_and_non_empty SYNTH_CHECKPOINT] } {
   read_checkpoint $::env(SYNTH_CHECKPOINT)
@@ -52,10 +84,7 @@ if { [env_var_exists_and_non_empty SYNTH_BLACKBOXES_FILE] } {
   }
   close $fid
 }
-foreach m $synth_blackboxes {
-  # silently skip modules not in the design
-  catch { blackbox $m }
-}
+synth_blackbox_modules $synth_blackboxes $::env(SYNTH_BLACKBOXES_STRICT)
 
 hierarchy -check -top $::env(DESIGN_NAME)
 
