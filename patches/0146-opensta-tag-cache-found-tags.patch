@@ -19,32 +19,22 @@ A tag found in tag_set_ now goes into the thread's cache too. The
 cache is the visitor copy's, which lives for one parallel visit, and
 tags are deleted only on the main thread between visits.
 
-A cache hit also deleted nothing when findTag owned the states it was
-given; it deletes them now, as the tag_set_ hit below it does.
+The other half of the original carry, freeing the states findTag owns
+on a cache hit, is upstream (OpenSTA#507); this is what is left.
 
 Not upstreamed. Carried in bazel-orfs; retires on the //:bump onto an
 OpenROAD whose OpenSTA carries it.
 
 Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
 ---
- search/Search.cc | 9 ++++++++-
- 1 file changed, 8 insertions(+), 1 deletion(-)
+ search/Search.cc | 4 ++++
+ 1 file changed, 4 insertions(+)
 
 diff --git a/openroad/sta/search/Search.cc b/openroad/sta/search/Search.cc
-index a155a5f..e9356cd 100644
+index d8a0b442..ef609f47 100644
 --- a/openroad/sta/search/Search.cc
 +++ b/openroad/sta/search/Search.cc
-@@ -3163,12 +3163,19 @@ Search::findTag(Scene *scene,
-             states, false);
-   if (tag_cache) {
-     Tag *tag = findKey(*tag_cache, &probe);
--    if (tag)
-+    if (tag) {
-+      if (own_states)
-+        delete states;
-       return tag;
-+    }
-   }
+@@ -3185,6 +3185,10 @@ Search::findTag(Scene *scene,
  
    LockGuard lock(tag_lock_);
    Tag *tag = findKey(*tag_set_, &probe);
@@ -57,4 +47,3 @@ index a155a5f..e9356cd 100644
      // only change is the rise/fall edge.
 -- 
 2.53.0
-

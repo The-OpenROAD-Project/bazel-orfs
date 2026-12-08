@@ -26,7 +26,7 @@ Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
  2 files changed, 23 insertions(+), 1 deletion(-)
 
 diff --git a/flow/scripts/global_route.tcl b/flow/scripts/global_route.tcl
-index f8dedbc..42272e5 100644
+index 16eaddf3f..3c30bc447 100644
 --- a/flow/scripts/global_route.tcl
 +++ b/flow/scripts/global_route.tcl
 @@ -60,7 +60,18 @@ append_env_var additional_args dbProcessNode -db_process_node 1
@@ -50,13 +50,13 @@ index f8dedbc..42272e5 100644
  # CUGR charges via demand and follows the design rules more closely than
  # FastRoute, so it may need less of the capacity the layer adjustments hold
 diff --git a/flow/scripts/variables.yaml b/flow/scripts/variables.yaml
-index 38968a7..f9ec050 100644
+index 1ee931cd1..079681fb9 100644
 --- a/flow/scripts/variables.yaml
 +++ b/flow/scripts/variables.yaml
-@@ -1010,6 +1010,17 @@ SKIP_LAST_GASP:
-     - cts
-     - floorplan
+@@ -1018,6 +1018,17 @@ SKIP_LAST_GASP:
+     - place
      - grt
+   default: 0
 +SKIP_PIN_ACCESS:
 +  description: >
 +    Run the global route without building access points. pin_access fails on

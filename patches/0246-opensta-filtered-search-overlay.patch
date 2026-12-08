@@ -94,7 +94,7 @@ Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
  create mode 100644 openroad/sta/test/write_timing_model10.v
 
 diff --git a/openroad/sta/graph/Graph.cc b/openroad/sta/graph/Graph.cc
-index 235d434..4d61c26 100644
+index 235d4348..4d61c264 100644
 --- a/openroad/sta/graph/Graph.cc
 +++ b/openroad/sta/graph/Graph.cc
 @@ -1113,6 +1113,8 @@ Vertex::init(Pin *pin,
@@ -146,7 +146,7 @@ index 235d434..4d61c26 100644
  Vertex::hasFanin() const
  {
 diff --git a/openroad/sta/include/sta/Graph.hh b/openroad/sta/include/sta/Graph.hh
-index 3266210..a4eb097 100644
+index 3266210e..a4eb0975 100644
 --- a/openroad/sta/include/sta/Graph.hh
 +++ b/openroad/sta/include/sta/Graph.hh
 @@ -89,6 +89,7 @@ public:
@@ -185,7 +185,7 @@ index 3266210..a4eb097 100644
    // Each bit corresponds to a different BFS queue.
    std::atomic<uint8_t> bfs_in_queue_; // 8
 diff --git a/openroad/sta/include/sta/ObjectTable.hh b/openroad/sta/include/sta/ObjectTable.hh
-index b1568b9..f215f17 100644
+index b1568b93..f215f172 100644
 --- a/openroad/sta/include/sta/ObjectTable.hh
 +++ b/openroad/sta/include/sta/ObjectTable.hh
 @@ -57,6 +57,8 @@ public:
@@ -198,7 +198,7 @@ index b1568b9..f215f17 100644
  
    // Objects are allocated in blocks of 128.
 diff --git a/openroad/sta/include/sta/Path.hh b/openroad/sta/include/sta/Path.hh
-index d04f982..c7cdb43 100644
+index d04f9827..c7cdb432 100644
 --- a/openroad/sta/include/sta/Path.hh
 +++ b/openroad/sta/include/sta/Path.hh
 @@ -215,6 +215,8 @@ private:
@@ -211,7 +211,7 @@ index d04f982..c7cdb43 100644
  };
  
 diff --git a/openroad/sta/include/sta/Search.hh b/openroad/sta/include/sta/Search.hh
-index 06e57a3..66d11de 100644
+index 06e57a33..66d11de5 100644
 --- a/openroad/sta/include/sta/Search.hh
 +++ b/openroad/sta/include/sta/Search.hh
 @@ -270,6 +270,31 @@ public:
@@ -298,10 +298,10 @@ index 06e57a3..66d11de 100644
    // only for a group it has not seen. Copies made for a parallel visit
    // have one; tag groups are not deleted while they live.
 diff --git a/openroad/sta/search/MakeTimingModel.cc b/openroad/sta/search/MakeTimingModel.cc
-index 22cf884..103a088 100644
+index 23387172..a3f5b297 100644
 --- a/openroad/sta/search/MakeTimingModel.cc
 +++ b/openroad/sta/search/MakeTimingModel.cc
-@@ -1330,6 +1330,12 @@ MakeTimingModel::findTimingFromInputs()
+@@ -1331,6 +1331,12 @@ MakeTimingModel::findTimingFromInputs()
      searched.insert(fallback_pins.begin(), fallback_pins.end());
    else
      searched.insert(input_pins.begin(), input_pins.end());
@@ -314,7 +314,7 @@ index 22cf884..103a088 100644
    for (const Pin *input_pin : input_pins) {
      if (searched.contains(input_pin))
        findTimingFromInput(input_pin);
-@@ -1342,6 +1348,7 @@ MakeTimingModel::findTimingFromInputs()
+@@ -1343,6 +1349,7 @@ MakeTimingModel::findTimingFromInputs()
        makeInputOutputTimingArcs(input_pin, output_delays[input_pin]);
      }
    }
@@ -322,7 +322,7 @@ index 22cf884..103a088 100644
  }
  
  void
-@@ -1352,10 +1359,6 @@ MakeTimingModel::findTimingFromInput(const Pin *input_pin)
+@@ -1353,10 +1360,6 @@ MakeTimingModel::findTimingFromInput(const Pin *input_pin)
      OutputPinDelays output_delays;
      for (const RiseFall *input_rf : RiseFall::range()) {
        const RiseFallBoth *input_rf1 = input_rf->asRiseFallBoth();
@@ -333,7 +333,7 @@ index 22cf884..103a088 100644
        PinSet *from_pins = new PinSet(network_);
        from_pins->insert(input_pin);
        ExceptionFrom *from = sta_->makeExceptionFrom(from_pins, nullptr,
-@@ -1391,10 +1394,6 @@ MakeTimingModel::findTimingFromInput(const Pin *input_pin)
+@@ -1392,10 +1395,6 @@ MakeTimingModel::findTimingFromInput(const Pin *input_pin)
        }
        findOutputDelays(input_rf, endpoints, output_delays);
        search_->deleteFilteredArrivals();
@@ -487,21 +487,21 @@ index 45d93556..ded339ac 100644
        if ((scene_ == nullptr || path->scene(search_) == scene_)
            && (rf_ == nullptr || tag->rfIndex() == rf_->index())
 diff --git a/openroad/sta/search/PathEnum.cc b/openroad/sta/search/PathEnum.cc
-index e228f4d..e05da9b 100644
+index 59a9773e..c7a619b9 100644
 --- a/openroad/sta/search/PathEnum.cc
 +++ b/openroad/sta/search/PathEnum.cc
-@@ -401,8 +401,7 @@ PathEnumFaninVisitor::visitEdge(const Pin *from_pin,
-                                 const Pin *to_pin,
-                                 Vertex *to_vertex)
+@@ -420,8 +420,7 @@ PathEnumFaninVisitor::visitEdge(const Pin *from_pin,
  {
--  TagGroup *from_tag_group = search_->tagGroup(from_vertex);
--  if (from_tag_group) {
-+  if (search_->tagGroup(from_vertex) || search_->filterTagGroup(from_vertex)) {
-     TimingArcSet *arc_set = edge->timingArcSet();
-     VertexPathIterator from_iter(from_vertex, scene_, min_max_, nullptr, search_);
-     while (from_iter.hasNext()) {
+   const bool debug_pe3 = debug_->check("path_enum", 3);
+   if (!unique_pins_ || from_vertex != prev_vertex_ || debug_pe3) {
+-    TagGroup *from_tag_group = search_->tagGroup(from_vertex);
+-    if (from_tag_group) {
++    if (search_->tagGroup(from_vertex) || search_->filterTagGroup(from_vertex)) {
+       TimingArcSet *arc_set = edge->timingArcSet();
+       VertexPathIterator from_iter(from_vertex, scene_, min_max_, nullptr, search_);
+       while (from_iter.hasNext()) {
 diff --git a/openroad/sta/search/Search.cc b/openroad/sta/search/Search.cc
-index ef609f4..301033d 100644
+index ef609f47..301033d3 100644
 --- a/openroad/sta/search/Search.cc
 +++ b/openroad/sta/search/Search.cc
 @@ -81,6 +81,7 @@
@@ -1106,7 +1106,7 @@ index ef609f4..301033d 100644
        Required from_required = delayDiff(to_required, arc_delay, this);
        debugPrint(debug_, "search", 3, "  to tag   {:2}: {}",
 diff --git a/openroad/sta/search/Sta.cc b/openroad/sta/search/Sta.cc
-index afbdd36..68b92ca 100644
+index 16fe7279..55beb496 100644
 --- a/openroad/sta/search/Sta.cc
 +++ b/openroad/sta/search/Sta.cc
 @@ -4068,11 +4068,14 @@ Sta::maxPathCountVertex() const
@@ -1128,7 +1128,7 @@ index afbdd36..68b92ca 100644
  
  int
 diff --git a/openroad/sta/search/TagGroup.cc b/openroad/sta/search/TagGroup.cc
-index 6fbe4d9..bd714b6 100644
+index 6fbe4d93..bd714b61 100644
 --- a/openroad/sta/search/TagGroup.cc
 +++ b/openroad/sta/search/TagGroup.cc
 @@ -208,6 +208,12 @@ TagGroupBldr::tagMatchPath(Tag *tag,
@@ -1145,7 +1145,7 @@ index 6fbe4d9..bd714b6 100644
  TagGroupBldr::arrival(size_t path_index) const
  {
 diff --git a/openroad/sta/search/TagGroup.hh b/openroad/sta/search/TagGroup.hh
-index cef8858..2156d47 100644
+index cef8858d..2156d47f 100644
 --- a/openroad/sta/search/TagGroup.hh
 +++ b/openroad/sta/search/TagGroup.hh
 @@ -127,6 +127,7 @@ public:
@@ -1158,7 +1158,7 @@ index cef8858..2156d47 100644
                    const Arrival &arrival);
 diff --git a/openroad/sta/test/write_timing_model10.ok b/openroad/sta/test/write_timing_model10.ok
 new file mode 100644
-index 0000000..681eb14
+index 00000000..681eb148
 --- /dev/null
 +++ b/openroad/sta/test/write_timing_model10.ok
 @@ -0,0 +1,141 @@
@@ -1305,7 +1305,7 @@ index 0000000..681eb14
 +}
 diff --git a/openroad/sta/test/write_timing_model10.tcl b/openroad/sta/test/write_timing_model10.tcl
 new file mode 100644
-index 0000000..56eb964
+index 00000000..56eb964f
 --- /dev/null
 +++ b/openroad/sta/test/write_timing_model10.tcl
 @@ -0,0 +1,9 @@
@@ -1320,7 +1320,7 @@ index 0000000..56eb964
 +report_file $model
 diff --git a/openroad/sta/test/write_timing_model10.v b/openroad/sta/test/write_timing_model10.v
 new file mode 100644
-index 0000000..869e2ea
+index 00000000..869e2ea7
 --- /dev/null
 +++ b/openroad/sta/test/write_timing_model10.v
 @@ -0,0 +1,6 @@
@@ -1332,4 +1332,3 @@ index 0000000..869e2ea
 +endmodule
 -- 
 2.53.0
-
