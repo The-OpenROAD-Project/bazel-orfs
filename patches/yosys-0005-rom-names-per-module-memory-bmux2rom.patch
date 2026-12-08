@@ -21,7 +21,7 @@ onto a BCR yosys that names ROMs within their module.
 
 --- a/passes/memory/memory_bmux2rom.cc
 +++ b/passes/memory/memory_bmux2rom.cc
-@@ -46,6 +46,18 @@ struct MemoryBmux2RomPass : public Pass {
+@@ -46,6 +46,18 @@
  		extra_args(args, argidx, design);
  
  		for (auto module : design->selected_modules()) {
@@ -32,30 +32,30 @@ onto a BCR yosys that names ROMs within their module.
 +			auto rom_id = [&]() {
 +				while (true) {
 +					std::string id = stringf("$auto$memory_bmux2rom$%d", next_rom++);
-+					if (!module->count_id(id) && !module->count_id(id + "$rd") &&
-+							!module->count_id(id + "$init"))
++					if (!module->count_id(module->twines().add(id)) && !module->count_id(module->twines().add(id + "$rd")) &&
++							!module->count_id(module->twines().add(id + "$init")))
 +						return id;
 +				}
 +			};
  			for (auto cell : module->selected_cells()) {
  				if (cell->type != ID($bmux))
  					continue;
-@@ -60,7 +72,8 @@ struct MemoryBmux2RomPass : public Pass {
+@@ -60,7 +72,8 @@
  					continue;
  
  				// Ok, let's do it.
 -				Mem mem(module, NEW_ID, width, 0, 1 << abits);
 +				std::string id = rom_id();
-+				Mem mem(module, id, width, 0, 1 << abits);
++				Mem mem(module, module->twines().add(id), width, 0, 1 << abits);
  				mem.attributes = cell->attributes;
  
  				MemInit init;
-@@ -78,6 +91,8 @@ struct MemoryBmux2RomPass : public Pass {
+@@ -78,6 +91,8 @@
  				mem.rd_ports.push_back(std::move(rd));
  
  				mem.emit();
-+				module->rename(mem.inits[0].cell, id + "$init");
-+				module->rename(mem.rd_ports[0].cell, id + "$rd");
++				module->rename(mem.inits[0].cell, module->twines().add(id + "$init"));
++				module->rename(mem.rd_ports[0].cell, module->twines().add(id + "$rd"));
  				module->remove(cell);
  			}
  		}

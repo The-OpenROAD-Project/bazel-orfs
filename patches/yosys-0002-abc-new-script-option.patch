@@ -20,9 +20,9 @@ BCR yosys that fixes #6320.
 
 --- a/passes/techmap/abc_new.cc
 +++ b/passes/techmap/abc_new.cc
-@@ -100,11 +100,14 @@
- 		std::string run_from, run_to;
+@@ -101,11 +101,14 @@
  		cleanup = true;
+ 		abc_exe_options.clear();
  		size_t argidx;
 +		bool script_given = false;
  		for (argidx = 1; argidx < args.size(); argidx++) {
@@ -35,7 +35,7 @@ BCR yosys that fixes #6320.
  				abc_exe_options += " " + args[argidx] + " " + args[argidx + 1];
  				argidx++;
  			} else if (args[argidx] == "-run" && argidx + 1 < args.size()) {
-@@ -122,7 +125,7 @@
+@@ -123,7 +126,7 @@
  		extra_args(args, argidx, d);
  
  		// If no script provided, use a default.
