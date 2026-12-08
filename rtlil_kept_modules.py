@@ -15,8 +15,12 @@ Usage: rtlil_kept_modules.py [--top DESIGN_NAME] <input.rtlil> <output.json>
 
 import argparse
 import json
+import os
 import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from rtlil_names import decode  # noqa: E402
 
 
 def extract_kept_modules(rtlil_path, top=None):
@@ -27,7 +31,7 @@ def extract_kept_modules(rtlil_path, top=None):
     kept = []
     has_keep = False
     with open(rtlil_path) as f:
-        for line in f:
+        for line in decode(f):
             # Attributes appear before the module declaration
             if line.startswith("attribute \\keep_hierarchy 1"):
                 has_keep = True
