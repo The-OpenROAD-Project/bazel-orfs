@@ -1,0 +1,43 @@
+From e8f6b584828d4db6c1528438a72ccba275303c04 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=C3=98yvind=20Harboe?= <oyvind.harboe@zylin.com>
+Date: Tue, 8 Dec 2026 16:37:52 +0100
+Subject: [PATCH] regfile_dissolve.tcl: a supply pin makes no core cell a
+ boundary cell
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Since the core's supply pins are connected before the core is marked
+dont_touch (#4935), every core cell has a pin on VDD and VSS, nets that
+reach cells outside the core. regfile_boundary_cell counted that as a
+net leaving the core, so every cell was a boundary cell and none was
+marked dont_touch: the resizer was free to touch the generator's core.
+
+The supply pins are skipped; the boundary is the signal nets.
+
+test/regfile's check_dissolve_test caught it at the bump onto #4935.
+Not upstreamed; retires at a bump onto an ORFS that carries it.
+
+Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
+---
+ flow/scripts/regfile_dissolve.tcl | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/flow/scripts/regfile_dissolve.tcl b/flow/scripts/regfile_dissolve.tcl
+index 35fbf7fae..664766a8a 100644
+--- a/flow/scripts/regfile_dissolve.tcl
++++ b/flow/scripts/regfile_dissolve.tcl
+@@ -57,6 +57,10 @@ proc regfile_boundary_cell { inst placed } {
+   foreach it [$inst getITerms] {
+     set net [$it getNet]
+     if { $net eq "NULL" } { continue }
++    # The supply nets reach every cell, in the core or not, once the
++    # global connections are made: they make no cell a boundary cell.
++    set type [[$it getMTerm] getSigType]
++    if { $type eq "POWER" || $type eq "GROUND" } { continue }
+     if { [llength [$net getBTerms]] > 0 } { return 1 }
+     foreach other [$net getITerms] {
+       if { ![dict exists $placed [[$other getInst] getName]] } { return 1 }
+-- 
+2.53.0
+
