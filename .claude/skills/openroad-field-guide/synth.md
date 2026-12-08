@@ -29,7 +29,7 @@ fixes are carried here (`patches/yosys-*`).
   yosys-0002).
 - **`write_xaiger2` holes in hash order**: with two or more white boxes
   ABC `&verify` asserts, so every `SWAP_ARITH_OPERATORS` run skipped its
-  post-map check (carried yosys-0001).
+  post-map check (fixed in yosys 0.71, YosysHQ/yosys#6174).
 - **The SDC period never reaches ABC** when a script file is used:
   synthesis is clock-independent. A vendored speed script with `-D`
   made Frontend slower (bazel-orfs #1142). **Dead end.**

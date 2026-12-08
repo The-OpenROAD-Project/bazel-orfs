@@ -25,24 +25,17 @@ bazel_dep(name = "gperftools", version = "2.19.1", dev_dependency = True)
 
 bazel_dep(name = "rules_cc", version = "0.2.22")
 bazel_dep(name = "rules_shell", version = "0.8.0")
-bazel_dep(name = "abc", version = "0.68-yosyshq.bcr.1")
+bazel_dep(name = "abc", version = "0.70-yosyshq")
 
 # Visible to .bazelrc's --@ncurses//:use_terminfo_data_target (abc and yosys ->
 # readline -> ncurses), at the version the graph resolves anyway.
 bazel_dep(name = "ncurses", version = "6.6.20261024", dev_dependency = True)
 
-# Held at 0.68.bcr.5 by the OpenROAD bump, which the bumper would move to
-# 0.68.bcr.6 (same yosys source, a new overlay patch and test): that one
-# moves in a pull request of its own, so a regression bisects to one
-# dependency.
-bazel_dep(name = "yosys", version = "0.68.bcr.5")
+bazel_dep(name = "yosys", version = "0.71")
 
 # Root-only, as every override. Each patch retires at the bump onto a BCR
 # yosys that has its fix.
 #
-# 0001: write_xaiger2 wrote the white-box logic (holes) out of box order,
-# so ABC's default &verify crashed on every abc_new run with two or more
-# boxes, hidden as a warning. Fixed on yosys main after v0.69.
 # 0002: abc_new took "-script" anywhere in its arguments, such as in a
 # liberty path under OpenROAD-flow-scripts, for a given -script and
 # dropped its default script. YosysHQ/yosys#6320, not fixed upstream.
@@ -62,7 +55,6 @@ single_version_override(
     module_name = "yosys",
     patch_strip = 1,
     patches = [
-        "//patches:yosys-0001-aiger2-holes-output-order.patch",
         "//patches:yosys-0002-abc-new-script-option.patch",
         "//patches:yosys-0003-rom-names-per-module-proc-rom.patch",
         "//patches:yosys-0005-rom-names-per-module-memory-bmux2rom.patch",

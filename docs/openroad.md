@@ -121,7 +121,6 @@ single_version_override(
     module_name = "yosys",
     patch_strip = 1,
     patches = [
-        "//patches:yosys-0001-aiger2-holes-output-order.patch",
         "//patches:yosys-0002-abc-new-script-option.patch",
     ],
 )

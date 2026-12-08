@@ -34,10 +34,10 @@ onto a BCR yosys that orders techmap's cells by name.
 +	}
 +};
 +
- void apply_prefix(IdString prefix, IdString &id)
+ void apply_prefix(const std::string &prefix, std::string &id)
  {
  	if (id[0] == '\\')
-@@ -424,7 +434,7 @@
+@@ -476,7 +486,7 @@
  		SigMap sigmap(module);
  		FfInitVals initvals(&sigmap, module);
  

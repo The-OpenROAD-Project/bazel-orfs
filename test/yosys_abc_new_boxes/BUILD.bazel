@@ -5,7 +5,7 @@
 # order instead of box order, so &verify rebuilt a box from another box's
 # logic and ABC crashed. yosys logs that crash as a warning because
 # output.aig was already written, which hid it on every ORFS design with
-# SWAP_ARITH_OPERATORS. patches/yosys-0001-aiger2-holes-output-order.patch.
+# SWAP_ARITH_OPERATORS. Fixed in yosys 0.71 (YosysHQ/yosys#6174).
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 package(default_visibility = ["//visibility:private"])

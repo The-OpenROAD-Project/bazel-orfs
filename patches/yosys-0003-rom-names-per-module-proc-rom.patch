@@ -21,7 +21,7 @@ onto a BCR yosys that names ROMs within their module.
 
 --- a/passes/proc/proc_rom.cc
 +++ b/passes/proc/proc_rom.cc
-@@ -33,9 +33,22 @@ struct RomWorker
+@@ -33,9 +33,22 @@
  	SigMap sigmap;
  
  	int count = 0;
@@ -35,8 +35,8 @@ onto a BCR yosys that names ROMs within their module.
 +	{
 +		while (true) {
 +			std::string id = stringf("$auto$proc_rom$%d", next_rom++);
-+			if (!module->count_id(id) && !module->count_id(id + "$rdata") &&
-+					!module->count_id(id + "$rd") && !module->count_id(id + "$init"))
++			if (!module->count_id(module->twines().add(id)) && !module->count_id(module->twines().add(id + "$rdata")) &&
++					!module->count_id(module->twines().add(id + "$rd")) && !module->count_id(module->twines().add(id + "$init")))
 +				return id;
 +		}
 +	}
@@ -44,24 +44,24 @@ onto a BCR yosys that names ROMs within their module.
  	void do_switch(RTLIL::SwitchRule *sw)
  	{
  		for (auto cs : sw->cases) {
-@@ -151,8 +164,9 @@ struct RomWorker
+@@ -151,8 +164,9 @@
  		}
  
  		// Ok, let's do it.
 -		SigSpec rdata = module->addWire(NEW_ID, GetSize(lhs));
 -		Mem mem(module, NEW_ID, GetSize(lhs), 0, 1 << abits);
 +		std::string id = rom_id();
-+		SigSpec rdata = module->addWire(id + "$rdata", GetSize(lhs));
-+		Mem mem(module, id, GetSize(lhs), 0, 1 << abits);
++		SigSpec rdata = module->addWire(module->twines().add(id + "$rdata"), GetSize(lhs));
++		Mem mem(module, module->twines().add(id), GetSize(lhs), 0, 1 << abits);
  		mem.attributes = sw->attributes;
  
  		Const::Builder builder(mem.size * GetSize(lhs));
-@@ -183,6 +197,8 @@ struct RomWorker
+@@ -183,6 +197,8 @@
  		mem.rd_ports.push_back(std::move(rd));
  
  		mem.emit();
-+		module->rename(mem.inits[0].cell, id + "$init");
-+		module->rename(mem.rd_ports[0].cell, id + "$rd");
++		module->rename(mem.inits[0].cell, module->twines().add(id + "$init"));
++		module->rename(mem.rd_ports[0].cell, module->twines().add(id + "$rd"));
  
  		if (sw->has_attribute(ID::src)) {
  			mem.inits[0].cell->attributes[ID::src] = sw->attributes[ID::src];
