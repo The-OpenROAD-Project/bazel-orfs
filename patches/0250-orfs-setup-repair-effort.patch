@@ -28,7 +28,7 @@ Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
  2 files changed, 12 insertions(+)
 
 diff --git a/flow/scripts/util.tcl b/flow/scripts/util.tcl
-index 4c023bed5..1c2239be5 100644
+index 4c201b9e3..ebaa3a825 100644
 --- a/flow/scripts/util.tcl
 +++ b/flow/scripts/util.tcl
 @@ -33,6 +33,7 @@ proc repair_timing_helper { args } {
@@ -40,12 +40,12 @@ index 4c023bed5..1c2239be5 100644
    append_env_var additional_args SKIP_PIN_SWAP -skip_pin_swap 0
    append_env_var additional_args SKIP_GATE_CLONING -skip_gate_cloning 0
 diff --git a/flow/scripts/variables.yaml b/flow/scripts/variables.yaml
-index 11a7c7019..22c0b8e45 100644
+index 03b6e3dd1..79495e2d5 100644
 --- a/flow/scripts/variables.yaml
 +++ b/flow/scripts/variables.yaml
-@@ -916,6 +916,17 @@ SETUP_MOVE_SEQUENCE:
-     - cts
+@@ -986,6 +986,17 @@ SETUP_MOVE_SEQUENCE:
      - floorplan
+     - place
      - grt
 +SETUP_REPAIR_EFFORT:
 +  description: >
@@ -63,4 +63,3 @@ index 11a7c7019..22c0b8e45 100644
      Passed as -phases to repair_timing. This should be a string of setup
 -- 
 2.53.0
-

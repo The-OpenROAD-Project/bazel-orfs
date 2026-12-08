@@ -29,7 +29,7 @@ Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
  2 files changed, 128 insertions(+)
 
 diff --git a/flow/scripts/global_place.tcl b/flow/scripts/global_place.tcl
-index 612a636..a34e308 100644
+index 612a636e5..a34e308c1 100644
 --- a/flow/scripts/global_place.tcl
 +++ b/flow/scripts/global_place.tcl
 @@ -80,6 +80,115 @@ if { $::env(CLUSTER_FLOPS) } {
@@ -149,13 +149,13 @@ index 612a636..a34e308 100644
  
  source_step_tcl POST GLOBAL_PLACE
 diff --git a/flow/scripts/variables.yaml b/flow/scripts/variables.yaml
-index f9ec050..3bf4dff 100644
+index 079681fb9..f6cae4af0 100644
 --- a/flow/scripts/variables.yaml
 +++ b/flow/scripts/variables.yaml
-@@ -1010,6 +1010,25 @@ SKIP_LAST_GASP:
-     - cts
-     - floorplan
+@@ -1018,6 +1018,25 @@ SKIP_LAST_GASP:
+     - place
      - grt
+   default: 0
 +GPL_STRANDED_CELLS_CHECK:
 +  description: >
 +    What global placement does when it has left movable cells far from any
