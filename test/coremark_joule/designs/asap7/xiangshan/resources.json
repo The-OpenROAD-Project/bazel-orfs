@@ -388,23 +388,23 @@
       }
     },
     "XSTile_flat_c75": {
-      "source": "estimated",
+      "source": "measured",
       "stages": {
         "cts": {
-          "minutes": 178.2,
-          "peak_gb": 104.5
+          "minutes": 701.0,
+          "peak_gb": 98.6
         },
         "floorplan": {
-          "minutes": 69.1,
-          "peak_gb": 40.6
+          "minutes": 34.2,
+          "peak_gb": 37.8
         },
         "grt": {
-          "minutes": 876.1,
-          "peak_gb": 115.7
+          "minutes": 408.2,
+          "peak_gb": 107.9
         },
         "place": {
-          "minutes": 627.3,
-          "peak_gb": 93.5
+          "minutes": 350.7,
+          "peak_gb": 80.6
         }
       }
     }

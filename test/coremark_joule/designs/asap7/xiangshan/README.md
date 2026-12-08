@@ -500,8 +500,8 @@ The variants differ in the die and in who places the macros:
 | `XSTile_flat_c50` | 2026-12-07 | 1,967 x 1,952 | 3.84 | 0.50 | 1,800 | not reached: floorplan only (legal) |  | the kit's, compacted | yes | 0.6 / 37.8 |  |  |  |  | run 39: parent 1,964, timed flat 1,937 |
 | `XSTile_flat_c60` | 2026-12-07 | 1,790 x 1,789 | 3.20 | 0.60 | 1,800 | not reached: floorplan only (legal) |  | the kit's, compacted | yes | 0.6 / 37.8 |  |  |  |  | run 39: parent 1,964, timed flat 1,937 |
 | `XSTile_flat_c70` | 2026-12-07 | 1,608 x 1,708 | 2.75 | 0.70 | 1,800 | not reached: floorplan only (legal) |  | the kit's, compacted | yes | 0.6 / 37.8 |  |  |  |  | run 39: parent 1,964, timed flat 1,937 |
-| `XSTile_flat_c75` | 2026-12-07 | 1,739 x 1,474 | 2.56 | 0.75 | 1,800 | not reached: floorplan only (legal) |  | the kit's, compacted | yes | 0.6 / 37.8 |  |  |  |  | run 39: parent 1,964, timed flat 1,937 |
 | `XSTile_flat_u60_loose` | 2026-12-07 | 1,789 x 1,789 | 3.20 | 0.60 | 1,800 | not reached: floorplan only (legal) |  | rtl_macro_placer, RTLMP_MAX_LEVEL 1, no minimum channel | yes | 0.7 / 37.8 |  |  |  |  | run 39: parent 1,964, timed flat 1,937 |
+| `XSTile_flat_c75` | 2026-12-08 | 1,739 x 1,474 | 2.56 | 0.75 | 1,800 | 1,898 | -98 | the kit's, compacted | yes | 0.6 / 37.8 | 5.8 / 80.6 | 11.7 / 98.6 | 6.8 / 107.9 | `core.memBlock/inner_ptw.ptw/cache/l0.array_0_0_4.array/array_ext/RW0_rdata[83]` → `core.memBlock/inner_ptw.ptw/cache/l0_ramDatas_1_entries_ppns_4[25]$_DFFE_PP_/D`: The page-table walker cache's L0 SRAM read into its L0 entry's physical page number register | run 39: parent 1,964, timed flat 1,937 |
 <!-- kpi-flat-flow end -->
 
 rtl_macro_placer, as the flow sets it, places the 338 macros legally only
@@ -511,6 +511,15 @@ at 0.70), never in the big ones. With one level of physical hierarchy
 and no minimum channel it places them at 0.60. The kit's floorplan,
 compacted, is legal at every utilization tried, up to 0.75: 2.55 mm² of
 core, 47 % of the planned die and 24 % of `XSTile_flat`'s.
+
+`XSTile_flat_c75` reaches 1,898 ps at global route (worst reg2reg slack
+-98 ps at 1,800 ps), against `XSTile_flat`'s 2,601 on the 0.18 die and
+run 39's 1,937 timed flat. Its worst path is the page-table walker
+cache's L0 SRAM read into an L0 entry register. Global placement ran
+routability-driven (2,596 iterations) and timing-driven, the latter only
+twice. CTS took 11.7 h, most of it in hold repair: each repaired hold
+endpoint asks for the setup worst slack, which re-runs the arrival
+search over the whole tile.
 
 ## Where the period is
 
