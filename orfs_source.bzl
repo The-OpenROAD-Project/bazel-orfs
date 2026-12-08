@@ -167,6 +167,12 @@ ORFS_PATCHES = [
     # (SETUP_REPAIR_PHASES); test:setup_repair_effort_test. Not
     # upstreamed; retires at a bump onto an ORFS that carries it.
     Label("//patches:0250-orfs-setup-repair-effort.patch"),
+    # 0253: regfile_boundary_cell skips supply pins. Since ORFS#4935
+    # connects the core's supplies before it is marked dont_touch, VDD
+    # and VSS made every core cell a boundary cell and none dont_touch;
+    # test/regfile's check_dissolve_test. Not upstreamed; retires at a
+    # bump onto an ORFS that carries it.
+    Label("//patches:0253-orfs-regfile-boundary-skips-supplies.patch"),
 ]
 
 # Generate the BUILD file for any design directory that has a config.mk
