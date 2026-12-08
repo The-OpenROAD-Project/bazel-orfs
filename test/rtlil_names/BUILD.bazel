@@ -21,9 +21,17 @@ py_test(
     size = "small",
     srcs = ["rtlil_names_test.py"],
     args = ["$(location cases.tsv)"],
-    data = ["cases.tsv"],
+    data = [
+        "cases.tsv",
+        "twines.rtlil",
+        "twines_readable.rtlil",
+    ],
     main = "rtlil_names_test.py",
-    deps = ["//:rtlil_names_lib"],
+    deps = [
+        "//:rtlil_kept_macros_lib",
+        "//:rtlil_kept_modules_lib",
+        "//:rtlil_names_lib",
+    ],
 )
 
 # The end-to-end half, which is also the only coverage of the Tcl copy

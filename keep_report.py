@@ -38,7 +38,7 @@ import sys
 from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from rtlil_names import base_name, resolve  # noqa: E402
+from rtlil_names import base_name, decode, resolve  # noqa: E402
 
 KEEPING = re.compile(r"Keeping (\S+) \(estimated size above threshold: (\d+) > \d+\)")
 SECTION = re.compile(r"^=== partition (\S+)\s*$")
@@ -543,7 +543,7 @@ def main(argv=None):
     with open(args.kept) as f:
         kept_names = json.load(f)["modules"]
     with open(args.rtlil) as f:
-        children, blackboxes = read_hierarchy(f)
+        children, blackboxes = read_hierarchy(decode(f))
     with open(args.costs) as f:
         costs = read_costs(f)
     texts = []

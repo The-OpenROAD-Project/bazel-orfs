@@ -46,14 +46,53 @@ yosys -import
 # design's own name is the component after the first backslash in every
 # mangled form, so that is what is compared. Matching only `module \X`
 # found nothing at all in a design that parameterizes its submodules.
+#
+# Since yosys 0.71 a module line names a handle into the metadata block's
+# twines (`module $pub@12  # \Foo`, `root 12 "Foo"`, `suffix 13 12 "$x"`);
+# a public handle stands for `\` and its text. rtlil_names.py's decode()
+# reads the same table.
 set rtlil_modules [list]
+set twine_prefix [dict create]
+set twine_own [dict create]
+set in_metadata 0
 set fp [open $::env(SYNTH_CHECKPOINT) r]
 while {[gets $fp line] >= 0} {
-    if {[regexp {^module (\S+)} $line _ name]} {
+    if {$line eq "metadata"} {
+        set in_metadata 1
+    } elseif {$in_metadata && $line eq "end"} {
+        set in_metadata 0
+    } elseif {$in_metadata && [regexp {^\s+root (\d+) "(.*)"$} $line _ n quoted]} {
+        dict set twine_own $n [subst -nocommands -novariables $quoted]
+    } elseif {$in_metadata && [regexp {^\s+suffix (\d+) (\d+) "(.*)"$} $line _ n prefix quoted]} {
+        dict set twine_own $n [subst -nocommands -novariables $quoted]
+        dict set twine_prefix $n $prefix
+    } elseif {[regexp {^module (\S+)} $line _ name]} {
         lappend rtlil_modules $name
     }
 }
 close $fp
+set rtlil_twines [expr {[dict size $twine_own] > 0}]
+
+proc twine_text {n} {
+    set text [dict get $::twine_own $n]
+    while {[dict exists $::twine_prefix $n]} {
+        set n [dict get $::twine_prefix $n]
+        set text [dict get $::twine_own $n]$text
+    }
+    return $text
+}
+
+set decoded [list]
+foreach name $rtlil_modules {
+    if {[regexp {^\$(pub|priv)@(\d+)$} $name _ kind n]} {
+        set name [twine_text $n]
+        if {$kind eq "pub"} {
+            set name "\\$name"
+        }
+    }
+    lappend decoded $name
+}
+set rtlil_modules $decoded
 
 # The design's name for an RTLIL module, stripped of yosys's mangling.
 proc rtlil_base_name {name} {
@@ -166,7 +205,14 @@ set fp [open $::env(MODULE_NAME_OUT) w]
 puts $fp $canonical_design
 close $fp
 
-write_rtlil $::env(MODULE_RTLIL_OUT)
+# A yosys that writes handles writes names with -readable, which the
+# marker substitution below needs and which keeps the slice's text
+# independent of the handle numbers the rest of the design took.
+if {$rtlil_twines} {
+    write_rtlil -readable $::env(MODULE_RTLIL_OUT)
+} else {
+    write_rtlil $::env(MODULE_RTLIL_OUT)
+}
 
 # The renamed objects become private again. The autoidx line is that
 # whole-design counter. Nothing in the renamed slice depends on its

@@ -20,8 +20,12 @@ Usage: rtlil_kept_macros.py --rtlil <file> --kept-modules <json> \\
 """
 import argparse
 import json
+import os
 import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from rtlil_names import decode  # noqa: E402
 
 
 def _base(name):
@@ -44,7 +48,7 @@ def parse_rtlil(path):
     module_re = re.compile(r"^module \\(\S+)")
     cell_re = re.compile(r"^  cell \\(\S+) \\(\S+)")
     with open(path) as f:
-        for line in f:
+        for line in decode(f):
             if line.startswith("attribute \\top 1"):
                 saw_top_attr = True
                 continue

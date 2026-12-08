@@ -351,19 +351,21 @@ py_library(
     name = "rtlil_kept_modules_lib",
     srcs = ["rtlil_kept_modules.py"],
     visibility = ["//visibility:public"],
+    deps = [":rtlil_names_lib"],
 )
 
 py_binary(
     name = "rtlil_kept_modules",
     srcs = ["rtlil_kept_modules.py"],
     visibility = ["//visibility:public"],
+    deps = [":rtlil_names_lib"],
 )
 
 py_library(
     name = "rtlil_names_lib",
     srcs = ["rtlil_names.py"],
     imports = ["."],
-    visibility = ["//test/rtlil_names:__pkg__"],
+    visibility = ["//visibility:public"],
 )
 
 py_library(
@@ -456,12 +458,14 @@ py_library(
     name = "rtlil_kept_macros_lib",
     srcs = ["rtlil_kept_macros.py"],
     visibility = ["//visibility:public"],
+    deps = [":rtlil_names_lib"],
 )
 
 py_binary(
     name = "rtlil_kept_macros",
     srcs = ["rtlil_kept_macros.py"],
     visibility = ["//visibility:public"],
+    deps = [":rtlil_names_lib"],
 )
 
 py_library(

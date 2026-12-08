@@ -23,6 +23,8 @@ import time
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 
+import rtlil_kept_macros
+import rtlil_kept_modules
 import rtlil_names
 
 CASES = sys.argv[1]
@@ -135,6 +137,57 @@ class MainTest(unittest.TestCase):
             self.assertEqual(stop.exception.code, 1)
             self.assertIn("'nope'", err.getvalue())
             self.assertIn("serv_alu", err.getvalue())
+
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def fixture(name):
+    with open(os.path.join(HERE, name)) as f:
+        return f.readlines()
+
+
+class DecodeTest(unittest.TestCase):
+    """twines.rtlil is yosys 0.71's write_rtlil of a toy design, handles
+    and all; twines_readable.rtlil the same design with -readable, the
+    names an older yosys writes."""
+
+    def test_handles_decode_to_the_readable_text(self):
+        self.assertEqual(
+            list(rtlil_names.decode(fixture("twines.rtlil"))),
+            fixture("twines_readable.rtlil"),
+        )
+
+    def test_a_text_without_handles_is_left_as_it_is(self):
+        readable = fixture("twines_readable.rtlil")
+        self.assertEqual(list(rtlil_names.decode(readable)), readable)
+
+    def test_both_forms_name_the_same_modules(self):
+        want = [
+            "$paramod\\Leaf\\W=s32'00000000000000000000000000000001",
+            "\\Mac",
+            "\\Mid$Top.u",
+            "\\Top",
+        ]
+        for name in ("twines.rtlil", "twines_readable.rtlil"):
+            modules = rtlil_names.checkpoint_modules(
+                rtlil_names.decode(fixture(name))
+            )
+            self.assertEqual(sorted(modules), want, name)
+            found = rtlil_names.resolve(["Leaf", "Mid", "Top"], modules)
+            self.assertEqual(found["Mid"], "\\Mid$Top.u", name)
+
+    def test_kept_modules_and_macros_read_both_forms(self):
+        for name in ("twines.rtlil", "twines_readable.rtlil"):
+            path = os.path.join(HERE, name)
+            self.assertEqual(
+                rtlil_kept_modules.extract_kept_modules(path, top="Top"),
+                ["Mid$Top.u"],
+                name,
+            )
+            modules, top = rtlil_kept_macros.parse_rtlil(path)
+            self.assertEqual(top, "Top", name)
+            self.assertEqual(modules["Mid$Top.u"], [("Mac", "m")], name)
 
 
 if __name__ == "__main__":
