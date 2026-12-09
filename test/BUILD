@@ -1345,6 +1345,27 @@ PARTITION_ARGUMENTS_REFUSED = [
     target_under_test = ":partition_arguments_%s_synth" % name,
 ) for name, _, _, message in PARTITION_ARGUMENTS_REFUSED]
 
+# SYNTH_HIERARCHICAL=0 with partitions and no keep list would synthesise
+# per kept module, not flat, and say nothing; it is refused at analysis.
+orfs_synth(
+    name = "flat_with_partitions_synth",
+    arguments = {
+        "SDC_FILE": "$(location :constraints-top.sdc)",
+        "SYNTH_HIERARCHICAL": "0",
+        "SYNTH_NUM_PARTITIONS": "2",
+    },
+    data = [":constraints-top.sdc"],
+    module_top = "nested_kept_top",
+    tags = ["manual"],
+    verilog_files = ["rtl/nested_kept_top.v"],
+)
+
+analysis_failure_test(
+    name = "flat_with_partitions_refused_test",
+    message = "synthesises per kept module, not flat",
+    target_under_test = ":flat_with_partitions_synth",
+)
+
 # A pinned list grouped into fewer partitions than modules, with one
 # kept module inside another: each module is synthesised from its own
 # slice with the whole list, and a slice lacks the other kept modules.
