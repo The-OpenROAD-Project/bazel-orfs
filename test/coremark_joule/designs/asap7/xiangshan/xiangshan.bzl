@@ -1920,7 +1920,7 @@ def _flat_compact_macros(name, variant, plan, utilization, density, margin, tags
     )
     return [":" + o for o in outs]
 
-def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, plan = None, plan_die = None, kit_floorplan = None, synth = None, core_utilization = None, place_density = None, compact_plan = None, compact_utilization = None, floorplan_arguments = {}, tags = ["manual"]):
+def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, plan = None, plan_die = None, kit_floorplan = None, synth = None, core_utilization = None, place_density = None, compact_plan = None, compact_utilization = None, floorplan_arguments = {}, flatten = False, tags = ["manual"]):
     """The whole tile as one flow, <name>_<variant>_<stage>: no hardened blocks.
 
     With a plan, the tile is synthesised as the plan's parts are, in one
@@ -1969,6 +1969,11 @@ def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, p
     the parent's. synth, a synthesis
     target of the same netlist, is the floorplan's input instead of a
     synthesis of this flow's own.
+
+    flatten synthesises the tile flat, SYNTH_HIERARCHICAL 0: yosys and abc
+    optimise across every module boundary, and the ODB has no hierarchy.
+    The macros keep their instance names, so a compacted or kit floorplan
+    places them as it does the hierarchical netlist's.
     """
     arguments = {k: v for k, v in parent["arguments"].items() if k != "SYNTH_KEEP_MODULES"}
     arguments["ASAP7_USE_VT"] = XS_VT
@@ -1993,6 +1998,9 @@ def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, p
     parent_user_arguments = {k: v for k, v in parent["user_arguments"].items() if not k.startswith("ANNEAL_")}
     parent_user_sources = {k: v for k, v in parent["user_sources"].items() if not k.startswith("ANNEAL_")}
     arguments.update(floorplan_arguments)
+    if flatten:
+        arguments["SYNTH_HIERARCHICAL"] = "0"
+        arguments["OPENROAD_HIERARCHICAL"] = "0"
     if core_utilization:
         arguments["CORE_UTILIZATION"] = core_utilization
     if place_density:

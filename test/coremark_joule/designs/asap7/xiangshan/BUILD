@@ -306,6 +306,18 @@ xiangshan_flat_flow(
     variant = "flat_c75",
 )
 
+# XSTile_flat_c75's floorplan, the best flat period so far, on a flat
+# synthesis instead of ORFS's hierarchical one: abc optimises across the
+# module boundaries the hierarchical synthesis keeps.
+xiangshan_flat_flow(
+    name = "XSTile",
+    compact_plan = PLAN,
+    compact_utilization = "0.75",
+    flatten = True,
+    place_density = "0.72",
+    variant = "flat_c75_flatten",
+)
+
 # The implementation kit's netlist: the whole tile in one synthesis,
 # partitioned as the plan is, the core with every arrays extraction in
 # place, the register files and the memories as macros (kit/EXPORT.md).
@@ -384,13 +396,14 @@ xs_kit_snapshot(
 # and exited 0. A part whose global placement log shows no timing-driven
 # iteration (GPL-0100) or no routability-mode iteration (GPL-1017) fails
 # here, in the wave that placed it (gpl_driven.sh).
-# The compacted flat variants are held to the same.
+# The compacted flat variants, and c75 on a flat synthesis, are held to
+# the same.
 GPL_DRIVEN_PARTS = sorted(PLAN["macros"].keys()) + ["XSTile"] + ["XSTile_flat_c%d" % u for u in [
     50,
     60,
     70,
     75,
-]]
+]] + ["XSTile_flat_c75_flatten"]
 
 [
     filegroup(
@@ -603,6 +616,19 @@ orfs_schedule(
         ":XSTile_flat_c75_grt",
         ":XSTile_flat_c75_kpi",
         ":XSTile_flat_c75_gpl_driven",
+    ]},
+    tags = ["manual"],
+)
+
+# The same on a flat synthesis (XSTile_flat_c75_flatten):
+#
+#   bazelisk run //test/coremark_joule/designs/asap7/xiangshan:build_flat_c75_flatten
+orfs_schedule(
+    name = "build_flat_c75_flatten",
+    parent = {"XSTile_flat_c75_flatten": [
+        ":XSTile_flat_c75_flatten_grt",
+        ":XSTile_flat_c75_flatten_kpi",
+        ":XSTile_flat_c75_flatten_gpl_driven",
     ]},
     tags = ["manual"],
 )
