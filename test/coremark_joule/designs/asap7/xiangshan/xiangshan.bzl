@@ -2001,6 +2001,10 @@ def xiangshan_flat_flow(name, variant, parent = XS_PARENT, blocks = XS_BLOCKS, p
     if flatten:
         arguments["SYNTH_HIERARCHICAL"] = "0"
         arguments["OPENROAD_HIERARCHICAL"] = "0"
+
+        # The parent's partitions are per kept module: with them the
+        # synthesis is hierarchical whatever SYNTH_HIERARCHICAL says.
+        arguments.pop("SYNTH_NUM_PARTITIONS", None)
     if core_utilization:
         arguments["CORE_UTILIZATION"] = core_utilization
     if place_density:
