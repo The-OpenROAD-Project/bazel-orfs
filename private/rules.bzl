@@ -2855,6 +2855,12 @@ def _yosys_impl(ctx):
         # leaves out.
         if num_partitions == 0 or num_partitions > len(kept_modules):
             num_partitions = max(1, len(kept_modules))
+    if num_partitions > 0 and not all_arguments.get("SYNTH_KEEP_MODULES") and all_arguments.get("SYNTH_HIERARCHICAL") == "0":
+        # Partitions without a keep list are hierarchical synthesis: each
+        # synthesises a module yosys chose to keep, so the netlist keeps
+        # boundaries that SYNTH_HIERARCHICAL=0 says it has not.
+        fail("{}: SYNTH_HIERARCHICAL=0 with SYNTH_NUM_PARTITIONS={} synthesises ".format(ctx.label, num_partitions) +
+             "per kept module, not flat. Drop SYNTH_NUM_PARTITIONS for a flat synthesis.")
     if use_syn:
         # Parallel/hierarchical synthesis is a yosys-flow concept; the
         # Makefile's SYNTH_USE_SYN path ignores SYNTH_KEEP_MODULES and
