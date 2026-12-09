@@ -3,11 +3,11 @@
 # arguments), the design's top included, is in the slice's
 # canonicalized RTLIL as it is in the whole design's, byte for byte.
 set -euo pipefail
-global=$1
-shift
+decode=$1 global=$2
+shift 2
 
 module() {
-    M="module $2" awk '$0 == ENVIRON["M"] { on = 1 } on { print } on && $0 == "end" { exit }' "$1"
+    M="module $2" awk '$0 == ENVIRON["M"] { on = 1 } on { print } on && $0 == "end" { exit }' <("$decode" "$1")
 }
 
 checked=0
@@ -17,7 +17,7 @@ for slice in "$@"; do
     *) continue ;;
     esac
     checked=$((checked + 1))
-    name=$(awk 'prev == "attribute \\top 1" && /^module / { print $2 } { prev = $0 }' "$slice")
+    name=$(awk 'prev == "attribute \\top 1" && /^module / { print $2 } { prev = $0 }' <("$decode" "$slice"))
     if [ -z "$name" ]; then
         echo "FAIL: no top module in $(basename "$slice")" >&2
         exit 1
