@@ -170,9 +170,7 @@ class DecodeTest(unittest.TestCase):
             "\\Top",
         ]
         for name in ("twines.rtlil", "twines_readable.rtlil"):
-            modules = rtlil_names.checkpoint_modules(
-                rtlil_names.decode(fixture(name))
-            )
+            modules = rtlil_names.checkpoint_modules(rtlil_names.decode(fixture(name)))
             self.assertEqual(sorted(modules), want, name)
             found = rtlil_names.resolve(["Leaf", "Mid", "Top"], modules)
             self.assertEqual(found["Mid"], "\\Mid$Top.u", name)

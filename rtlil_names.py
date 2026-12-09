@@ -42,9 +42,11 @@ _ESCAPED = {"n": "\n", "t": "\t"}
 def _unquote(quoted):
     """The string an RTLIL string constant spells."""
     return _ESCAPE.sub(
-        lambda m: chr(int(m.group(1), 8))
-        if len(m.group(1)) == 3
-        else _ESCAPED.get(m.group(1), m.group(1)),
+        lambda m: (
+            chr(int(m.group(1), 8))
+            if len(m.group(1)) == 3
+            else _ESCAPED.get(m.group(1), m.group(1))
+        ),
         quoted[1:-1],
     )
 

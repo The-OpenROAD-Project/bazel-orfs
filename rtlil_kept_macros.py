@@ -18,6 +18,7 @@ Usage: rtlil_kept_macros.py --rtlil <file> --kept-modules <json> \\
                             --macros <json> --user-kept-macros <json> \\
                             --top <name> --output <json>
 """
+
 import argparse
 import json
 import os
