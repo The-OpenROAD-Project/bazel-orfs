@@ -407,6 +407,32 @@
           "peak_gb": 80.6
         }
       }
+    },
+    "XSTile_flat_c75_flatten": {
+      "basis": "XSTile_flat_c75 measured for floorplan..grt; synthesis of the whole tile flat, no partitions, not measured: the machine's cap",
+      "source": "estimated",
+      "stages": {
+        "cts": {
+          "minutes": 701.0,
+          "peak_gb": 98.6
+        },
+        "floorplan": {
+          "minutes": 34.2,
+          "peak_gb": 37.8
+        },
+        "grt": {
+          "minutes": 408.2,
+          "peak_gb": 107.9
+        },
+        "place": {
+          "minutes": 350.7,
+          "peak_gb": 80.6
+        },
+        "synth": {
+          "minutes": 600.0,
+          "peak_gb": 110.0
+        }
+      }
     }
   }
 }
