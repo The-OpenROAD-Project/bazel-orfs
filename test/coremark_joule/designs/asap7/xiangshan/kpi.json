@@ -5360,6 +5360,44 @@
         "what": "The page-table walker cache's L0 SRAM read into its L0 entry's physical page number register"
       },
       "vs_run": 39
+    },
+    {
+      "flow": "XSTile_flat_kit",
+      "date": "2026-12-09",
+      "die_um": [
+        2067.7,
+        2648.5
+      ],
+      "utilization": 0.355,
+      "sdc_ps": 1800,
+      "period_ps": 2423,
+      "wns_ps": -623,
+      "macro_placement": "the kit's, on the planned die",
+      "legal": "yes",
+      "stages": {
+        "floorplan": {
+          "minutes": 35.6,
+          "peak_gb": 37.8
+        },
+        "place": {
+          "minutes": 357.1,
+          "peak_gb": 93.7
+        },
+        "cts": {
+          "minutes": 196.7,
+          "peak_gb": 111.8
+        },
+        "grt": {
+          "minutes": 352.9,
+          "peak_gb": 113.9
+        }
+      },
+      "worst_path": {
+        "from": "l2top/inner_l2cache/slices_0/directory/metaAll_s3_3_state[0]$_DFFE_PP0P_/QN",
+        "to": "l2top/inner_l2cache/slices_0/directory/req_s2_tag[12]$_DFFE_PP_/D",
+        "what": "The L2 directory's stage-3 metadata state register into its stage-2 request tag register"
+      },
+      "vs_run": 39
     }
   ]
 }
