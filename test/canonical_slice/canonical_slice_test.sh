@@ -22,9 +22,9 @@ if ! cmp -s "$slice_before" "$slice_after"; then
 fi
 
 # Renumbering must not rename one object onto the name another holds:
-# both of the counter's cells survive, under private names, and the
-# marker the renaming goes through is gone.
-if [ "$(grep -cE '^ +cell \S+ \$[0-9]+$' "$slice_collide")" != 2 ]; then
+# both of the counter's cells survive, under private names ($<n>, or
+# $<n>_<m> where slang's own name held $<n>), and no marker is left.
+if [ "$(grep -cE '^ +cell \S+ \$[0-9]+(_[0-9]+)?$' "$slice_collide")" != 2 ]; then
     echo "FAIL: the counter's slice does not hold its register and adder as \$<n>" >&2
     grep -E '^ +cell ' "$slice_collide" >&2
     exit 1

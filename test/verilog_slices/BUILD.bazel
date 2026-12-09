@@ -50,7 +50,7 @@
 #   whole_design_<var>_refused_test  verilog_slices = True with one is
 #                                    refused at analysis.
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
-load("@rules_python//python:defs.bzl", "py_test")
+load("@rules_python//python:defs.bzl", "py_binary", "py_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//:openroad.bzl", "orfs_flat_sta", "orfs_flow", "orfs_module_context", "orfs_module_iteration", "orfs_module_sta_base", "orfs_synth", "orfs_timing_ab")
 load("//test:analysis_failure_test.bzl", "analysis_failure_test")
@@ -638,17 +638,27 @@ sh_test(
     ],
 )
 
+# The checkpoints name objects by handles whose numbers the rest of
+# the design sets; the test compares the names they stand for.
+py_binary(
+    name = "rtlil_decode",
+    srcs = ["rtlil_decode.py"],
+    deps = ["//:rtlil_names_lib"],
+)
+
 sh_test(
     name = "rom_rtlil_test",
     size = "small",
     srcs = ["slices_rtlil_test.sh"],
     args = [
+        "$(rootpath :rtlil_decode)",
         "$(location :rom_canonicalize_global)",
         "$(locations :rom_partitions_slices)",
     ],
     data = [
         ":rom_canonicalize_global",
         ":rom_partitions_slices",
+        ":rtlil_decode",
     ],
 )
 
