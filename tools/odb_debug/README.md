@@ -220,7 +220,7 @@ the new files may refuse the old client's requests. Tools:
 | `check_setup` | each `check_setup` warning with its count, example pins and the instance prefixes they cluster in (`.claude/skills/check-setup/SKILL.md`) |
 | `report cmd` | what any `report_*` command prints |
 | `tcl code` | anything else: result and captured stdout |
-| `image path` | a PNG of an area (`save_image -web`, headless) |
+| `image path` | a PNG of an area (`save_image -web`, headless); options are display options or control paths (`gui::display_control_paths`): `Heat Maps/Placement Density`, `Instances/StdCells/*`, `Misc/Detailed view` for cells under 5 px; a net or path shows once highlighted through `tcl` |
 | `pin_access pin` | why a pin has no access point: DRT's markers for each rejected candidate, by constraint |
 | `period` | the reg2reg period, violating reg2reg endpoints, their TNS |
 | `floor_wire`, `floor_wire_skew` | the reg2reg period at zero wire, at today's clock arrivals and with useful skew |
