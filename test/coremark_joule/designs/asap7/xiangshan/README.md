@@ -553,7 +553,7 @@ kit context, it takes the worst path from the parent into Frontend from
 bazelisk run //test/coremark_joule/designs/asap7/xiangshan:XSTile_grt gui_grt
 ```
 
-The parent's global route peaks at 85 GB, its placement takes about
+The parent's global route peaks at 42 GB, its placement takes about
 four hours (`resources.json`); a machine with 128 GB builds it. The
 blocks first, in waves that fit free memory, then the parent alone:
 
@@ -572,9 +572,9 @@ iteration (GPL-1017), in the wave that placed it (`gpl_driven.sh`,
 it only when it inflates cells, and run 21's parent ran 62
 routability-mode iterations without inflating any.
 
-One carried OpenROAD patch concerns this flow: 0220 makes CTS clock
-every register when two share a location, which its H-tree builder used
-to drop silently.
+CTS clocks every register when two share a location: OpenROAD has
+done so since OpenROAD#12351, which the pinned commit includes. The
+OpenROAD build carries 28 patches (`MODULE.bazel`, `patches/`).
 
 Earlier stages are their own targets (`XSTile_synth`, `_floorplan`,
 `_place`, `_cts`), each with `gui_` and `open_` forms and a `//:dirty`
@@ -736,7 +736,8 @@ only: its `synth_stat.txt` lists cells by type, and the hierarchical
 synthesis, made in 16 partitions, leaves that report empty
 ([Not measured](#not-measured)). "Fixed" at global placement is the 338
 macros, the tap cells, the endcaps and 12,142 to 41,856 further fixed
-instances the logs do not name.
+instances the logs do not name; on `XSTile_flat_c75`, `report_cell_usage`
+at global route counts them as tap cells.
 
 <!-- kpi-flat-steps begin: written by kpi.py -->
 | step | `XSTile_flat` min / GB / CPU % | `XSTile_flat_c75` min / GB / CPU % | `XSTile_flat_kit` min / GB / CPU % | `XSTile_flat_c75_flatten` min / GB / CPU % |
@@ -761,8 +762,8 @@ instances the logs do not name.
 `kpi` is the read of the period after global route (`<flow>_kpi`). The
 three flows on the hierarchical synthesis share `XSTile_flat_synth`,
 1.3 h and 9.2 GB as the scheduler recorded it (`resources.json`), its
-steps not kept apart. Machine: 16 cores, 32 threads, 122 GiB of memory, 235 GiB of swap, one
-flow at a time.
+steps not kept apart. Machine: an AMD Ryzen 9 7950X, 16 cores / 32
+threads, 122 GiB of memory, 235 GiB of swap, one flow at a time.
 
 ## XSTile_flat_c75: the best flat configuration so far
 
@@ -789,7 +790,7 @@ measured; "Reproduce it yourself" below is how to get it.
 | Routing | global route only, M2 to M9, `ROUTING_LAYER_ADJUSTMENT=0.1`, `-congestion_iterations 0 -allow_congestion`, pin access skipped (`SKIP_PIN_ACCESS=1`), antenna repair skipped. No detailed route. |
 | PDN | the platform's `BLOCKS_grid_strategy.tcl` |
 | Tools | Bazel 9.1.1; OpenROAD f2bd51d8 with 28 carried patches, its OpenSTA at dfe05bd3; ORFS 58710a4b with 20 carried patches; yosys 0.68 with 8 carried patches, abc 0.68, sv-elab 2026-11-24 (`MODULE.bazel`, `orfs_source.bzl`, `patches/`) |
-| Machine | 16 cores / 32 threads, 122 GiB of memory, 235 GiB of swap |
+| Machine | AMD Ryzen 9 7950X, 16 cores / 32 threads, 122 GiB of memory, 235 GiB of swap |
 
 Every variable of each stage is in the stage's generated
 `results/asap7/XSTile/flat_c75/<stage>.short.mk` under `bazel-bin`, a
@@ -803,16 +804,31 @@ few kilobytes each.
 | Standard-cell area at synthesis | 1,053,360 um² |
 | Macros / macro area | 338 / 858,817 um² |
 | Nets / ports at synthesis | 8,628,350 / 1,640 |
-| Instances at global placement (GPL-0006) | 9,016,454: 8,852,524 movable, 163,343 fixed (338 macros, 115,813 tap cells, 18,970 endcaps, 28,222 the log does not name), 587 dummy |
+| Instances at global placement (GPL-0006) | 9,016,454: 8,852,524 movable, 163,343 fixed (338 macros, 115,813 tap cells, 18,970 endcaps, 28,222 the log does not name; `report_cell_usage` at global route counts all 163,005 non-macro ones as tap cells), 587 dummy |
 | Instances at the start of the second global placement, 3_3 (GPL-0006) | 8,002,387 |
 | Cells legalized at detailed placement ("Total cells") | 8,334,434 |
 | Cells legalized after global route's repair ("Total cells") | 8,734,538 |
 | reg2reg endpoints timed at global route | 719,233 |
 | `5_1_grt.odb` | 11.6 GB |
 
-A flip-flop count of this netlist: not measured (odb-debug's `tcl`
-with `report_cell_usage` on the loaded ODB; [Not measured](#not-measured)).
-The flat synthesis of the same RTL has 664,045
+At global route, `report_cell_usage` counts (`kpi.json`,
+`grt_cell_usage`):
+
+| cell class | count |
+|---|---:|
+| Sequential cells (flip-flops and latches) | 691,464 |
+| Clock gates | 271 |
+| Clock buffers / clock inverters | 102,272 / 2,698 |
+| Timing-repair buffers (setup and hold) | 792,657 |
+| Inverters | 588,256 |
+| Tie cells | 252,265 |
+| Tap cells | 163,005 |
+| Multi-input combinational cells | 6,304,655 |
+| Macros | 338 |
+| **Total** (2,024,459 um²) | **8,897,881** |
+
+A count by type at synthesis was not made. The flat synthesis of the
+same RTL has 664,045 flip-flops at synthesis
 ([How many flip-flops are there?](#how-many-flip-flops-are-there)).
 
 ### Time and memory per stage
@@ -891,10 +907,23 @@ Half the routing resource is used and the route still overflows by 2.4
 million: the period above is a global-route estimate on a route that
 would not pass detailed route as it stands.
 
-Clock tree depth, buffer count, skew and insertion delay: not measured
-(odb-debug's `tcl` with `report_clock_skew` and `report_clock_latency`).
-Pictures of placement density, routing congestion and the clock tree:
-not made (odb-debug's `image`).
+The clock tree at global route (`kpi.json`, `grt_clock_tree`):
+
+| | |
+|---|---:|
+| Cells on the clock's fanout: clock buffers, clock inverters, clock gates | 105,241: 102,272, 2,698, 271 |
+| Of the buffers, CTS's latency-balancing delay buffers | 618 |
+| Sinks: sequential cells and macros | 691,802 |
+| Cells between the clock port and a sink | 60 to 93; 82 for 461,630 sinks |
+| Clock arrival where the port's buffered wire reaches the tree's root | 308 ps |
+| Insertion delay, min / max (`report_clock_latency`, rise) | 1,308 ps / 2,355 ps |
+| Latency spread over the sinks | 1,046 ps |
+| Skew of the worst setup pair (`report_clock_skew`) | 807 ps |
+
+The clock port is on the die's top-left corner (0, 1,471 um); 13
+buffers carry the clock 1,480 um (Manhattan) to the root of the tree
+near the core's centre. Pictures of placement density, routing congestion and
+the clock tree: not made ([Not measured](#not-measured)).
 
 ### Timing
 
@@ -918,21 +947,55 @@ cache's L0 array into an L0 entry's physical-page-number register,
 inside MemBlock's logic. `XSTile_flat_kit`, the same macros uncompacted,
 has 1,657 endpoints at or over 1,800 ps and 71 at or over 2,000 ps.
 
-Not measured on this run, each with the odb-debug tool that would
-fill it once the run's 11.6 GB ODB is loaded ([Not measured](#not-measured)
-has the whole list):
+The ten worst reg2reg endpoints are two paths (`kpi.json`,
+`grt_worst_paths`, from `report_checks -format json`). A cell arc is a
+cell's input to its output, its delay including the load it drives; a
+wire arc is the wire from a driver to the next cell's input. Distances
+are Manhattan.
 
-- what the worst paths are made of (logic levels, cell against wire
-  delay, distance): not measured, `worst_paths`;
-- the zero-wire floor: not measured, `floor_wire`;
-- the one-flop-loop floor, with and without wire: not measured,
-  `floor_cycles`, `floor_cycles_nowire`;
-- what useful skew and the fastest threshold voltage would give: not
-  measured, `skew_headroom`, `vt_headroom` (`.claude/skills/repair-headroom`);
-- hold slack at global route, and power: not measured, `tcl` with
-  `report_worst_slack -min` and `report_power`;
-- pictures of placement density, routing congestion, the clock tree and
-  the worst path: not made, `image`, or `gui` for the web viewer.
+| | the worst endpoint | the next nine |
+|---|---:|---:|
+| path | the L0 SRAM read above | intRegion's `pipeToALU0.io_out_bits_ctrl_fuType[23]` into vecRegion's write-back busy tables (`vpWbFuBusyTable`, `v0WbFuBusyTable`) |
+| slack | -97.9 ps | -30.9 to -25.8 ps |
+| clock latency, launch / capture | 1,845.5 / 1,662.4 ps | 1,708.3 / 1,662.3 ps |
+| data path | 1,720.8 ps | 1,809.2 ps |
+| cell arcs / wire arcs | 389.5 / 1,331.3 ps | 1,300.4 / 508.7 ps |
+| cells on the path, of them buffers and inverters | 13, 10 | 83, 40 |
+| start to end / along the path | 908 / 2,498 um | 576 / 4,682 um |
+
+The next nine are given for the worst of them. The worst path is wire:
+the SRAM's pins are 908 um from the register, three-quarters of the data path
+is wire, and the launch clock arrives 183 ps after the capture clock.
+The next nine are logic: 83 cells at 16 ps each.
+
+Hold at global route (`kpi.json`, `grt_hold`): worst slack -404.1 ps,
+total -595,422 ps, 10,605 endpoints negative. The worst is inside
+intRegion's `exuALU2_AluI2f`, `i2f/result_r_1[14]` into
+`io_out_bits_toFpRf_bits[14]`. Hold is repaired in CTS only (the table
+above); nothing repairs it after global route's parasitics and setup
+repair.
+
+Power at global route (`kpi.json`, `grt_power_w`; `report_power` at
+1,800 ps with OpenSTA's default activity, no simulation activity, so
+not a CoreMark/Joule point, [Power](#power)):
+
+| group | internal | switching | leakage | total |
+|---|---:|---:|---:|---:|
+| Sequential | 0.707 W | 0.038 W | 0.010 W | 0.755 W (27.7 %) |
+| Combinational | 0.306 W | 0.445 W | 0.017 W | 0.767 W (28.1 %) |
+| Clock | 0.739 W | 0.324 W | 0.000 W | 1.063 W (39.0 %) |
+| Macro | 0.103 W | 0.003 W | 0.042 W | 0.149 W (5.5 %) |
+| **Total** | 1.849 W | 0.808 W | 0.069 W | **2.726 W** |
+
+The first `report_power` on the loaded ODB took over 30 minutes.
+
+Not measured on this run ([Not measured](#not-measured) has the whole
+list): the zero-wire floor, the one-flop-loop floors with and without
+wire, and useful-skew and threshold-voltage headroom. `floor_wire` on
+the loaded ODB took the odb-debug session past its memory limit, 90 GB
+resident and 60 GB of swap at its peak, and the kernel stopped it; the
+other floors and the pictures need the same session and were not run
+after it.
 
 ### On a flat synthesis: XSTile_flat_c75_flatten
 
@@ -947,6 +1010,7 @@ partitions, `OPENROAD_HIERARCHICAL=0`), built 2026-12-09/11:
 | reg2reg endpoints at or over 2,000 ps | 0 | 1,218 |
 | Standard cells at synthesis | 8,602,726 | 6,872,843 |
 | Flip-flops / clock gates at synthesis | not measured / not measured | 664,045 / 263 |
+| Sequential cells / clock gates at global route | 691,464 / 271 | not measured |
 | Utilization at floorplan (IFP-0104) | 0.750 | 0.674 |
 | Standard-cell area at synthesis | 1,053,360 um² | 858,699 um² |
 | Synthesis | 1.3 h / 9.2 GB | 17.3 h / 40.5 GB (9.8 h of it one `abc` run, by the step's log) |
@@ -1001,8 +1065,9 @@ not the design, set the result or the time:
 
 ### Reproduce it yourself
 
-No write-up answers every question. From a checkout of `main`, with
-nothing installed but bazelisk:
+No write-up answers every question. From a checkout of this pull
+request's branch, or of `main` once it is merged, with nothing installed
+but bazelisk:
 
 ```
 # what will run, in which order, and what it is expected to need
@@ -1120,7 +1185,7 @@ For `XSTile_flat_c75`:
 | Cells inside the 9 register-file macros, counted in none of the above | 2,368,942, of them 140,754 flip-flops |
 
 The rows are what the logs report, not a ledger: the clock tree's
-buffers, what floorplan's repair changed (8,852,524 movable instances
+buffers (105,241 cells on the clock at global route), what floorplan's repair changed (8,852,524 movable instances
 at global placement against 8,602,726 cells at synthesis) and cells
 repair removed are not itemised ([Not measured](#not-measured)). A
 count can therefore differ by millions with the same design: flat
@@ -1136,7 +1201,9 @@ synthesis, without tap cells, with the register files stated.
 The flat synthesis has 664,045 flip-flop cells and 263 clock gates
 (`synth_stat.txt` of `XSTile_flat_c75_flatten`). The hierarchical
 synthesis the other flat flows use was not counted by cell type
-([Not measured](#not-measured)); it has 719,233 reg2reg endpoints, which
+([Not measured](#not-measured)); after global route, `XSTile_flat_c75`
+has 691,464 sequential cells (flip-flops and latches) and 271 clock
+gates (`report_cell_usage`). It has 719,233 reg2reg endpoints, which
 include macro pins, against the flat synthesis's 693,288. The kit's
 netlist, a third synthesis of the same RTL with the plan's kept
 modules, has 735,358 flip-flops among 7,943,526 cells
@@ -1297,8 +1364,8 @@ here were built from this pull request's branch between 2026-12-06 and
 `bazelisk run //test/coremark_joule/designs/asap7/xiangshan:build_flat_c75`
 (`-- --plan-only` first prints what will run), and likewise
 `build_flat_kit`, `build_flat_c75_flatten` and `build_flat`
-([Reproduce it yourself](#reproduce-it-yourself)). Measured on 16 cores
-and 32 threads with 122 GiB of memory and 235 GiB of swap, one flow at a
+([Reproduce it yourself](#reproduce-it-yourself)). Measured on an AMD
+Ryzen 9 7950X, 16 cores and 32 threads, with 122 GiB of memory and 235 GiB of swap, one flow at a
 time, floorplan to global route:
 
 | flow | floorplan to global route | peak memory | synthesis |
@@ -1327,15 +1394,16 @@ more. The tools named are that server's.
 
 | not measured | on | what would measure it |
 |---|---|---|
-| What the worst paths are made of: logic levels, cell against wire delay, distance | every flat run | load the ODB, `worst_paths` |
-| The floors: zero wire, the one-flop loop, useful skew, threshold voltage | every flat run | load the ODB, `floor_wire`, `floor_cycles`, `floor_cycles_nowire`, `skew_headroom`, `vt_headroom`, or all at once `headroom` (`.claude/skills/repair-headroom`) |
-| Flip-flops, clock gates, buffers and inverters of the hierarchical synthesis, and of any run after global route | `XSTile_flat`, `_kit`, `_c75`; all after synthesis | load the ODB, `tcl` with `report_cell_usage` |
-| Which the 12,142 to 41,856 unnamed fixed instances at global placement are | every flat run | load the ODB, `tcl` over the block's instances by placement status |
-| Hold slack at global route, and how many of CTS's hold buffers a different hold margin would need | every flat run | load the ODB, `tcl` with `report_worst_slack -min` |
-| Clock tree: levels, buffers, skew, insertion delay | every flat run | load the ODB, `tcl` with `report_clock_skew` and `report_clock_latency` |
-| Power | every flat run | load the ODB, `tcl` with `report_power`; with activity, the CoreMark/Joule point ([Power](#power)) on the flow |
+| What the worst paths are made of: logic levels, cell against wire delay, distance | every flat run but `XSTile_flat_c75` | load the ODB, `worst_paths`, and `report_checks -format json` |
+| The floors: zero wire, the one-flop loop, useful skew, threshold voltage | every flat run; on `XSTile_flat_c75`, `floor_wire` took the odb-debug session past its memory limit (90 GB resident, 60 GB of swap) and the kernel stopped it | load the ODB on a machine with more memory, `floor_wire`, `floor_cycles`, `floor_cycles_nowire`, `skew_headroom`, `vt_headroom`, or all at once `headroom` (`.claude/skills/repair-headroom`) |
+| Flip-flops, clock gates, buffers and inverters of the hierarchical synthesis, and of any run after global route | `XSTile_flat`, `_kit`, `_c75` at synthesis; every run but `_c75` after global route | load the ODB, `tcl` with `report_cell_usage` |
+| Which the 12,142 to 41,856 unnamed fixed instances at global placement are | every flat run but `XSTile_flat_c75` (tap cells, by `report_cell_usage`) | load the ODB, `report_cell_usage` |
+| Hold slack at global route | every flat run but `XSTile_flat_c75` | load the ODB, `tcl` with `report_worst_slack -min` |
+| How many of CTS's hold buffers a different hold margin would need | every flat run | build CTS again with another `HOLD_SLACK_MARGIN` |
+| Clock tree: levels, buffers, skew, insertion delay | every flat run but `XSTile_flat_c75` | load the ODB, `tcl` with `report_clock_skew` and `report_clock_latency` |
+| Power | with activity, every flat run; with OpenSTA's default activity, every flat run but `XSTile_flat_c75` | load the ODB, `tcl` with `report_power`; with activity, the CoreMark/Joule point ([Power](#power)) on the flow |
 | Registers the timer does not see (unclocked, unconstrained) | every flat run | load the ODB, `check_setup` (`.claude/skills/check-setup`) |
-| Pictures: placement density, routing congestion, the clock tree, the worst path | every flat run | load the ODB, `image`, or `gui` for the web viewer's link; `bazelisk run ...:XSTile_flat_c75_grt -- gui_grt` |
+| Pictures: placement density, routing congestion, the clock tree, the worst path | every flat run; on `XSTile_flat_c75` the odb-debug session was stopped before they were made (the floors' row) | load the ODB, `image`, or `gui` for the web viewer's link; `bazelisk run ...:XSTile_flat_c75_grt -- gui_grt` |
 | The register files' `.lib` read arcs, clock to read data | the nine register files | `bazelisk build //test/coremark_joule/designs/asap7/xiangshan:<RegFile>_generate_abstract`, then the `timing()` groups from `clock` to the read data pins in `results/asap7/<RegFile>/base/<RegFile>_typ.lib` |
 | The split of CTS's 11.7 h between the tree, setup repair and hold repair | `XSTile_flat_c75` | `bazelisk run //:dirty -- start //test/coremark_joule/designs/asap7/xiangshan:XSTile_flat_c75 cts`, `make do-cts`, and the whole `4_1_cts.log` |
 | Why the flat synthesis routes 395 ps slower | `XSTile_flat_c75_flatten` | load both ODBs, `worst_paths` and `floor_wire` on each |
