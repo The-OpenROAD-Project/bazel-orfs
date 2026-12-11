@@ -194,6 +194,20 @@ class ClientTest(unittest.TestCase):
         )
         self.assertEqual(r, {"path": path, "bytes": 3})
 
+    def test_image_option_with_spaces_is_one_word(self):
+        # a heat map's control path holds spaces; unquoted, the option
+        # would be a three-element list and save_image refuses it
+        d = odbdebug.Daemon(self.fake.dir)
+        path = os.path.join(self.fake.dir, "c.png")
+        with open(path, "wb") as f:
+            f.write(b"png")
+        d.image(path, options={"Heat Maps/Placement Density": True})
+        self.assertEqual(
+            self.fake.requests[-1],
+            "save_image -web -width 1024 "
+            "-display_option {{Heat Maps/Placement Density} true} " + path,
+        )
+
     def test_image_makes_its_directory(self):
         d = odbdebug.Daemon(self.fake.dir)
         path = os.path.join(self.fake.dir, "new", "dir", "b.png")

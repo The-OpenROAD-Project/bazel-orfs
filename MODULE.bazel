@@ -321,6 +321,14 @@ archive_override(
         # Upstream OpenROAD#12469 (another author), open; carried without
         # its test. Retires at a //:bump onto an OpenROAD that has it.
         "//patches:0254-openroad-dpl-ripup-order-by-id.patch",
+        # 0257: save_image -web (and save_animated_gif) draws the renderers,
+        # and their -display_option controls hold for the image: "Heat
+        # Maps/Placement Density" and the other heat maps by their full
+        # names put the map in the PNG, where before WEB-0135 ignored them
+        # and the image was byte-identical (odb-debug's image tool). Tests
+        # display_option_keys and script_view_test. Not upstreamed; retires
+        # at a //:bump onto an OpenROAD that has it.
+        "//patches:0257-openroad-web-save-image-renderer-controls.patch",
     ],
     strip_prefix = "OpenROAD-3ae34f38b68dbbd0337ac37840a36d7b17dd6b06",
     urls = ["https://github.com/The-OpenROAD-Project/OpenROAD/archive/3ae34f38b68dbbd0337ac37840a36d7b17dd6b06.tar.gz"],

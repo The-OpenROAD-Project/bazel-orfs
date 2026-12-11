@@ -1,0 +1,256 @@
+From 9729f67e88c33cfcf67ff598024c8aff46d6ca27 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=C3=98yvind=20Harboe?= <oyvind.harboe@zylin.com>
+Date: Fri, 11 Dec 2026 14:27:05 +0100
+Subject: [PATCH] web: save_image -web draws the renderers, heat maps by their
+ options
+
+save_image -web and save_animated_gif took a renderer's control in
+-display_option ("Heat Maps/Placement Density", any renderer's
+"Group/Name"), warned WEB-0135 and ignored it, and drew no renderer at
+all: a heat map could not be put in a headless image, whatever the
+option or set_display_controls said.
+
+The image now draws every registered renderer's drawObjects, under the
+selection and the highlights as Qt's RenderThread::draw does, and the
+renderers read their controls from the image's: the shared controls
+with the image's renderer options on top, by set_display_controls'
+rule (a heat map turned on turns the others off). The options hold on
+the thread drawing the image only, so they do not stick and a
+browser's tiles drawn meanwhile do not see them.
+
+Tests: display_option_keys (a heat map changes the image and does not
+stick, for save_image -web and save_animated_gif) and script_view_test
+(ARendererControlInAnImagesOptionsHoldsForTheImage).
+---
+ openroad/web/src/image_overlays.cpp       | 17 +++++++++++
+ openroad/web/src/script_view.cpp          | 35 ++++++++++++++++-------
+ openroad/web/src/script_view.h            | 20 +++++++++++++
+ openroad/web/test/cpp/TestScriptView.cpp  | 30 +++++++++++++++----
+ openroad/web/test/display_option_keys.tcl | 10 +++++++
+ 5 files changed, 97 insertions(+), 15 deletions(-)
+
+diff --git a/openroad/web/src/image_overlays.cpp b/openroad/web/src/image_overlays.cpp
+index 85256cf20f..1dabaf3c30 100644
+--- a/openroad/web/src/image_overlays.cpp
++++ b/openroad/web/src/image_overlays.cpp
+@@ -16,6 +16,23 @@ ImageOverlays buildImageOverlays(ScriptView::Frame frame)
+ {
+   ImageOverlays overlays;
+ 
++  // RenderThread::draw: every renderer's drawObjects, under the selection,
++  // each judging its own controls by the image's options (a heat map draws
++  // only when its Heat Maps/<name> control is on).
++  overlays.passes.emplace_back(
++      [controls = std::move(frame.renderer_controls)](Painter& painter) {
++        const ScriptView::ImageRendererControls scope(controls.get());
++        Gui* gui = Gui::get();
++        // A console session gets no MainWindow::setBlock: bring the heat
++        // maps onto the design loaded since.
++        gui->getHeatMaps();
++        for (Renderer* renderer : gui->renderers()) {
++          painter.saveState();
++          renderer->drawObjects(painter);
++          painter.restoreState();
++        }
++      });
++
+   // RenderThread::drawSelected.
+   if (!frame.selection.empty()) {
+     overlays.passes.emplace_back(
+diff --git a/openroad/web/src/script_view.cpp b/openroad/web/src/script_view.cpp
+index a277d7f275..fdd060a353 100644
+--- a/openroad/web/src/script_view.cpp
++++ b/openroad/web/src/script_view.cpp
+@@ -35,6 +35,9 @@ constexpr const char* kTimingPathRows[] = {
+ 
+ constexpr const char* kBackground = "Misc/Background";
+ 
++// The controls of the image being drawn on this thread, if any.
++thread_local const RendererControls* image_renderer_controls = nullptr;
++
+ const char* columnName(const bool selectable)
+ {
+   return selectable ? "select" : "visible";
+@@ -225,8 +228,23 @@ void ScriptView::restoreDisplayControls()
+   renderer_controls_.restore(saved_->renderer_controls);
+ }
+ 
++ScriptView::ImageRendererControls::ImageRendererControls(
++    const RendererControls* controls)
++    : previous_(image_renderer_controls)
++{
++  image_renderer_controls = controls;
++}
++
++ScriptView::ImageRendererControls::~ImageRendererControls()
++{
++  image_renderer_controls = previous_;
++}
++
+ bool ScriptView::checkRendererControl(const std::string& path)
+ {
++  if (image_renderer_controls != nullptr) {
++    return image_renderer_controls->check(path);
++  }
+   seedRendererControls(renderer_controls_);
+   return renderer_controls_.check(path);
+ }
+@@ -255,8 +273,12 @@ ScriptView::Frame ScriptView::frame(
+   const std::scoped_lock lock(mutex_);
+   refreshLocked();
+ 
+-  // The patterns go on a copy, so an image's options do not stick.
++  // The patterns go on copies, so an image's options do not stick.
+   DisplayControlTree tree = tree_;
++  auto renderer_controls = std::make_shared<RendererControls>();
++  for (const auto& [path, value] : renderer_controls_.values()) {
++    renderer_controls->seed(path, value);
++  }
+   std::map<std::string, bool> flags;
+   for (const auto& [key, value] : overrides) {
+     if (TileVisibility::isFlag(key)) {
+@@ -271,21 +293,13 @@ ScriptView::Frame ScriptView::frame(
+                      "{} is neither a display control nor a display option.",
+                      key);
+     }
+-    bool renderer_matched = false;
+     for (const Match& match : matches) {
+       if (match.leaf != nullptr) {
+         match.leaf->visible = value;
+       } else {
+-        renderer_matched = true;
++        web::setRendererControl(*renderer_controls, match.path, value);
+       }
+     }
+-    if (renderer_matched) {
+-      logger_->warn(utl::WEB,
+-                    135,
+-                    "Renderer controls matching {} cannot be set for one "
+-                    "image; ignoring them.",
+-                    key);
+-    }
+   }
+ 
+   Frame frame;
+@@ -300,6 +314,7 @@ ScriptView::Frame ScriptView::frame(
+     frame.selection = selection_;
+   }
+   frame.highlights = highlights_;
++  frame.renderer_controls = std::move(renderer_controls);
+   return frame;
+ }
+ 
+diff --git a/openroad/web/src/script_view.h b/openroad/web/src/script_view.h
+index 8cc360ae08..ac4b5d792c 100644
+--- a/openroad/web/src/script_view.h
++++ b/openroad/web/src/script_view.h
+@@ -77,11 +77,31 @@ class ScriptView : public GuiBackend
+     // Empty when Misc/Highlight selected is off.
+     SelectionSet selection;
+     HighlightSet highlights;
++    // The renderers' controls with the image's renderer options on top, by
++    // the rule set_display_controls follows (exclusivity included).  The
++    // shared controls are left as they were: the renderers read these only
++    // while they draw the image (ImageRendererControls).
++    std::shared_ptr<const RendererControls> renderer_controls;
+   };
+   // The current controls with `overrides` (TileVisibility JSON keys or
+   // display-control patterns) on top, leaving the controls as they were.
+   Frame frame(const std::map<std::string, bool>& overrides = {});
+ 
++  // While one lives, checkRendererControl answers from `controls` on this
++  // thread only, so the renderers drawn into a saved image see its options
++  // and a browser's tiles drawn meanwhile on other threads do not.
++  class ImageRendererControls
++  {
++   public:
++    explicit ImageRendererControls(const RendererControls* controls);
++    ~ImageRendererControls();
++    ImageRendererControls(const ImageRendererControls&) = delete;
++    ImageRendererControls& operator=(const ImageRendererControls&) = delete;
++
++   private:
++    const RendererControls* previous_;
++  };
++
+  private:
+   // A control a pattern can name: a leaf of the tree, or a registered
+   // renderer's control, whose state lives in renderer_controls_.
+diff --git a/openroad/web/test/cpp/TestScriptView.cpp b/openroad/web/test/cpp/TestScriptView.cpp
+index 74159d23bd..0c70612ac8 100644
+--- a/openroad/web/test/cpp/TestScriptView.cpp
++++ b/openroad/web/test/cpp/TestScriptView.cpp
+@@ -5,6 +5,7 @@
+ #include <any>
+ #include <stdexcept>
+ #include <string>
++#include <thread>
+ #include <vector>
+ 
+ #include "dbDescriptors.h"
+@@ -223,17 +224,36 @@ TEST_F(ScriptViewTest, ARendererControlsColorIsIgnored)
+   Gui::get()->unregisterRenderer(&renderer);
+ }
+ 
+-// A renderer's control is shared with the browser, so one image cannot set it.
+-TEST_F(ScriptViewTest, ARendererControlInAnImagesOptionsWarns)
++// A renderer's control is shared with the browser, so an image's option holds
++// only for the renderers drawn into that image, on the thread drawing it, by
++// the rule set_display_controls follows.
++TEST_F(ScriptViewTest, ARendererControlInAnImagesOptionsHoldsForTheImage)
+ {
+   ControlsOnlyRenderer renderer;
+-  renderer.addDisplayControl("A", true);
++  renderer.addDisplayControl("A", true, {}, {"B"});
++  renderer.addDisplayControl("B", true);
+   Gui::get()->registerRenderer(&renderer);
+   getLogger()->redirectStringBegin();
+-  view_.frame({{"Test Group/A", false}});
+-  EXPECT_NE(getLogger()->redirectStringEnd().find("WEB-0135"),
++  const ScriptView::Frame frame = view_.frame({{"Test Group/A", true}});
++  EXPECT_EQ(getLogger()->redirectStringEnd().find("WEB-0135"),
+             std::string::npos);
++  ASSERT_NE(frame.renderer_controls, nullptr);
++  EXPECT_TRUE(frame.renderer_controls->check("Test Group/A"));
++  EXPECT_FALSE(frame.renderer_controls->check("Test Group/B"))
++      << "turning A on turns off what it excludes";
++
++  const ScriptView::Frame off = view_.frame({{"Test Group/A", false}});
++  {
++    const ScriptView::ImageRendererControls scope(off.renderer_controls.get());
++    EXPECT_FALSE(view_.checkRendererControl("Test Group/A"));
++    bool other_thread = false;
++    std::thread([&] {
++      other_thread = view_.checkRendererControl("Test Group/A");
++    }).join();
++    EXPECT_TRUE(other_thread) << "another thread reads the shared controls";
++  }
+   EXPECT_TRUE(view_.checkRendererControl("Test Group/A"));
++  EXPECT_TRUE(view_.checkRendererControl("Test Group/B"));
+   Gui::get()->unregisterRenderer(&renderer);
+ }
+ 
+diff --git a/openroad/web/test/display_option_keys.tcl b/openroad/web/test/display_option_keys.tcl
+index df2be6fd92..0d828055ce 100644
+--- a/openroad/web/test/display_option_keys.tcl
++++ b/openroad/web/test/display_option_keys.tcl
+@@ -51,6 +51,16 @@ foreach render { image gif } {
+     expr { $plain ne $no_cells }
+   } 1
+ 
++  # A heat map is a renderer's control, drawn for this image only.
++  set density [$render density \
++    -display_option {{Heat Maps/Placement Density} true}]
++  check "$render: a heat map changes the image" {
++    expr { $plain ne $density }
++  } 1
++  check "$render: the heat map does not stick" {
++    expr { [$render plain_again] eq $plain }
++  } 1
++
+   # The whole key names no option, rather than setting stdcells.
+   check_error "$render: a quote in a key sets no other option" {
+     $render injected -display_option {{stdcells":false,"x} true}
+-- 
+2.53.0
+

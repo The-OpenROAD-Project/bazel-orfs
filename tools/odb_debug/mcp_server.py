@@ -350,7 +350,11 @@ def _pin_access(d, a):
 
 @tool(
     "image",
-    "Render the design headless to a PNG (save_image -web): an area in um, a width in pixels, display overrides (stdcells, macros, routing, special_nets, pins, blockages, tracks_pref, rudy ...). Returns the file's path; read it to look.",
+    "Render the design headless to a PNG (save_image -web): an area in um, a width in pixels, display overrides. Returns the file's path; read it to look. "
+    "An override key is a display option (stdcells, macros, routing, special_nets, pins, blockages, tracks_pref, detailed ...) or a display-control path, wildcards allowed, as `tcl` `gui::display_control_paths` lists them: "
+    '"Instances/StdCells/*", "Nets/Clock", "Layers/*"; heat maps by their full names, "Heat Maps/Placement Density", "Heat Maps/Pin Density", "Heat Maps/Power Density", "Heat Maps/Estimated Congestion (RUDY)", "Heat Maps/Routing Congestion" (after global route). '
+    'Cells under 5 px are not drawn unless "Misc/Detailed view" is on, so a whole large die shows none either way. '
+    "To show one net or a path, highlight it first through `tcl` (select -type Net -name clk -highlight 0; gui::clear_highlights -1 after).",
     {
         "path": (
             "string",
@@ -358,7 +362,10 @@ def _pin_access(d, a):
         ),
         "area": ("array", "[x0, y0, x1, y1] in um; default the whole design"),
         "width": ("integer", "Image width in pixels; default 1024"),
-        "options": ("object", 'Display overrides, e.g. {"tracks_pref": true}'),
+        "options": (
+            "object",
+            'Display overrides, e.g. {"tracks_pref": true, "Heat Maps/Placement Density": true}',
+        ),
     },
     ["path"],
 )

@@ -286,7 +286,9 @@ class Daemon(object):
     def image(self, path, area=None, width=1024, options=None, timeout=600):
         """Render the design headless (save_image -web) to a PNG at
         `path`. area: [x0, y0, x1, y1] in um; options: {control: bool}
-        display overrides, e.g. {"tracks_pref": True}."""
+        display overrides, e.g. {"tracks_pref": True} or
+        {"Heat Maps/Placement Density": True}: a key is a display option
+        or a display-control path (patterns allowed), one Tcl word."""
         path = os.path.abspath(path)
         # save_image -web logs WEB-0024 "Saved" and writes nothing when
         # the directory is missing, so make it, and check the file after.
@@ -296,7 +298,10 @@ class Daemon(object):
         if area:
             words += ["-area", "{%s}" % " ".join(str(float(v)) for v in area)]
         for k, v in sorted((options or {}).items()):
-            words += ["-display_option", "{%s %s}" % (k, "true" if v else "false")]
+            words += [
+                "-display_option",
+                "{%s %s}" % (tcl_quote(k), "true" if v else "false"),
+            ]
         self.tcl(" ".join(words + [tcl_quote(path)]), timeout)
         if not os.path.isfile(path):
             raise DaemonError("save_image -web wrote no file at %s" % path)
