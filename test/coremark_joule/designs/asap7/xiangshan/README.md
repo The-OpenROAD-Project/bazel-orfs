@@ -702,11 +702,15 @@ empty cell is a number nobody recorded, not zero.
 | `XSTile_flat_c75_flatten` | grt | 1,800 | 2,293 | -493 | FF | RVT LVT SLVT | flat (`XSTile_flat_c75_flatten_synth`) | 693,288 | 15,869 | 1,218 | 58710a4b | f2bd51d8 | dfe05bd3 | 0.68.bcr.3 |
 <!-- kpi-flat-facts end -->
 
-The tool columns are the commits `MODULE.bazel` pinned, the same for
-every flat run (no pin moved between 2026-12-03 and 2026-12-11): ORFS
-with 20 carried patches, OpenROAD with 28, OpenSTA as OpenROAD's
-submodule, yosys 0.68 from the Bazel Central Registry with 8 (`patches/`,
-`orfs_source.bzl`).
+The tool columns are the commits `MODULE.bazel` pinned where these
+runs were built, bazel-orfs commit bfd805f3c, kept as branch
+`xiangshan-flat-c75-measured`; the same for every flat run (no pin moved
+between 2026-12-03 and 2026-12-11): ORFS with 20 carried patches,
+OpenROAD with 28, OpenSTA as OpenROAD's submodule, yosys 0.68 from the
+Bazel Central Registry with 8 (`patches/`, `orfs_source.bzl`). They are
+not this branch's pins: this branch builds the same flows on newer
+ORFS, OpenROAD, OpenSTA and yosys (its `MODULE.bazel`), and their
+numbers will differ from these.
 
 <!-- kpi-flat-instances begin: written by kpi.py -->
 | count | `XSTile_flat` | `XSTile_flat_c75` | `XSTile_flat_kit` | `XSTile_flat_c75_flatten` |
@@ -789,7 +793,7 @@ measured; "Reproduce it yourself" below is how to get it.
 | Repair | setup at floorplan, CTS and global route with `SETUP_REPAIR_PHASES=PARALLEL_EVAL`, `SETUP_REPAIR_EFFORT=high`, `TNS_END_PERCENT=100`, `SKIP_LAST_GASP=1`; at global route reg2reg first at every violating endpoint, the boundary groups after it at 1 % (`grt_reg2reg_scope.tcl`); hold repaired in CTS only (`HOLD_SLACK_MARGIN=-1000` at global route) |
 | Routing | global route only, M2 to M9, `ROUTING_LAYER_ADJUSTMENT=0.1`, `-congestion_iterations 0 -allow_congestion`, pin access skipped (`SKIP_PIN_ACCESS=1`), antenna repair skipped. No detailed route. |
 | PDN | the platform's `BLOCKS_grid_strategy.tcl` |
-| Tools | Bazel 9.1.1; OpenROAD f2bd51d8 with 28 carried patches, its OpenSTA at dfe05bd3; ORFS 58710a4b with 20 carried patches; yosys 0.68 with 8 carried patches, abc 0.68, sv-elab 2026-11-24 (`MODULE.bazel`, `orfs_source.bzl`, `patches/`) |
+| Tools | at bazel-orfs bfd805f3c (branch `xiangshan-flat-c75-measured`), not this branch's newer pins: Bazel 9.1.1; OpenROAD f2bd51d8 with 28 carried patches, its OpenSTA at dfe05bd3; ORFS 58710a4b with 20 carried patches; yosys 0.68 with 8 carried patches, abc 0.68, sv-elab 2026-11-24 (`MODULE.bazel`, `orfs_source.bzl`, `patches/`) |
 | Machine | AMD Ryzen 9 7950X, 16 cores / 32 threads, 122 GiB of memory, 235 GiB of swap |
 
 Every variable of each stage is in the stage's generated
@@ -1065,9 +1069,12 @@ not the design, set the result or the time:
 
 ### Reproduce it yourself
 
-No write-up answers every question. From a checkout of this pull
-request's branch, or of `main` once it is merged, with nothing installed
-but bazelisk:
+No write-up answers every question. To reproduce the numbers here
+exactly, check out branch `xiangshan-flat-c75-measured` (bazel-orfs
+bfd805f3c), the tree they were built from. This pull request's branch,
+or `main` once it is merged, builds the same flows on newer tools, and
+its numbers will differ. Either way, with nothing installed but
+bazelisk:
 
 ```
 # what will run, in which order, and what it is expected to need
@@ -1358,9 +1365,12 @@ the RTL.
 
 ### How do I reproduce a run, on what machine, and for how many hours?
 
-From a checkout, with nothing installed but bazelisk (the runs recorded
-here were built from this pull request's branch between 2026-12-06 and
-2026-12-11, at the tool pins in [the facts table](#the-flat-runs-as-data)):
+From a checkout, with nothing installed but bazelisk. The runs recorded
+here were built between 2026-12-06 and 2026-12-11 at bazel-orfs
+bfd805f3c, at the tool pins in [the facts table](#the-flat-runs-as-data);
+to reproduce them exactly, check out branch `xiangshan-flat-c75-measured`.
+This pull request's branch, or `main` once it is merged, builds the same
+flows on newer tools, and its numbers will differ:
 `bazelisk run //test/coremark_joule/designs/asap7/xiangshan:build_flat_c75`
 (`-- --plan-only` first prints what will run), and likewise
 `build_flat_kit`, `build_flat_c75_flatten` and `build_flat`
