@@ -107,7 +107,7 @@ def _tar_paths(f):
         return [rel, "_main/external/" + rel]
     return ["_main/" + sp]
 
-def _package_stage(ctx, config, make, runfiles_depset, renames = [], results = []):
+def _package_stage(ctx, config, make, runfiles_depset, renames = [], results = [], earlier = []):
     """Create a portable .tar.gz from stage dependencies, and the output
     groups //:dirty installs a tree from.
 
@@ -120,11 +120,17 @@ def _package_stage(ctx, config, make, runfiles_depset, renames = [], results = [
       results: the earlier stages' results among runfiles_depset. The
         manifest marks them, so `//:dirty next` never overwrites one a
         person made by hand.
+      earlier: the earlier stages' other outputs among runfiles_depset
+        (their metrics .json and reports). The manifest marks them
+        "earlier": building one runs that stage.
 
     Returns:
       The OutputGroupInfo fields: deps (the tarball), deps_scripts (the
       manifest, config and make scripts: instant), deps_inputs (every file
-      but the results) and deps_files (every file).
+      but the results), deps_env (every file no earlier stage of this
+      flow makes: the tools, the platform, the config, the macros; what
+      `//:dirty -- gui` needs to open an ODB from elsewhere without
+      building a stage) and deps_files (every file).
     """
     tar = declare_artifact(ctx, "results", ctx.attr.name + "_deps.tar.gz")
     manifest = declare_artifact(ctx, "results", ctx.attr.name + "_deps_manifest.txt")
@@ -140,12 +146,14 @@ def _package_stage(ctx, config, make, runfiles_depset, renames = [], results = [
     )
 
     # Build manifest: src_path\tdst_path\tkind, kind "result" for an
-    # earlier stage's result and "input" for everything else.
+    # earlier stage's result, "earlier" for its other outputs and "input"
+    # for everything else.
     all_files = runfiles_depset.to_list()
     result_paths = {f.path: True for f in results}
+    earlier_paths = {f.path: True for f in earlier if f.path not in result_paths}
     lines = []
     for f in all_files:
-        kind = "result" if f.path in result_paths else "input"
+        kind = "result" if f.path in result_paths else ("earlier" if f.path in earlier_paths else "input")
         for dst in _tar_paths(f):
             lines.append("{}\t{}\t{}".format(f.path, dst, kind))
 
@@ -185,6 +193,7 @@ def _package_stage(ctx, config, make, runfiles_depset, renames = [], results = [
     groups = {
         "deps": depset([tar]),
         "deps_files": depset(scripts + all_files),
+        "deps_env": depset(scripts + [f for f in all_files if f.path not in result_paths and f.path not in earlier_paths]),
         "deps_inputs": depset(scripts + [f for f in all_files if f.path not in result_paths]),
         "deps_scripts": depset(scripts),
     }
@@ -3894,6 +3903,10 @@ def _make_impl(
         runfiles_depset = deploy_files,
         renames = stage_renames,
         results = ctx.files.src,
+        earlier = depset(transitive = [
+            ctx.attr.src[LoggingInfo].jsons,
+            ctx.attr.src[LoggingInfo].reports,
+        ]).to_list(),
     )
 
     _runfiles_files = (

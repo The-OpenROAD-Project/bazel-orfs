@@ -6,6 +6,7 @@
 #   bazelisk run //:dirty -- next    <stage>        [--dir D]
 #   bazelisk run //:dirty -- status                 [--dir D]
 #   bazelisk run //:dirty -- archive <flow> <stage> <file.tar.gz> [--variant V]
+#   bazelisk run //:dirty -- gui     <flow> <stage> <file.odb>    [--dir D] [VAR=value ...]
 #
 # start   Bazel builds everything <stage> needs (every stage before it)
 #         and installs it, with <stage>'s scripts, in one tree per flow:
@@ -17,6 +18,14 @@
 # status  Says where each stage's result in the tree came from, Bazel or
 #         a hand-run make, and which settings were edited.
 # archive A self-contained reproducer .tar.gz of what <stage> needs.
+# gui     Serves <file.odb>, an ODB from anywhere (a kept copy, another
+#         machine's), in the odb-debug daemon with <stage>'s environment:
+#         its config, platform, liberty set and OpenROAD, and the .sdc
+#         beside the ODB. Builds no stage, not even <stage>: only what the
+#         tree needs besides the stages' outputs, in its own tree,
+#         tmp/<package>/<flow>_<stage>_gui. Holds the terminal and prints
+#         the GUI link; VAR=value are make variables (GUI_TIMING=0,
+#         ODB_DEBUG_DIR=..., by default the workspace's tmp/odb-debug).
 #
 # <tree>/make gui_<stage> opens a result in the web viewer: a link with
 # a token, reachable over a VPN.
@@ -38,7 +47,7 @@ die() {
 }
 
 usage() {
-    sed -n '3,9p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '3,10p' "$0" | sed 's/^# \{0,1\}//'
     exit "${1:-1}"
 }
 
@@ -128,7 +137,8 @@ build_group() {
 }
 
 # install_tree <manifest> <dir> <mode>: mode "all" installs every file,
-# "keep-results" never writes an earlier stage's result.
+# "keep-results" never writes an earlier stage's result, "env" writes no
+# earlier stage's output at all (deps_env: nothing builds them).
 install_tree() {
     local manifest="$1" dst="$2" mode="$3"
     local execroot outbase
@@ -141,6 +151,9 @@ install_tree() {
         # one link per repository instead, below
         case "$to" in _main/external/*) continue ;; esac
         if [ "$kind" = result ] && [ "$mode" = keep-results ]; then
+            continue
+        fi
+        if [ "$mode" = env ] && { [ "$kind" = result ] || [ "$kind" = earlier ]; }; then
             continue
         fi
         from="$execroot/$src"
@@ -466,6 +479,58 @@ archive)
     cp -f "$(bz info execution_root 2>/dev/null)/$TAR" "$OUT"
     echo "Archived to ${OUT#"$CWD"/}"
     ;;
+gui)
+    flow_and_stage
+    [ ${#POS[@]} -ge 1 ] || die "usage: gui <flow> <stage> <file.odb> [VAR=value ...]"
+    ODB="$(abspath "${POS[0]}")"
+    POS=("${POS[@]:1}")
+    [ -f "$ODB" ] || die "no ODB at $ODB"
+    # ORFS's open.tcl reads the stage from the file's name (extract_stage)
+    # and the SDC from beside it (sdc_file_of: the name up to its first
+    # dot, .sdc), so keep the copy's name: 5_1_grt.odb, 5_1_grt.sdc.
+    BASE="${ODB##*/}"
+    case "$BASE" in
+    [0-9]_*) ;;
+    *) die "$BASE: keep ORFS's name for the copy (5_1_grt.odb, 3_place.odb, ...); open.tcl reads the stage from it" ;;
+    esac
+    SDC="${ODB%/*}/${BASE%%.*}.sdc"
+    ODB_DEBUG_DIR="$WS/tmp/odb-debug"
+    VARS=()
+    TIMING=1
+    for a in ${POS[@]+"${POS[@]}"}; do
+        case "$a" in
+        ODB_DEBUG_DIR=*) ODB_DEBUG_DIR="$(abspath "${a#ODB_DEBUG_DIR=}")" ;;
+        GUI_TIMING=0) TIMING=0 VARS+=("$a") ;;
+        *=*) VARS+=("$a") ;;
+        *) die "unexpected argument '$a': make variables are VAR=value" ;;
+        esac
+    done
+    if [ "$TIMING" = 1 ] && [ ! -f "$SDC" ]; then
+        die "no ${SDC##*/} beside the ODB: copy the stage's SDC there, or pass GUI_TIMING=0 for geometry only"
+    fi
+    check_tmp_ignored
+    [ -n "$DIR" ] || DIR="$(default_dir "$FLOW" "$VARIANT")_${STAGE}_gui"
+    if [ -f "$DIR/.dirty" ] && ! grep -q '^gui ' "$DIR/.dirty"; then
+        die "${DIR#"$CWD"/} is a lane tree: run the daemon there by hand (tools/odb_debug/README.md), or give gui another --dir"
+    fi
+    TARGET="$(stage_target "$FLOW" "$STAGE" "$VARIANT")"
+    MANIFEST="$(build_group "$TARGET" deps_env)"
+    install_tree "$MANIFEST" "$DIR" env
+    {
+        echo "flow $FLOW"
+        echo "variant ${VARIANT:-base}"
+        echo "tree $(tree_id)"
+        echo "gui $STAGE environment for $ODB ($(date '+%Y-%m-%d %H:%M'))"
+    } >"$DIR/.dirty"
+    # daemon.tcl as the tree has it: this workspace's, or bazel-orfs's
+    # when the flow is a consumer's
+    DAEMON="$(cut -f2 "$(bz info execution_root 2>/dev/null)/$MANIFEST" |
+        grep -v '^_main/external/' | grep 'tools/odb_debug/daemon\.tcl$' | head -1)"
+    [ -n "$DAEMON" ] || die "$TARGET's tree has no tools/odb_debug/daemon.tcl"
+    echo "dirty: serving ${ODB#"$CWD"/} with $TARGET's environment, from ${DIR#"$CWD"/}" >&2
+    exec "$DIR/make" run RUN_SCRIPT="$DIR/$DAEMON" ODB_FILE="$ODB" \
+        ODB_DEBUG_DIR="$ODB_DEBUG_DIR" ODB_DEBUG_PRINT_LINK=1 ${VARS[@]+"${VARS[@]}"}
+    ;;
 -h | --help | help) usage 0 ;;
-*) die "unknown command '$CMD': start, next, status or archive" ;;
+*) die "unknown command '$CMD': start, next, status, archive or gui" ;;
 esac

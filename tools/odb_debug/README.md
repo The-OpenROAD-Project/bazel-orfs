@@ -68,7 +68,8 @@ bazelisk run //my:cpu_place_odb_debug -- ODB_DEBUG_DIR=tmp/odb-debug GUI_TIMING=
 ```
 
 `bazelisk run` builds the stage first if it is out of date, then opens its
-ODB with the stage's SDC, liberty set, RC and derates. Variables after `--`
+ODB with the stage's SDC, liberty set, RC and derates. The MCP `open`
+tool does not: it starts nothing that is not cached (below). Variables after `--`
 are make overrides, so anything the flow reads can be set; the ones that
 matter here:
 
@@ -96,6 +97,28 @@ tmp/my/cpu/make gui_final                      # a //:dirty tree
 It prints the GUI link and holds the terminal; Ctrl-C ends it. Its
 `ODB_DEBUG_DIR` is the workspace's `tmp/odb-debug`, where the MCP server
 looks, so the agent asks the session the human is looking at.
+
+### An ODB from elsewhere: `//:dirty -- gui`
+
+A stage whose results are not cached here (evicted from the remote
+cache, built on another machine) would be rebuilt by any of the above,
+from wherever the cache ends, hours for a large design. A copy of its ODB
+is enough:
+
+```sh
+bazelisk run //:dirty -- gui //my:cpu_grt tmp/kept/5_1_grt.odb [GUI_TIMING=0]
+```
+
+serves that file with the stage's environment: its `config.mk`, the
+platform, the liberty set, RC and derates, the flow's OpenROAD. It builds
+only what the stage's tree needs besides the stages' outputs (the
+`deps_env` output group: tools, platform, config, macros) and no stage,
+not even `cpu_grt` itself, installs it in a tree of its own
+(`tmp/my/cpu_grt_gui`) and runs the daemon there with `make run`. Keep
+ORFS's file name and put the SDC beside it under the same name
+(`5_1_grt.odb`, `5_1_grt.sdc`): `open.tcl` reads the stage from the name
+and the SDC from beside the ODB. It holds the terminal and prints the
+link; the MCP `open` tool does the same, detached, given `odb`.
 
 ### From a tree deployed by `//:dirty`
 
@@ -227,8 +250,18 @@ the new files may refuse the old client's requests. Tools:
 | `floor_cycles`, `floor_cycles_nowire` | the one-flop-loop floor, with wires as built and at zero wire |
 | `skew_headroom`, `vt_headroom` | the period with useful skew (timing only, hold kept) or the cones at the fastest VT loaded, with the leakage it costs; undone after |
 | `headroom` | all of the above in one table, and how each stage ended (`.claude/skills/repair-headroom/SKILL.md`) |
-| `open target` | start the daemon on a flow stage target (`gui_<stage>`) or an `odb_debug()` target, detached; returns at once |
-| `gui` | `loading` (end of the launch log), `ready` (the GUI link and how to open it) or `stopped` |
+| `open target` | start the daemon on a flow stage target (`gui_<stage>`) or an `odb_debug()` target, detached; returns at once. `odb`: serve that file on the stage's environment instead (`//:dirty -- gui`, no stage built); `workspace`: the checkout to run bazelisk in, by default the server's; `build`: build what is not cached (below) |
+| `gui` | `loading` (end of the launch log), `ready` (the GUI link and how to open it) or `stopped` (end of the launch log: why) |
+
+`open` builds nothing that is not cached unless asked (`build`): it
+first builds what it will run with every action that would execute
+stopped the moment it starts (`cached_run.py`, with
+`tools/cache_evidence/killer.py`, as `//:export --cached-only` does). A
+remote cache hit or an up-to-date local output passes; a miss is stopped,
+nothing runs, and `gui` reports `stopped` with the launch log ending in
+what to do instead: `odb` on a kept copy, or `build`. Without this, a
+tool call meant to open a GUI on a stage whose results had been evicted
+started hours of flow on remote execution.
 
 A reply longer than 16000 characters (`MAX_TEXT` in `mcp_server.py`)
 keeps its head and tail and says how much was dropped, so one
@@ -344,7 +377,10 @@ shell on the same machine.
 
 `//tools/odb_debug:odbdebug_test` runs the client and the MCP server
 against a fake viewer (`fake_viewer.py`) answering `od_web_request`, and
-`open` against a stand-in bazelisk; `:gui_proxy_test` checks that only the
+`open` against a stand-in bazelisk (cached or not, with and without
+`odb`); `//test:dirty_wrapper_test` checks `//:dirty -- gui`'s refusals
+and the tree it installs, and `//test:deps_groups_floorplan_test` that
+`deps_env` carries no earlier stage's output; `:gui_proxy_test` checks that only the
 token gets through, in front of a stand-in viewer;
 `:webclient_test` runs the websocket client against the same fake, which
 refuses a handshake without the token as the viewer does, and the

@@ -14,6 +14,7 @@ import socket
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 import fake_viewer
 import mcp_server
@@ -460,14 +461,31 @@ class LaunchTest(unittest.TestCase):
         self.args = os.path.join(self.tmp, "args")
         self.release = os.path.join(self.tmp, "release")
         self.bazelisk = os.path.join(self.tmp, "bazelisk")
+        # cached_run.py asks for the output base and builds before it
+        # runs: `build` exits with what the file buildrc holds, 0 if none
+        self.builds = os.path.join(self.tmp, "builds")
+        self.buildrc = os.path.join(self.tmp, "buildrc")
         with open(self.bazelisk, "w") as f:
             f.write(
                 "#!/bin/sh\n"
+                'case "$1" in\n'
+                "info) echo %s/ob; exit 0 ;;\n"
+                'build) echo "$*" >> %s; echo "ERROR: an action failed: Killed"; '
+                "exit $(cat %s 2>/dev/null || echo 0) ;;\n"
+                "esac\n"
                 'printf "%%s\\n" "$@" > %s.tmp && mv %s.tmp %s\n'
                 "echo building the stage\n"
                 "while [ ! -f %s ]; do sleep 0.1; done\n"
                 "echo the stage failed\n"
-                % (self.args, self.args, self.args, self.release)
+                % (
+                    self.tmp,
+                    self.builds,
+                    self.buildrc,
+                    self.args,
+                    self.args,
+                    self.args,
+                    self.release,
+                )
             )
         os.chmod(self.bazelisk, 0o755)
 
@@ -549,6 +567,142 @@ class LaunchTest(unittest.TestCase):
                 ],
             )
         open(self.release, "w").close()
+
+    def run_args(self):
+        self.wait_for("the arguments", lambda: os.path.exists(self.args))
+        with open(self.args) as f:
+            return f.read().split("\n")[:-1]
+
+    def no_ssh(self):
+        saved = dict(os.environ)
+        os.environ.pop("SSH_CONNECTION", None)
+        os.environ.pop("ODB_DEBUG_GUI_BIND", None)
+        self.addCleanup(os.environ.update, saved)
+
+    def test_a_cached_stage_is_run_after_its_cached_build(self):
+        self.no_ssh()
+        odbdebug.launch(
+            "//x:cpu_cts",
+            self.dir,
+            workspace=self.tmp,
+            bazelisk=self.bazelisk,
+            build=False,
+        )
+        self.assertEqual(
+            self.run_args(),
+            [
+                "run",
+                "//x:cpu_cts",
+                "--",
+                "ODB_DEBUG_DIR=" + os.path.abspath(self.dir),
+                "gui_cts",
+            ],
+        )
+        with open(self.builds) as f:
+            build = f.read().split()
+        # every action that would run is spawned sandboxed, to be killed
+        self.assertIn("--spawn_strategy=sandboxed", build)
+        self.assertIn("--output_groups=default", build)
+        self.assertEqual(build[-1], "//x:cpu_cts")
+        open(self.release, "w").close()
+
+    def test_a_stage_that_is_not_cached_is_not_built(self):
+        with open(self.buildrc, "w") as f:
+            f.write("1\n")
+        odbdebug.launch(
+            "//x:cpu_grt",
+            self.dir,
+            workspace=self.tmp,
+            bazelisk=self.bazelisk,
+            build=False,
+        )
+        self.wait_for(
+            "the refusal",
+            lambda: odbdebug.gui_state(self.dir)["state"] == "stopped",
+        )
+        self.assertFalse(os.path.exists(self.args), "bazelisk run was started")
+        tail = odbdebug.gui_state(self.dir)["log_tail"]
+        self.assertIn("not started", tail)
+        # the stand-in's build failed with nothing to kill
+        self.assertIn("failed before anything ran", tail)
+        # and it names the way that builds no stage
+        self.assertIn("`odb`", tail)
+        self.assertIn("@bazel-orfs//:dirty -- gui", tail)
+
+    def test_an_odb_is_served_on_the_stage_environment(self):
+        self.no_ssh()
+        kept = os.path.join(self.tmp, "kept")
+        os.makedirs(kept)
+        open(os.path.join(kept, "5_1_grt.odb"), "w").close()
+        r = odbdebug.launch(
+            "//x:cpu_grt",
+            self.dir,
+            ["GUI_TIMING=0"],
+            workspace=self.tmp,
+            bazelisk=self.bazelisk,
+            odb="kept/5_1_grt.odb",
+            build=False,
+        )
+        odb = os.path.join(kept, "5_1_grt.odb")
+        self.assertEqual(r["odb"], odb)
+        self.assertEqual(r["workspace"], self.tmp)
+        self.assertEqual(
+            self.run_args(),
+            [
+                "run",
+                "@bazel-orfs//:dirty",
+                "--",
+                "gui",
+                "//x:cpu_grt",
+                odb,
+                "ODB_DEBUG_DIR=" + os.path.abspath(self.dir),
+                "GUI_TIMING=0",
+            ],
+        )
+        with open(self.builds) as f:
+            build = f.read().split()
+        # the environment only: no stage's outputs
+        self.assertIn("--output_groups=deps_env", build)
+        self.assertEqual(odbdebug.gui_state(self.dir)["odb"], odb)
+        open(self.release, "w").close()
+
+    def test_a_missing_odb_is_refused_before_anything_starts(self):
+        with self.assertRaises(odbdebug.DaemonError) as e:
+            odbdebug.launch(
+                "//x:cpu_grt",
+                self.dir,
+                workspace=self.tmp,
+                bazelisk=self.bazelisk,
+                odb="nowhere/5_1_grt.odb",
+            )
+        self.assertIn("no ODB at", str(e.exception))
+        self.assertFalse(os.path.exists(self.dir))
+
+    def test_mcp_open_runs_in_the_callers_workspace_and_builds_nothing(self):
+        calls = []
+
+        def launch(target, directory, arguments=(), **kwargs):
+            calls.append((target, directory, list(arguments), kwargs))
+            return {"state": "loading"}
+
+        with mock.patch.object(odbdebug, "launch", launch):
+            r = mcp_server.call_tool(
+                "open",
+                {"target": "//x:cpu_grt", "odb": "k/5_1_grt.odb", "workspace": "/w"},
+                self.dir,
+            )
+            mcp_server.call_tool("open", {"target": "//x:cpu_grt"}, self.dir)
+        self.assertFalse(r["isError"], r)
+        self.assertEqual(
+            calls[0],
+            (
+                "//x:cpu_grt",
+                self.dir,
+                [],
+                {"workspace": "/w", "odb": "k/5_1_grt.odb", "build": False},
+            ),
+        )
+        self.assertEqual(calls[1][3], {"workspace": None, "odb": None, "build": False})
 
     def test_gui_make_target(self):
         self.assertEqual(odbdebug.gui_make_target("//x:cpu_final"), "gui_final")

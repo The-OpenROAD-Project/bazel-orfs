@@ -65,6 +65,7 @@ bazelisk run //:dirty -- start   <flow> <stage> [--dir D] [--variant V] [--fresh
 bazelisk run //:dirty -- next    <stage>        [--dir D]
 bazelisk run //:dirty -- status                 [--dir D]
 bazelisk run //:dirty -- archive <flow> <stage> <file.tar.gz> [--variant V]
+bazelisk run //:dirty -- gui     <flow> <stage> <file.odb>    [--dir D] [VAR=value ...]
 ```
 
 `<flow>` is the flow's label (`//test:lb_32x128`); a stage target's label
@@ -81,6 +82,11 @@ bazelisk run //:dirty -- archive <flow> <stage> <file.tar.gz> [--variant V]
   by hand, and which `config.mk` settings were edited.
 - `archive` writes a self-contained reproducer `.tar.gz` (the stage
   target's `deps` output group).
+- `gui` serves an ODB from anywhere, its `.sdc` beside it, in the
+  odb-debug daemon with the stage's environment, building no stage
+  (the `deps_env` output group) in a tree of its own,
+  `tmp/<package>/<flow>_<stage>_gui`: for a stage whose results are not
+  cached here ([tools/odb_debug/README.md](../tools/odb_debug/README.md)).
 
 Building `//:dirty` itself is instant; `start` builds only output groups
 of the stage target, the same actions a plain build caches, so after a

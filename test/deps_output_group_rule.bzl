@@ -107,8 +107,9 @@ output_group_test = rule(
 
 def _deps_groups_test_impl(ctx):
     """The //:dirty output groups, checked at analysis: deps_scripts is
-    the four small files `next` installs, and deps_inputs leaves out the
-    earlier stage's results that deps_files carries."""
+    the four small files `next` installs, deps_inputs leaves out the
+    earlier stage's results that deps_files carries, and deps_env every
+    earlier stage's output."""
     info = ctx.attr.target[OutputGroupInfo]
     scripts = info.deps_scripts.to_list()
     names = sorted([f.basename for f in scripts])
@@ -128,6 +129,22 @@ def _deps_groups_test_impl(ctx):
             fail("deps_files of {} lacks the earlier result {}".format(ctx.attr.target.label, r))
         if r in inputs:
             fail("deps_inputs of {} carries the earlier result {}: `next` would build it".format(ctx.attr.target.label, r))
+
+    # deps_env is what `//:dirty -- gui` builds to open an ODB from
+    # elsewhere: no earlier stage's result, metrics or report, so building
+    # it runs no stage.
+    def earlier(f):
+        return f.basename in ctx.attr.results or "/logs/" in f.path or "/reports/" in f.path
+
+    if not [f for f in info.deps_files.to_list() if earlier(f) and f.basename not in ctx.attr.results]:
+        fail("deps_files of {} carries no earlier stage's metrics or report: nothing to check deps_env against".format(ctx.attr.target.label))
+    env = info.deps_env.to_list()
+    for f in env:
+        if earlier(f):
+            fail("deps_env of {} carries {}, an earlier stage's output: `//:dirty -- gui` would run that stage".format(ctx.attr.target.label, f.path))
+    for f in scripts:
+        if f not in env:
+            fail("deps_env of {} lacks {}".format(ctx.attr.target.label, f.basename))
     runner = ctx.actions.declare_file(ctx.attr.name + ".sh")
     ctx.actions.write(runner, "#!/bin/sh\necho 'PASS: checked at analysis'\n", is_executable = True)
     return [DefaultInfo(executable = runner)]

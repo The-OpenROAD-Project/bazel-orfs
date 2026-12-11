@@ -157,6 +157,51 @@ STUB_ROOT="$R" run next place --dir "$T3"
 check "next asks for the stage's inputs when the tree lacks one" \
     'grep -q -- "--output_groups=deps_inputs //test:lb3_place" "$CALLS"'
 
+# gui: an ODB from elsewhere, on the stage's environment, no stage built
+G="$TEST_TMPDIR/kept"
+mkdir -p "$G"
+echo odb >"$G/5_1_grt.odb"
+run gui //test:lb grt "$G/nothing/5_1_grt.odb"
+check "gui names a missing ODB" '[ $RC -ne 0 ] && grep -q "no ODB at" <<<"$OUT" && [ ! -s "$CALLS" ]'
+cp "$G/5_1_grt.odb" "$G/grt.odb"
+run gui //test:lb grt "$G/grt.odb"
+check "gui wants ORFS's name for the copy: open.tcl reads the stage from it" \
+    '[ $RC -ne 0 ] && grep -q "keep ORFS.s name" <<<"$OUT" && [ ! -s "$CALLS" ]'
+run gui //test:lb_grt "$G/5_1_grt.odb"
+check "gui wants the SDC beside the ODB when timing loads" \
+    '[ $RC -ne 0 ] && grep -q "no 5_1_grt.sdc beside the ODB" <<<"$OUT" && [ ! -s "$CALLS" ]'
+run gui //test:lb_grt "$G/5_1_grt.odb" GUI_TIMING=0 banana
+check "gui takes make variables only" '[ $RC -ne 0 ] && grep -q "unexpected argument .banana." <<<"$OUT"'
+run gui //test:lb_grt "$G/5_1_grt.odb" GUI_TIMING=0
+check "gui builds the stage's environment, deps_env, and no stage" \
+    'grep -q -- "build --output_groups=deps_env //test:lb_grt" "$CALLS" && ! grep -q -- "deps_files\|deps_inputs" "$CALLS"'
+echo sdc >"$G/5_1_grt.sdc"
+mkdir -p "$WS/tmp/lane"
+printf 'flow //test:lb\nstage grt scripts\n' >"$WS/tmp/lane/.dirty"
+run gui //test:lb_grt "$G/5_1_grt.odb" --dir "$WS/tmp/lane"
+check "gui leaves a lane tree alone" '[ $RC -ne 0 ] && grep -q "is a lane tree" <<<"$OUT" && [ ! -s "$CALLS" ]'
+
+R4="$TEST_TMPDIR/stub4"
+mkdir -p "$R4/execroot/bazel-out/bin/tools/odb_debug" "$R4/ob"
+printf '#!/bin/sh\nprintf "%%s\\n" "$@" >"%s/make.args"\n' "$R4" >"$R4/execroot/bazel-out/bin/make"
+chmod +x "$R4/execroot/bazel-out/bin/make"
+echo daemon >"$R4/execroot/bazel-out/bin/tools/odb_debug/daemon.tcl"
+echo "export A?=1" >"$R4/execroot/bazel-out/bin/config.mk"
+printf 'bazel-out/bin/config.mk\t_main/config.mk\tinput\nbazel-out/bin/tools/odb_debug/daemon.tcl\t_main/tools/odb_debug/daemon.tcl\tinput\nbazel-out/bin/logs/4_1_cts.json\t_main/logs/4_1_cts.json\tearlier\nbazel-out/bin/results/4_cts.odb\t_main/results/4_cts.odb\tresult\nbazel-out/bin/make\tmake\ttool\n' \
+    >"$R4/execroot/bazel-out/bin/lb_deps_manifest.txt"
+mkdir -p "$WS/sub"
+BUILD_WORKING_DIRECTORY="$WS/sub" STUB_ROOT="$R4" run gui //test:lb_grt "$G/5_1_grt.odb" ODB_DEBUG_DIR=od GUI_TIMING=0
+T4="$WS/tmp/test/lb_grt_gui"
+check "gui installs the environment in its own tree, without the earlier stages' outputs" \
+    '[ $RC -eq 0 ] && [ -f "$T4/_main/tools/odb_debug/daemon.tcl" ] && [ ! -e "$T4/_main/results/4_cts.odb" ] && [ ! -e "$T4/_main/logs/4_1_cts.json" ] && grep -q "^gui grt" "$T4/.dirty"'
+check "gui runs the daemon on the ODB through the tree's make" \
+    '[ "$(head -1 "$R4/make.args")" = run ] && grep -qxF "RUN_SCRIPT=$T4/_main/tools/odb_debug/daemon.tcl" "$R4/make.args" && grep -qxF "ODB_FILE=$G/5_1_grt.odb" "$R4/make.args" && grep -qxF GUI_TIMING=0 "$R4/make.args"'
+check "gui reads a relative ODB_DEBUG_DIR from where bazelisk ran" \
+    'grep -qxF "ODB_DEBUG_DIR=$WS/sub/od" "$R4/make.args"'
+STUB_ROOT="$R4" run gui //test:lb_grt "$G/5_1_grt.odb"
+check "gui serves again from its own tree, by default into the workspace's tmp/odb-debug" \
+    '[ $RC -eq 0 ] && grep -qxF "ODB_DEBUG_DIR=$WS/tmp/odb-debug" "$R4/make.args"'
+
 if [ "$FAILS" -gt 0 ]; then
     echo "$FAILS failed"
     exit 1
