@@ -1,0 +1,22 @@
+/* Two flops of the same area, the one with only QN listed first. */
+library(equal_area) {
+  cell(DFF_QN) {
+    area : 1;
+    ff(IQ, IQN) { clocked_on : "CLK"; next_state : "D"; }
+    pin(CLK) { direction : input; }
+    pin(D)   { direction : input; }
+    pin(QN) { direction : output; function : "IQN"; }
+  }
+  cell(DFF_Q) {
+    area : 1;
+    ff(IQ, IQN) { clocked_on : "CLK"; next_state : "D"; }
+    pin(CLK) { direction : input; }
+    pin(D)   { direction : input; }
+    pin(Q) { direction : output; function : "IQ"; }
+  }
+  cell(INV_X1) {
+    area : 0.04;
+    pin(A) { direction : input; }
+    pin(Y) { direction : output; function : "!A"; }
+  }
+}

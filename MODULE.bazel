@@ -51,6 +51,10 @@ bazel_dep(name = "yosys", version = "0.71")
 # rules_python's exec_interpreter symlink, which a remote executor copies,
 # so Python found no standard library there. A fix to the overlay, not to
 # yosys. Not filed upstream.
+# 0010: dfflibmap ranked a flop that needs no output inverter above a
+# smaller one that does, so on asap7 every flop became the x4 DFFHQx4
+# instead of DFFHQNx1 plus an inverter. Area ranks first. Filed with yosys
+# (see the patch). test/yosys_dfflibmap_rank.
 single_version_override(
     module_name = "yosys",
     patch_strip = 1,
@@ -60,6 +64,7 @@ single_version_override(
         "//patches:yosys-0005-rom-names-per-module-memory-bmux2rom.patch",
         "//patches:yosys-0007-techmap-order-by-name.patch",
         "//patches:yosys-0009-python-generated-file-remote-exec.patch",
+        "//patches:yosys-0010-dfflibmap-area-first.patch",
     ],
 )
 

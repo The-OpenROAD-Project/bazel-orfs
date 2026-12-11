@@ -1,0 +1,50 @@
+# dfflibmap ranks the flops that can implement a flip-flop by area first,
+# then by whether they need an output inverter, then by pin count, whatever
+# order the library lists them in. patches/yosys-0010-dfflibmap-area-first.patch.
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+package(default_visibility = ["//visibility:private"])
+
+# library: the cell dfflibmap must choose for ff.v's one flip-flop.
+CASES = {
+    # The smaller flop plus an inverter beats a larger flop with Q, as on
+    # asap7 (DFFHQNx1 + INVx1 over DFFHQx4), in either library order.
+    "small_first": "DFFQN_X1",
+    "big_first": "DFFQN_X1",
+    # Of two flops of the same area, the one that needs no inverter wins.
+    "equal_area": "DFF_Q",
+}
+
+# yosys from its runfiles tree: it looks for share/ beside /proc/self/exe,
+# and on a remote executor only the runfiles tree holds it there.
+[genrule(
+    name = "%s_log" % lib,
+    srcs = [
+        "ff.v",
+        "%s.lib" % lib,
+    ],
+    outs = ["%s.log" % lib],
+    cmd = " && ".join([
+        "status=0",
+        "$(execpath @yosys).runfiles/$(rlocationpath @yosys) -q -l $@ -p '" + "; ".join([
+            "read_verilog $(location ff.v)",
+            "synth -top ff",
+            "dfflibmap -liberty $(location %s.lib)" % lib,
+            "select -assert-count 1 t:%s" % cell,
+        ]) + "' > /dev/null 2>&1 || status=$$?",
+        "echo \"yosys exit $$status\" >> $@",
+    ]),
+    tools = ["@yosys"],
+) for lib, cell in CASES.items()]
+
+[sh_test(
+    name = "%s_test" % lib,
+    srcs = ["check_log.sh"],
+    args = ["$(location :%s_log)" % lib],
+    data = [":%s_log" % lib],
+) for lib in CASES]
+
+test_suite(
+    name = "yosys_dfflibmap_rank",
+    tests = ["%s_test" % lib for lib in CASES],
+)
