@@ -5860,7 +5860,77 @@
         "grt_wirelength_repaired_um": 148599251,
         "grt_usage_pct": 51.58,
         "grt_overflow": 2389436
-      }
+      },
+      "grt_cell_usage": {
+        "sequential": 691464,
+        "clock_gates": 271,
+        "clock_buffers": 102272,
+        "clock_inverters": 2698,
+        "timing_repair_buffers": 792657,
+        "inverters": 588256,
+        "tie_cells": 252265,
+        "tap_cells": 163005,
+        "combinational": 6304655,
+        "macros": 338,
+        "total": 8897881,
+        "total_area_um2": 2024459
+      },
+      "grt_clock_tree": {
+        "cells": 105241,
+        "delay_buffers": 618,
+        "sinks": 691802,
+        "sink_depth_min": 60,
+        "sink_depth_max": 93,
+        "sink_depth_mode": 82,
+        "root_arrival_ps": 308,
+        "latency_min_ps": 1308.4,
+        "latency_max_ps": 2354.8,
+        "latency_skew_ps": 1046.3,
+        "setup_skew_ps": 807.1
+      },
+      "grt_hold": {
+        "worst_slack_ps": -404.1,
+        "tns_ps": -595421.6,
+        "violating_endpoints": 10605
+      },
+      "grt_power_w": {
+        "sequential": 0.7545,
+        "combinational": 0.7669,
+        "clock": 1.0633,
+        "macro": 0.1488,
+        "total": 2.7257,
+        "internal": 1.8491,
+        "switching": 0.8076,
+        "leakage": 0.0689
+      },
+      "grt_worst_paths": [
+        {
+          "slack_ps": -97.9,
+          "launch_latency_ps": 1845.5,
+          "capture_latency_ps": 1662.4,
+          "data_ps": 1720.8,
+          "cell_ps": 389.5,
+          "wire_ps": 1331.3,
+          "levels": 13,
+          "buffers_inverters": 10,
+          "distance_um": 908,
+          "length_um": 2498,
+          "endpoints": 1
+        },
+        {
+          "slack_ps": -30.9,
+          "launch_latency_ps": 1708.3,
+          "capture_latency_ps": 1662.3,
+          "data_ps": 1809.2,
+          "cell_ps": 1300.4,
+          "wire_ps": 508.7,
+          "levels": 83,
+          "buffers_inverters": 40,
+          "distance_um": 576,
+          "length_um": 4682,
+          "endpoints": 9
+        }
+      ]
     },
     {
       "flow": "XSTile_flat_kit",
@@ -6319,6 +6389,17 @@
     "resource usage and total overflow, then the wirelength after repair. tools: the commits or versions",
     "MODULE.bazel pinned when the run was built. A key a row lacks was not recorded: unknown, not zero.",
     "regfile_macros: the nine generate_ram register files, from their .regfile specs and each macro's own",
-    "synthesis (synth_stat.txt): their cells are inside the macros, not in any flat_flow count."
+    "synthesis (synth_stat.txt): their cells are inside the macros, not in any flat_flow count.",
+    "grt_*: read on the run's 5_1_grt.odb in the odb-debug daemon. grt_cell_usage: report_cell_usage's classes.",
+    "grt_clock_tree: the cells (buffers, inverters, clock gates) on the clock net's fanout from the clock",
+    "port; sinks are the registers and macros it reaches, sink_depth the number of those cells between",
+    "the port and a sink; root_arrival_ps the arrival where the port's buffered wire reaches the tree's root;",
+    "latency_* report_clock_latency (rise), setup_skew_ps report_clock_skew. grt_hold: report_worst_slack",
+    "-min, report_tns -min, endpoints with negative hold slack in every group. grt_power_w: report_power,",
+    "OpenSTA's default activity (no SAIF) at sdc_ps. grt_worst_paths: the distinct reg2reg paths among the",
+    "ten worst endpoints, from report_checks -format json: clock latency at launch and capture, the data",
+    "path's delay split into cell arcs and wire arcs, levels the cells it passes (buffers_inverters of them),",
+    "distance_um start to end and length_um along the path's pins (Manhattan), endpoints how many of the",
+    "ten it is the worst path to."
   ]
 }
