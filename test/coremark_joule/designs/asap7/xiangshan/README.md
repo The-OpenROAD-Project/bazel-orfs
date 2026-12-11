@@ -926,8 +926,27 @@ The clock tree at global route (`kpi.json`, `grt_clock_tree`):
 
 The clock port is on the die's top-left corner (0, 1,471 um); 13
 buffers carry the clock 1,480 um (Manhattan) to the root of the tree
-near the core's centre. Pictures of placement density, routing congestion and
-the clock tree: not made ([Not measured](#not-measured)).
+near the core's centre.
+
+![XSTile_flat_c75's macros, labelled](c75_macros.png)
+
+![XSTile_flat_c75 at global route: placement density](c75_density.png)
+
+![XSTile_flat_c75 at global route: routing congestion](c75_congestion.png)
+
+![XSTile_flat_c75 at global route: pin density](c75_pins.png)
+
+The macros as placed, then OpenROAD's placement-density, routing-congestion
+and pin-density heat maps of the global-route ODB (`gui::dump_heatmap`,
+plotted bin by bin; congestion is used over available routing capacity per
+GCell, all layers). Routing is hottest in the narrow gap between the top of
+the row of four SRAM arrays and the bottom of the tall macro above
+their right end (y about 620 um, x 1,500 to 1,600 um), and along the die's right edge below that
+macro (x over 1,620 um, y 150 to 400 um), both over 120 % of capacity;
+the open logic between the macros is mostly at 60 to 100 %. Pictures of
+the clock tree and the worst path were not made: `save_image -web`
+draws the same frame whatever display options it is given, so it cannot
+show one net or one path ([Not measured](#not-measured)).
 
 ### Timing
 
@@ -998,8 +1017,7 @@ list): the zero-wire floor, the one-flop-loop floors with and without
 wire, and useful-skew and threshold-voltage headroom. `floor_wire` on
 the loaded ODB took the odb-debug session past its memory limit, 90 GB
 resident and 60 GB of swap at its peak, and the kernel stopped it; the
-other floors and the pictures need the same session and were not run
-after it.
+other floors need the same session and were not run after it.
 
 ### On a flat synthesis: XSTile_flat_c75_flatten
 
@@ -1413,7 +1431,8 @@ more. The tools named are that server's.
 | Clock tree: levels, buffers, skew, insertion delay | every flat run but `XSTile_flat_c75` | load the ODB, `tcl` with `report_clock_skew` and `report_clock_latency` |
 | Power | with activity, every flat run; with OpenSTA's default activity, every flat run but `XSTile_flat_c75` | load the ODB, `tcl` with `report_power`; with activity, the CoreMark/Joule point ([Power](#power)) on the flow |
 | Registers the timer does not see (unclocked, unconstrained) | every flat run | load the ODB, `check_setup` (`.claude/skills/check-setup`) |
-| Pictures: placement density, routing congestion, the clock tree, the worst path | every flat run; on `XSTile_flat_c75` the odb-debug session was stopped before they were made (the floors' row) | load the ODB, `image`, or `gui` for the web viewer's link; `bazelisk run ...:XSTile_flat_c75_grt -- gui_grt` |
+| Pictures: placement density, routing congestion, pin density | every flat run but `XSTile_flat_c75` | load the ODB, `tcl` with `gui::dump_heatmap Placement`, `Routing` or `Pin` to a CSV, and plot it |
+| Pictures: the clock tree, the worst path | every flat run; `save_image -web` ignores its display options, so it cannot single out a net or a path | load the ODB, `gui` for the web viewer's link, and look; `bazelisk run ...:XSTile_flat_c75_grt -- gui_grt` |
 | The register files' `.lib` read arcs, clock to read data | the nine register files | `bazelisk build //test/coremark_joule/designs/asap7/xiangshan:<RegFile>_generate_abstract`, then the `timing()` groups from `clock` to the read data pins in `results/asap7/<RegFile>/base/<RegFile>_typ.lib` |
 | The split of CTS's 11.7 h between the tree, setup repair and hold repair | `XSTile_flat_c75` | `bazelisk run //:dirty -- start //test/coremark_joule/designs/asap7/xiangshan:XSTile_flat_c75 cts`, `make do-cts`, and the whole `4_1_cts.log` |
 | Why the flat synthesis routes 395 ps slower | `XSTile_flat_c75_flatten` | load both ODBs, `worst_paths` and `floor_wire` on each |
