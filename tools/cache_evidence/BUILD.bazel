@@ -11,12 +11,16 @@ py_binary(
     ],
 )
 
-# The killer alone, no dependencies: //:export --cached-only runs it too.
+# The killer alone, no dependencies: //:export --cached-only and
+# odb-debug's `open` (cached_run.py) run it too.
 py_library(
     name = "killer",
     srcs = ["killer.py"],
     imports = ["."],
-    visibility = ["//tools/ramp:__pkg__"],
+    visibility = [
+        "//tools/odb_debug:__pkg__",
+        "//tools/ramp:__pkg__",
+    ],
 )
 
 py_test(

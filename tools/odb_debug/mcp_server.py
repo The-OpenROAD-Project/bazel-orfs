@@ -83,28 +83,45 @@ def tool(name, description, params=None, required=()):
 
 @tool(
     "open",
-    "Start the daemon on a flow stage in the background and return at once: `bazelisk run <target> -- gui_<stage>` of a flow stage target (or `bazelisk run` of an odb_debug() target), in a session of its own that outlives this one. The design loads while the human is away; it stays, overnight included, until the machine needs its memory. Poll `gui` for the link.",
+    "Start the daemon in the background and return at once, in a session of its own that outlives this one; it stays, overnight included, until the machine needs its memory. Poll `gui` for the link. Without `odb`: the stage's own ODB, `bazelisk run <target> -- gui_<stage>` (or `bazelisk run` of an odb_debug() target), but only when the stage is cached: anything that would build is stopped the moment it starts and `gui` says so (build=true builds it, hours for a flow stage). With `odb`: that ODB file (a kept copy, another machine's), its .sdc beside it under the same ORFS name (5_1_grt.odb, 5_1_grt.sdc), on the stage's environment (config, platform, liberty, OpenROAD) through `bazelisk run @bazel-orfs//:dirty -- gui <target> <odb>`: no stage is built, not even the target's own. Use it when the stage's results are not cached.",
     {
         "target": (
             "string",
-            "Bazel label of a flow stage, e.g. //my:cpu_final, or of an odb_debug() target",
+            "Bazel label of a flow stage, e.g. //my:cpu_final, or of an odb_debug() target (not with odb)",
         ),
         "arguments": (
             "array",
             'Make variables for the daemon, e.g. ["GUI_TIMING=0"]; default none',
+        ),
+        "odb": (
+            "string",
+            "An ODB file to serve on the target stage's environment instead of the stage's own; relative to workspace. Keep ORFS's file name and put the .sdc beside it (or pass GUI_TIMING=0)",
+        ),
+        "workspace": (
+            "string",
+            "The checkout bazelisk runs in, e.g. the caller's git worktree; default this server's working directory",
+        ),
+        "build": (
+            "boolean",
+            "Build whatever is not cached first (a flow stage: hours); default false, which starts nothing that is not cached",
         ),
     },
     ["target"],
 )
 def _open(d, a):
     return odbdebug.launch(
-        a["target"], os.path.dirname(d.path), a.get("arguments") or ()
+        a["target"],
+        os.path.dirname(d.path),
+        a.get("arguments") or (),
+        workspace=a.get("workspace"),
+        odb=a.get("odb"),
+        build=bool(a.get("build", False)),
     )
 
 
 @tool(
     "gui",
-    "Whether the daemon is loading, ready or stopped; when ready, the GUI link (gui_url, with its token) and how to open it; while loading or after a failed launch, the end of the launch log.",
+    "Whether the daemon is loading, ready or stopped; when ready, the GUI link (gui_url, with its token) and how to open it; while loading or after a failed or refused launch (a stage that is not cached), the end of the launch log, which says what to do instead.",
 )
 def _gui(d, a):
     state = odbdebug.gui_state(os.path.dirname(d.path))

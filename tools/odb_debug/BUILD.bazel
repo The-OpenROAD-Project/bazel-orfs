@@ -41,6 +41,7 @@ filegroup(
 py_library(
     name = "odbdebug_lib",
     srcs = [
+        "cached_run.py",
         "geometry.py",
         "gui_proxy.py",
         "mcp_server.py",
@@ -50,6 +51,8 @@ py_library(
     ],
     imports = ["."],
     visibility = ["//visibility:public"],
+    # cached_run.py: `open` starts nothing that is not cached
+    deps = ["//tools/cache_evidence:killer"],
 )
 
 py_binary(

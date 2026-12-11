@@ -396,6 +396,9 @@ def gui_bind(environ=None):
     return fields[2] if len(fields) == 4 else None
 
 
+# The dirty lane's launcher; `gui` serves an ODB on a stage's environment.
+DIRTY = "@bazel-orfs//:dirty"
+
 # The stages ORFS's Makefile opens with gui_<stage>.
 GUI_STAGES = ("synth", "floorplan", "place", "cts", "grt", "route", "final")
 
@@ -409,12 +412,33 @@ def gui_make_target(target):
     return "gui_" + stage if stage in GUI_STAGES else None
 
 
-def launch(target, odb_debug_dir, arguments=(), workspace=None, bazelisk="bazelisk"):
-    """Start `bazelisk run <target>`, a flow stage or an odb_debug()
-    target, detached in a session of its own, so it outlives the agent
-    session that asked for it; return at once. The design loads in the
-    background: gui_state() says when the GUI is ready."""
+def launch(
+    target,
+    odb_debug_dir,
+    arguments=(),
+    workspace=None,
+    bazelisk="bazelisk",
+    odb=None,
+    build=True,
+):
+    """Start the daemon detached, in a session of its own, so it outlives
+    the agent session that asked for it; return at once. The design loads
+    in the background: gui_state() says when the GUI is ready.
+
+    Without `odb`, `bazelisk run <target>`: a flow stage (gui_<stage>) or
+    an odb_debug() target, on the stage's own ODB. With `odb`, an ODB from
+    anywhere (its .sdc beside it) on the stage's environment, through
+    `bazelisk run @bazel-orfs//:dirty -- gui <target> <odb>`, which builds
+    no stage. `workspace` is the checkout bazelisk runs in, and a relative
+    `odb` is relative to it. build=False starts nothing that is not
+    cached (cached_run.py): a stage whose outputs were evicted says so in
+    the launch log instead of building for hours."""
+    workspace = os.path.abspath(workspace or os.getcwd())
     directory = os.path.abspath(odb_debug_dir)
+    if odb is not None:
+        odb = os.path.join(workspace, odb)
+        if not os.path.isfile(odb):
+            raise DaemonError("no ODB at %s" % odb)
     running = gui_state(directory)
     if running["state"] in ("loading", "ready"):
         raise DaemonError(
@@ -438,14 +462,36 @@ def launch(target, odb_debug_dir, arguments=(), workspace=None, bazelisk="bazeli
     if bind:
         make_args.append("ODB_DEBUG_GUI_BIND=" + bind)
     make_args += list(arguments)
-    gui = gui_make_target(target)
-    if gui:
-        make_args.append(gui)
+    if odb is not None:
+        run = ["run", DIRTY, "--", "gui", target, odb] + make_args
+        groups = "deps_env"
+    else:
+        gui = gui_make_target(target)
+        if gui:
+            make_args.append(gui)
+        run = ["run", target, "--"] + make_args
+        groups = "default"
+    if build:
+        command = [bazelisk] + run
+    else:
+        command = [
+            sys.executable,
+            os.path.join(os.path.dirname(os.path.abspath(__file__)), "cached_run.py"),
+            "--bazelisk",
+            bazelisk,
+            "--workspace",
+            workspace,
+            "--groups",
+            groups,
+            "--target",
+            target,
+            "--",
+        ] + run
     log_path = os.path.join(directory, LAUNCH_LOG)
     with open(log_path, "wb") as log:
         proc = subprocess.Popen(
-            [bazelisk, "run", target, "--"] + make_args,
-            cwd=workspace or os.getcwd(),
+            command,
+            cwd=workspace,
             stdin=subprocess.DEVNULL,
             stdout=log,
             stderr=subprocess.STDOUT,
@@ -454,12 +500,18 @@ def launch(target, odb_debug_dir, arguments=(), workspace=None, bazelisk="bazeli
     record = {
         "pid": proc.pid,
         "target": target,
+        "odb": odb or "",
+        "workspace": workspace,
         "log": log_path,
         "started": int(time.time()),
     }
     with open(os.path.join(directory, LAUNCH_FILE), "w") as f:
         json.dump(record, f)
-    return {"state": "loading", "target": target, "log": log_path}
+    out = {"state": "loading", "target": target, "workspace": workspace}
+    if odb is not None:
+        out["odb"] = odb
+    out["log"] = log_path
+    return out
 
 
 def log_tail(path, lines=20):
@@ -497,6 +549,7 @@ def gui_state(odb_debug_dir=None):
     return {
         "state": state,
         "target": record.get("target", ""),
+        "odb": record.get("odb", ""),
         "log": record.get("log", ""),
         "log_tail": log_tail(record.get("log", "")),
     }

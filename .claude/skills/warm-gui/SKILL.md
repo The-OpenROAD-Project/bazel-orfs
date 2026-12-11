@@ -45,9 +45,14 @@ MCP tool `open` with the stage target (`//<project>:<module>_final`; it
 runs the stage's `gui_<stage>`, which is the daemon), and `arguments` for
 make variables
 (`GUI_TIMING=0` when geometry is all the human needs: seconds instead of
-minutes on a large design). It returns at once. `bazelisk run` builds
-the stage first if it is out of date, so a target that is not built yet
-is not an error, only a longer load.
+minutes on a large design), and `workspace` when the build ran in
+another checkout than the server's (a worktree under `tmp/`). It returns
+at once. It starts nothing that is not cached: a stage whose results
+are not here (evicted from the remote cache) ends `stopped`, and `gui`
+shows the log saying so. Then either `open` again with `odb` on a kept
+copy of the stage's ODB, its `.sdc` beside it under the same name, which
+loads it on the stage's environment and builds no stage, or ask the
+human before `build: true`, hours for a large flow.
 
 `open` refuses when a daemon already serves the session's
 `ODB_DEBUG_DIR`, and says which. One daemon holds the whole design in

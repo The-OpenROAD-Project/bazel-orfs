@@ -50,6 +50,8 @@ HOST_PYTHON = {
     "tools/odb_debug/odbdebug.py": "tools/odb_debug/mcp_server.py: import odbdebug; README: python3 tools/odb_debug/odbdebug.py",
     "tools/odb_debug/mcp_server.py": ".mcp.json: an agent host runs python3 tools/odb_debug/mcp_server.py",
     "tools/odb_debug/geometry.py": "README: python3 tools/odb_debug/geometry.py next to the daemon",
+    "tools/odb_debug/cached_run.py": "tools/odb_debug/odbdebug.py: launch() runs it with sys.executable, the MCP server's python3",
+    "tools/cache_evidence/killer.py": "tools/odb_debug/cached_run.py: from killer import Killer",
 }
 
 # Files that invoke the host python3.  Kept equal to what a scan of the
