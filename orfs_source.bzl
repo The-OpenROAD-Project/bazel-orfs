@@ -187,6 +187,12 @@ ORFS_PATCHES = [
     # cv-hpdcache's RAMs, test/cva6). Not upstreamed; retires at a bump
     # onto an ORFS that carries it.
     Label("//patches:0258-orfs-memories-drop-parameters-readable-dump.patch"),
+    # 0259: FakeRAM2.0's asap7 backend builds a macro for a memory
+    # declared as one read and one write port (R0, W0), not only for a
+    # single read-write port: pulp's tc_sram array, which reads every
+    # cycle, writes included (test/cva6). Not upstreamed; retires at a
+    # bump onto an ORFS that carries it.
+    Label("//patches:0259-orfs-fakeram-one-read-one-write.patch"),
 ]
 
 # Generate the BUILD file for any design directory that has a config.mk

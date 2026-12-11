@@ -7,6 +7,7 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
 load("//:openroad.bzl", "orfs_flow")
 load(":flist.bzl", "CVA6_VERILOG_FILES")
+load(":surgery_lec.bzl", "UPSTREAM_TC_SRAM", "UPSTREAM_TECHNO_CUT", "surgery_lec")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -37,14 +38,22 @@ orfs_flow(
         # The caches' RAMs become FakeRAM macros, made from the RAM models
         # the RTL instantiates.
         "AUTO_MEMORIES": "1",
+        # The I-cache's RAMs as upstream simulates them (surgery.py), in
+        # the two shapes cv32a60x's 2 KiB, 2-way I-cache has: 64 sets of
+        # a 128-bit line and its 128 bits of fetch user data, and 64 sets
+        # of a 24-bit tag and its valid bit.
+        "SYNTH_VERILOG_SURGERY_ARGS": "--shape 64x256 --shape 64x25",
         "CORE_UTILIZATION": "54",
     },
     sources = {
         # AUTO_MEMORIES converts a memory that is a module and nothing
         # else; cv-hpdcache's RAM models register their read data under
-        # the chip select, so they are named here with their pins.
+        # the chip select, so they are named here with their pins, and so
+        # are the I-cache arrays surgery.py makes, whose tag word ends in
+        # a 1-bit byte lane.
         "ADDITIONAL_MEMORIES": [":cva6.memories"],
         "SDC_FILE": [":constraints.sdc"],
+        "SYNTH_VERILOG_SURGERY": [":surgery.py"],
     },
     tags = ["manual"],
     user_sources = {
@@ -92,4 +101,144 @@ py_test(
         ":flist_lib",
         "@rules_python//python/runfiles",
     ],
+)
+
+# surgery.py, checked step by step by a sequential miter at 4 words of 9
+# bits (surgery_lec.bzl, miter.py), each step with negative controls.
+exports_files(["surgery.py"])
+
+py_binary(
+    name = "surgery",
+    srcs = ["surgery.py"],
+)
+
+genrule(
+    name = "surgered_small",
+    srcs = [
+        UPSTREAM_TECHNO_CUT,
+        UPSTREAM_TC_SRAM,
+    ],
+    outs = [
+        "small/tc_sram_wrapper_cache_techno.sv",
+        "small/tc_sram.sv",
+    ],
+    cmd = "$(execpath :surgery) --shape 4x9 --out-dir $(RULEDIR)/small $(SRCS)",
+    tools = [":surgery"],
+)
+
+# Step 1: the techno cut against what it simulates: upstream's tc_sram
+# itself, at the same parameters.
+surgery_lec(
+    name = "techno_cut",
+    controls = {
+        # the write enable drives the request
+        "req_is_we": "-e 's/( req_i   )/( we_i    )/'",
+    },
+    gate = [
+        "small/tc_sram_wrapper_cache_techno.sv",
+        UPSTREAM_TC_SRAM,
+    ],
+    gate_module = "tc_sram_wrapper_cache_techno",
+    gold = [UPSTREAM_TC_SRAM],
+    gold_module = "tc_sram",
+    renames = ["gate:i_tc_sram\\.="],
+)
+
+# Step 2: tc_sram with its array in a module of its own against upstream's
+# tc_sram.
+surgery_lec(
+    name = "tc_sram_array",
+    controls = {
+        # the byte enables inverted
+        "mask_inverted": "-e 's/.W0_mask(be_i\\[0\\])/.W0_mask(~be_i[0])/'",
+        # a read always at the address given, never at the last one read
+        "no_held_address": "-e 's/.R0_addr(raddr)/.R0_addr(addr_i[0])/'",
+    },
+    gate = ["small/tc_sram.sv"],
+    gate_module = "tc_sram",
+    gold = [UPSTREAM_TC_SRAM],
+    gold_module = "tc_sram",
+    # The array and its read data register (rdata_q, which drives rdata_o
+    # and takes its name), moved into the array module.
+    renames = [
+        "gate:gen_4x9\\.i_array\\.mem=sram",
+        "gate:gen_4x9\\.i_array\\.R0_data=rdata_o",
+    ],
+)
+
+test_suite(
+    name = "surgery_lec",
+    tests = [
+        ":tc_sram_array_mask_inverted_test",
+        ":tc_sram_array_no_held_address_test",
+        ":tc_sram_array_test",
+        ":techno_cut_req_is_we_test",
+        ":techno_cut_test",
+    ],
+)
+
+# What the flow is meant to build (check_design.py): the SDC's period and
+# style, and after synthesis the eight RAM macros in four shapes and
+# cv32a60x's ports.
+py_library(
+    name = "check_design_lib",
+    srcs = ["check_design.py"],
+    imports = ["."],
+)
+
+py_binary(
+    name = "check_design",
+    srcs = ["check_design.py"],
+    deps = [":check_design_lib"],
+)
+
+py_test(
+    name = "check_design_test",
+    size = "small",
+    srcs = ["check_design_test.py"],
+    deps = [":check_design_lib"],
+)
+
+py_test(
+    name = "sdc_test",
+    size = "small",
+    srcs = ["check_design.py"],
+    args = [
+        "sdc",
+        "$(location :constraints.sdc)",
+    ],
+    data = [":constraints.sdc"],
+    main = "check_design.py",
+)
+
+filegroup(
+    name = "cva6_synth_checked",
+    srcs = [":cva6_synth"],
+    output_group = "1_2_yosys.v",
+    tags = ["manual"],
+)
+
+filegroup(
+    name = "cva6_memories_json",
+    srcs = [":cva6_synth"],
+    output_group = "memories.json",
+    tags = ["manual"],
+)
+
+# Manual: it needs synthesis.
+py_test(
+    name = "synth_test",
+    size = "small",
+    srcs = ["check_design.py"],
+    args = [
+        "synth",
+        "$(locations :cva6_synth_checked)",
+        "$(locations :cva6_memories_json)",
+    ],
+    data = [
+        ":cva6_memories_json",
+        ":cva6_synth_checked",
+    ],
+    main = "check_design.py",
+    tags = ["manual"],
 )

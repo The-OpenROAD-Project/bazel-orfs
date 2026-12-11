@@ -1,0 +1,446 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=C3=98yvind=20Harboe?= <oyvind.harboe@zylin.com>
+Date: Fri, 11 Dec 2026 18:00:00 +0100
+Subject: [PATCH] FakeRAM2.0: one read and one write port for the asap7 backend
+
+AUTO_MEMORIES's asap7 backend built a macro only for a memory declared
+as a single read-write port. A memory declared as one read port and one
+write port, R0 (clock, enable, address, data out) and W0 (clock, enable,
+address, data in, an optional write mask), stopped the flow: pulp's
+tc_sram reads every cycle, at the address it is given or at the last one
+it read, writes included, so its array is such a memory.
+
+OneReadOneWriteRAM builds that macro with the module's pin names, each
+port timed against its own clock; the pin creator skips the busses a
+read-only or write-only port group does not have. Single-port memories
+come out as before.
+---
+ tools/FakeRAM2.0/orfs_asap7/generate.py       |  75 +++++++++--
+ .../test/one_read_one_write_test.py           | 117 ++++++++++++++++++
+ tools/FakeRAM2.0/utils/basic_port_creator.py  |  58 +++++----
+ tools/FakeRAM2.0/utils/memory_factory.py      |   2 +
+ .../utils/one_read_one_write_ram.py           |  67 ++++++++++
+ 5 files changed, 287 insertions(+), 32 deletions(-)
+ create mode 100644 tools/FakeRAM2.0/test/one_read_one_write_test.py
+ create mode 100644 tools/FakeRAM2.0/utils/one_read_one_write_ram.py
+
+diff --git a/tools/FakeRAM2.0/orfs_asap7/generate.py b/tools/FakeRAM2.0/orfs_asap7/generate.py
+index 2100490a3..e147d1dfe 100644
+--- a/tools/FakeRAM2.0/orfs_asap7/generate.py
++++ b/tools/FakeRAM2.0/orfs_asap7/generate.py
+@@ -6,7 +6,9 @@ to expose exactly those pins or the blackboxed module never links to its
+ liberty view. So the macro is built from the declared pins: a single
+ read-write port -- clock, address, enable, write mode, data in, data out
+ and an optional write mask with one lane per mask bit -- becomes a
+-single-port RAM whose ports carry the module's names.
++single-port RAM whose ports carry the module's names, and one read port
++and one write port (R0 and W0: clock, enable, address, data; a write
++mask) a RAM with those two ports.
+ 
+ A memory whose pins were synthesized by the detector rather than read off
+ the module (port_convention "") has no such names and gets FakeRAM's
+@@ -97,7 +99,54 @@ def single_port_pins(mem: dict):
+     return names, lanes
+ 
+ 
+-def additional_height_for_pins(process: Process, bits: int, rows: int, lanes: int):
++# memories.json pin function -> the role OneReadOneWriteRAM names its port
++# by, per port.
++_READ_ROLE_OF_FUNCTION = {
++    "clk": "r_clk",
++    "en": "r_ce",
++    "addr": "r_addr",
++    "data_out": "r_dout",
++}
++_WRITE_ROLE_OF_FUNCTION = {
++    "clk": "w_clk",
++    "en": "w_we",
++    "addr": "w_addr",
++    "data_in": "w_din",
++    "mask": "w_mask",
++}
++
++
++def one_read_one_write_pins(mem: dict):
++    """The (pin_names, mask_lanes) of a memory declared as R0 and W0.
++
++    One read port (clock, enable, address, data out) and one write port
++    (clock, enable, address, data in, optional mask). Returns None for
++    any other declaration.
++    """
++    pins = mem.get("pins") or []
++    if {p["port_id"] for p in pins} != {"R0", "W0"}:
++        return None
++    names = {}
++    lanes = 0
++    for p in pins:
++        roles = _READ_ROLE_OF_FUNCTION if p["port_id"] == "R0" else _WRITE_ROLE_OF_FUNCTION
++        role = roles.get(p["function"])
++        if role is None or role in names:
++            return None
++        names[role] = p["name"]
++        if role == "w_mask":
++            lanes = int(p["width"])
++    required = set(_READ_ROLE_OF_FUNCTION.values()) | (
++        set(_WRITE_ROLE_OF_FUNCTION.values()) - {"w_mask"}
++    )
++    if not required <= set(names):
++        return None
++    return names, lanes
++
++
++def additional_height_for_pins(
++    process: Process, bits: int, rows: int, lanes: int, ports: int = 1
++):
+     """Height to add so every pin gets a track on the macro's left edge.
+ 
+     FakeRAM sizes the macro from its bit cells and then fails when the
+@@ -106,7 +155,11 @@ def additional_height_for_pins(process: Process, bits: int, rows: int, lanes: in
+     rather than left to the caller to discover one macro at a time.
+     """
+     addr_w = max(1, math.ceil(math.log2(rows))) if rows > 1 else 1
+-    num_pins = 2 * bits + addr_w + 3 + lanes
++    if ports == 1:
++        num_pins = 2 * bits + addr_w + 3 + lanes
++    else:
++        # OneReadOneWriteRAM: two address busses, r_ce, w_we, two clocks
++        num_pins = 2 * bits + 2 * addr_w + 4 + lanes
+     _, height = process.get_macro_dimensions(bits, rows, 1, 0)
+     needed = (num_pins + 1) * process.pin_pitch_um + 2 * process.y_offset
+     return max(0.0, needed - height)
+@@ -139,13 +192,19 @@ def run_orfs_asap7(platform: str, out_dir: Path, json_path: Path):
+ 
+         pin_names = {}
+         lanes = 0
++        port_config = "SP"
+         declared = single_port_pins(m)
++        if declared is None:
++            declared = one_read_one_write_pins(m)
++            if declared is not None:
++                port_config = "1R1W"
+         if declared is not None:
+             pin_names, lanes = declared
+         elif m.get("port_convention"):
+             sys.stderr.write(
+-                f"FakeRAM2.0 orfs_asap7: {name} declares pins that are not a "
+-                "single read-write port; nothing this backend emits would link\n"
++                f"FakeRAM2.0 orfs_asap7: {name} declares pins that are neither a "
++                "single read-write port nor one read and one write port; "
++                "nothing this backend emits would link\n"
+             )
+             return 1
+ 
+@@ -154,13 +213,15 @@ def run_orfs_asap7(platform: str, out_dir: Path, json_path: Path):
+             "width": bits,
+             "depth": rows,
+             "banks": 1,
+-            "additional_height": additional_height_for_pins(process, bits, rows, lanes),
++            "additional_height": additional_height_for_pins(
++                process, bits, rows, lanes, 2 if port_config == "1R1W" else 1
++            ),
+             "pin_names": pin_names,
+             "mask_lanes": lanes,
+             "mask_lane_width": int(m.get("mask_lane_width", 0)),
+         }
+         mem_config = MemoryConfig.from_json(sram_dict)
+-        ram = MemoryFactory.create(mem_config, "RAM", "SP", process, timing_data)
++        ram = MemoryFactory.create(mem_config, "RAM", port_config, process, timing_data)
+ 
+         # Export Liberty
+         lib_path = out_dir / f"{name}.lib"
+diff --git a/tools/FakeRAM2.0/test/one_read_one_write_test.py b/tools/FakeRAM2.0/test/one_read_one_write_test.py
+new file mode 100644
+index 000000000..3c511b3d4
+--- /dev/null
++++ b/tools/FakeRAM2.0/test/one_read_one_write_test.py
+@@ -0,0 +1,117 @@
++#!/usr/bin/env python3
++"""A RAM with one read and one write port, declared as R0 and W0 pins.
++
++pulp's tc_sram reads every cycle, at the address it is given or at the
++last one it read, writes included, so the macro its array becomes has a
++read port and a write port: R0 (clock, enable, address, data out) and W0
++(clock, enable, address, data in, a byte mask whose last lane is 1 bit
++for a 25-bit word). The views must carry exactly those pins, time each
++port against its own clock, and leave every single-port memory as it was.
++"""
++
++import json
++import os
++import re
++import sys
++import tempfile
++import unittest
++from pathlib import Path
++
++sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "utils")))
++sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
++from orfs_asap7.generate import one_read_one_write_pins, run_orfs_asap7
++
++
++def pins(bits, addr_w, lanes):
++    pin = lambda name, direction, width, port_id, function: {
++        "name": name,
++        "direction": direction,
++        "width": width,
++        "port_id": port_id,
++        "function": function,
++    }
++    result = [
++        pin("R0_clk", "input", 1, "R0", "clk"),
++        pin("R0_en", "input", 1, "R0", "en"),
++        pin("R0_addr", "input", addr_w, "R0", "addr"),
++        pin("R0_data", "output", bits, "R0", "data_out"),
++        pin("W0_clk", "input", 1, "W0", "clk"),
++        pin("W0_en", "input", 1, "W0", "en"),
++        pin("W0_addr", "input", addr_w, "W0", "addr"),
++        pin("W0_data", "input", bits, "W0", "data_in"),
++    ]
++    if lanes:
++        result.append(pin("W0_mask", "input", lanes, "W0", "mask"))
++    return result
++
++
++def memory(name, rows, bits, lanes, lane_width=0):
++    addr_w = (rows - 1).bit_length()
++    mem = {
++        "name": name,
++        "rows": rows,
++        "bits": bits,
++        "addr_w": addr_w,
++        "read_ports": 1,
++        "write_ports": 1,
++        "rw_ports": 0,
++        "mask_lanes": lanes,
++        "pins": pins(bits, addr_w, lanes),
++        "port_convention": "firtool",
++        "idiomatic": True,
++    }
++    if lane_width:
++        mem["mask_lane_width"] = lane_width
++    return mem
++
++
++class OneReadOneWriteTest(unittest.TestCase):
++    def generate(self, mem):
++        out = Path(tempfile.mkdtemp())
++        spec = out / "memories.json"
++        spec.write_text(json.dumps({"version": 1, "memories": [mem]}))
++        self.assertEqual(run_orfs_asap7("asap7", out, spec), 0)
++        return (
++            (out / (mem["name"] + ".lef")).read_text(),
++            (out / (mem["name"] + ".lib")).read_text(),
++        )
++
++    def test_pins_by_role(self):
++        names, lanes = one_read_one_write_pins(memory("m", 64, 25, 4, 8))
++        self.assertEqual(lanes, 4)
++        self.assertEqual(names["r_ce"], "R0_en")
++        self.assertEqual(names["w_we"], "W0_en")
++        self.assertEqual(names["r_dout"], "R0_data")
++        self.assertEqual(names["w_din"], "W0_data")
++
++    def test_single_port_is_not_1r1w(self):
++        mem = memory("m", 64, 25, 0)
++        for p in mem["pins"]:
++            p["port_id"] = "RW0"
++        self.assertIsNone(one_read_one_write_pins(mem))
++
++    def test_views_carry_the_declared_pins(self):
++        lef, lib = self.generate(memory("tag", 64, 25, 4, 8))
++        lef_pins = set(re.findall(r"^\s*PIN (\S+)", lef, re.M))
++        expected = {"VDD", "VSS", "R0_clk", "R0_en", "W0_clk", "W0_en"}
++        expected |= {"R0_data[%d]" % i for i in range(25)}
++        expected |= {"W0_data[%d]" % i for i in range(25)}
++        expected |= {"R0_addr[%d]" % i for i in range(6)}
++        expected |= {"W0_addr[%d]" % i for i in range(6)}
++        expected |= {"W0_mask[%d]" % i for i in range(4)}
++        self.assertEqual(lef_pins, expected)
++        # each port timed against its own clock
++        self.assertRegex(lib, r"pin\(R0_clk\)\s*\{\s*[^}]*clock : true")
++        self.assertRegex(lib, r"pin\(W0_clk\)\s*\{\s*[^}]*clock : true")
++        data_out = lib[lib.index("bus(R0_data)") :]
++        self.assertRegex(
++            data_out[: data_out.index("pin(", 5)], r'related_pin : "?R0_clk"? ?;'
++        )
++        data_in = lib[lib.index("bus(W0_data)") :]
++        self.assertRegex(
++            data_in[: data_in.index("bus(", 5)], r'related_pin : "?W0_clk"? ?;'
++        )
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tools/FakeRAM2.0/utils/basic_port_creator.py b/tools/FakeRAM2.0/utils/basic_port_creator.py
+index 16b1cab40..bee2e61c0 100644
+--- a/tools/FakeRAM2.0/utils/basic_port_creator.py
++++ b/tools/FakeRAM2.0/utils/basic_port_creator.py
+@@ -51,12 +51,14 @@ class BasicPortCreator:
+         for rw_port_group in self._mem.get_rw_port_groups():
+             y_step = self.create_signals(rw_port_group, y_step, pin_pitch, group_pitch)
+         for rw_port_group in self._mem.get_rw_port_groups():
+-            y_step = self.add_pin(
+-                rw_port_group.get_write_enable_name(),
+-                Port.Direction.INPUT,
+-                y_step,
+-                pin_pitch,
+-            )
++            # A read-only port group has no write enable.
++            if rw_port_group.get_write_enable_name():
++                y_step = self.add_pin(
++                    rw_port_group.get_write_enable_name(),
++                    Port.Direction.INPUT,
++                    y_step,
++                    pin_pitch,
++                )
+             y_step = self.add_pin(
+                 rw_port_group.get_clock_name(), Port.Direction.INPUT, y_step, pin_pitch
+             )
+@@ -75,27 +77,33 @@ class BasicPortCreator:
+             y_step = self.add_pin(port_name, Port.Direction.INPUT, y_step, pin_pitch)
+ 
+     def create_signals(self, rw_port_group, y_step, pin_pitch, group_pitch):
+-        """creates rw signal bundle, comprised of dout, din, addr busses"""
++        """creates rw signal bundle, comprised of dout, din, addr busses
++
++        A read-only port group has no data input bus, a write-only one no
++        data output bus.
++        """
+ 
+         bits = self._mem.get_width()
+-        y_step = self.write_signal_bus(
+-            rw_port_group.get_data_output_bus_name(),
+-            0,
+-            bits,
+-            Port.Direction.OUTPUT,
+-            y_step,
+-            pin_pitch,
+-        )
+-        y_step += group_pitch
+-        y_step = self.write_signal_bus(
+-            rw_port_group.get_data_input_bus_name(),
+-            0,
+-            bits,
+-            Port.Direction.INPUT,
+-            y_step,
+-            pin_pitch,
+-        )
+-        y_step += group_pitch
++        if rw_port_group.get_data_output_bus_name():
++            y_step = self.write_signal_bus(
++                rw_port_group.get_data_output_bus_name(),
++                0,
++                bits,
++                Port.Direction.OUTPUT,
++                y_step,
++                pin_pitch,
++            )
++            y_step += group_pitch
++        if rw_port_group.get_data_input_bus_name():
++            y_step = self.write_signal_bus(
++                rw_port_group.get_data_input_bus_name(),
++                0,
++                bits,
++                Port.Direction.INPUT,
++                y_step,
++                pin_pitch,
++            )
++            y_step += group_pitch
+         if rw_port_group.get_write_mask_bus_name():
+             y_step = self.write_signal_bus(
+                 rw_port_group.get_write_mask_bus_name(),
+diff --git a/tools/FakeRAM2.0/utils/memory_factory.py b/tools/FakeRAM2.0/utils/memory_factory.py
+index 69faa38f0..c5cf322ed 100644
+--- a/tools/FakeRAM2.0/utils/memory_factory.py
++++ b/tools/FakeRAM2.0/utils/memory_factory.py
+@@ -3,6 +3,7 @@
+ from factory_base import FactoryBase
+ from single_port_ram import SinglePortRAM
+ from dual_port_ram import DualPortRAM
++from one_read_one_write_ram import OneReadOneWriteRAM
+ from single_port_regfile import SinglePortRegFile
+ from dual_port_regfile import DualPortRegFile
+ 
+@@ -16,5 +17,6 @@ class MemoryFactory(FactoryBase):
+ # Register known memory types
+ MemoryFactory.register("RAM", "SP", SinglePortRAM)
+ MemoryFactory.register("RAM", "DP", DualPortRAM)
++MemoryFactory.register("RAM", "1R1W", OneReadOneWriteRAM)
+ MemoryFactory.register("RF", "SP", SinglePortRegFile)
+ MemoryFactory.register("RF", "DP", DualPortRegFile)
+diff --git a/tools/FakeRAM2.0/utils/one_read_one_write_ram.py b/tools/FakeRAM2.0/utils/one_read_one_write_ram.py
+new file mode 100644
+index 000000000..17a98c92e
+--- /dev/null
++++ b/tools/FakeRAM2.0/utils/one_read_one_write_ram.py
+@@ -0,0 +1,67 @@
++#!/usr/bin/env python3
++
++from class_memory import Memory
++from ram import RAM
++from rw_port_group import RWPortGroup
++
++
++class OneReadOneWriteRAM(RAM):
++    """
++    Class for a RAM with one read port and one write port (1R1W)
++
++    The read port reads on its clock when its enable is high; the write
++    port writes on its clock when its enable is high, under an optional
++    write mask. Both ports may be used in one cycle, at different
++    addresses. The pins carry the names the memory's module declares,
++    keyed by role in the pin names:
++
++    r_clk, r_ce, r_addr, r_dout    the read port
++    w_clk, w_we, w_addr, w_din     the write port
++    w_mask                         the write mask, one pin per lane
++    """
++
++    def __init__(self, mem_config, process_data, timing_data):
++        """
++        Initializer
++
++        Parameters:
++        mem_config (MemoryConfig): memory parameter container
++        process_data (Process): process data container
++        timing_data (TimingData): timing data container
++        """
++        RAM.__init__(self, mem_config, process_data, timing_data)
++        names = mem_config.get_pin_names()
++        read = RWPortGroup()
++        read.set_suffix("r")
++        read.set_clock_name(names["r_clk"])
++        read.set_address_bus_name(names["r_addr"])
++        read.set_data_output_bus_name(names["r_dout"])
++        write = RWPortGroup()
++        write.set_suffix("w")
++        write.set_clock_name(names["w_clk"])
++        write.set_write_enable_name(names["w_we"])
++        write.set_address_bus_name(names["w_addr"])
++        write.set_data_input_bus_name(names["w_din"])
++        if self.mask_lanes:
++            write.set_write_mask_bus(names["w_mask"], self.mask_lanes)
++        # The read group first: the read enable, a misc pin, is timed
++        # against the first group's clock.
++        self.add_rw_port_group(read)
++        self.add_rw_port_group(write)
++        self.add_misc_port(names["r_ce"])
++        self.create_ports()
++
++    def get_num_pins(self):
++        """Returns the total number of logical pins"""
++        # dout + din (#bits each), two address busses, r_ce, w_we and two
++        # clocks, and the mask lanes
++        return (
++            (2 * self.get_width())
++            + (2 * self.get_addr_width())
++            + 4
++            + self.mask_lanes
++        )
++
++
++if __name__ == "__main__":  # pragma: nocover
++    Memory.main("RAM", "1R1W")
+-- 
+2.53.0
+

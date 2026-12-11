@@ -120,6 +120,161 @@
       ],
       "idiomatic": true,
       "reason": "the D-cache data: cv-hpdcache's behavioural single-port RAM with byte enables (macros/behav), one read-write port; its rst_n is not read"
+    },
+    {
+      "name": "tc_sram_array_64x256",
+      "rows": 64,
+      "bits": 256,
+      "addr_w": 6,
+      "read_ports": 1,
+      "write_ports": 1,
+      "rw_ports": 0,
+      "mask_lanes": 32,
+      "pins": [
+        {
+          "name": "R0_clk",
+          "direction": "input",
+          "width": 1,
+          "port_id": "R0",
+          "function": "clk"
+        },
+        {
+          "name": "R0_en",
+          "direction": "input",
+          "width": 1,
+          "port_id": "R0",
+          "function": "en"
+        },
+        {
+          "name": "R0_addr",
+          "direction": "input",
+          "width": 6,
+          "port_id": "R0",
+          "function": "addr"
+        },
+        {
+          "name": "R0_data",
+          "direction": "output",
+          "width": 256,
+          "port_id": "R0",
+          "function": "data_out"
+        },
+        {
+          "name": "W0_clk",
+          "direction": "input",
+          "width": 1,
+          "port_id": "W0",
+          "function": "clk"
+        },
+        {
+          "name": "W0_en",
+          "direction": "input",
+          "width": 1,
+          "port_id": "W0",
+          "function": "en"
+        },
+        {
+          "name": "W0_addr",
+          "direction": "input",
+          "width": 6,
+          "port_id": "W0",
+          "function": "addr"
+        },
+        {
+          "name": "W0_data",
+          "direction": "input",
+          "width": 256,
+          "port_id": "W0",
+          "function": "data_in"
+        },
+        {
+          "name": "W0_mask",
+          "direction": "input",
+          "width": 32,
+          "port_id": "W0",
+          "function": "mask"
+        }
+      ],
+      "idiomatic": true,
+      "reason": "the I-cache data: pulp's tc_sram array, moved into a module of its own by surgery.py; one read port (tc_sram reads every cycle) and one write port with byte enables"
+    },
+    {
+      "name": "tc_sram_array_64x25",
+      "rows": 64,
+      "bits": 25,
+      "addr_w": 6,
+      "read_ports": 1,
+      "write_ports": 1,
+      "rw_ports": 0,
+      "mask_lanes": 4,
+      "mask_lane_width": 8,
+      "pins": [
+        {
+          "name": "R0_clk",
+          "direction": "input",
+          "width": 1,
+          "port_id": "R0",
+          "function": "clk"
+        },
+        {
+          "name": "R0_en",
+          "direction": "input",
+          "width": 1,
+          "port_id": "R0",
+          "function": "en"
+        },
+        {
+          "name": "R0_addr",
+          "direction": "input",
+          "width": 6,
+          "port_id": "R0",
+          "function": "addr"
+        },
+        {
+          "name": "R0_data",
+          "direction": "output",
+          "width": 25,
+          "port_id": "R0",
+          "function": "data_out"
+        },
+        {
+          "name": "W0_clk",
+          "direction": "input",
+          "width": 1,
+          "port_id": "W0",
+          "function": "clk"
+        },
+        {
+          "name": "W0_en",
+          "direction": "input",
+          "width": 1,
+          "port_id": "W0",
+          "function": "en"
+        },
+        {
+          "name": "W0_addr",
+          "direction": "input",
+          "width": 6,
+          "port_id": "W0",
+          "function": "addr"
+        },
+        {
+          "name": "W0_data",
+          "direction": "input",
+          "width": 25,
+          "port_id": "W0",
+          "function": "data_in"
+        },
+        {
+          "name": "W0_mask",
+          "direction": "input",
+          "width": 4,
+          "port_id": "W0",
+          "function": "mask"
+        }
+      ],
+      "idiomatic": true,
+      "reason": "the I-cache tag and valid bit: pulp's tc_sram array, moved into a module of its own by surgery.py; one read port (tc_sram reads every cycle) and one write port with byte enables; the last byte lane is 1 bit"
     }
   ]
 }
