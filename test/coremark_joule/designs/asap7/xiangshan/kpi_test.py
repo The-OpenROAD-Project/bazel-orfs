@@ -150,6 +150,58 @@ class FlatFlowTest(unittest.TestCase):
         self.assertIn("| 1.0 / 9 |  |  |  |  | 5 / 0 |", with_hist)
         self.assertIn("| 1.0 / 9 |  |  |  |  |  |", without)
 
+    def test_flat_facts_leave_the_unknown_empty(self):
+        # a row that reached global route with everything recorded, one
+        # with nothing beyond its period, and one that stopped earlier
+        h = {"bin_ps": 10, "from_ps": 1780, "counts": [4, 1, 3, 2]}
+        full = {
+            "flow": "XSTile_flat_c75",
+            "sdc_ps": 1800,
+            "period_ps": 1811,
+            "wns_ps": -11,
+            "stage": "grt",
+            "corner": "FF",
+            "vt": ["RVT", "LVT"],
+            "synthesis": "hierarchical",
+            "synth_flow": "XSTile_flat",
+            "histogram": h,
+            "tools": {
+                "orfs": "58710a4b342a",
+                "openroad": "f2bd51d8592e",
+                "yosys": "0.68",
+            },
+            "instances": {"synth_std_cells": 8602726, "cts_hold_buffers": 262650},
+            "steps": [
+                {"step": "kpi", "seconds": 60, "peak_gb": 111.5, "cpu_pct": 568},
+                {"step": "4_1_cts", "seconds": 42057, "peak_gb": 98.6, "cpu_pct": 239},
+            ],
+        }
+        bare = {"flow": "XSTile_flat", "sdc_ps": 1800, "period_ps": 2601}
+        bare["instances"] = {"synth_std_cells": 8602726}
+        stopped = {"flow": "XSTile_flat_u30", "sdc_ps": 1800, "stopped": "floorplan"}
+        facts = kpi.flat_facts_table([full, bare, stopped]).splitlines()
+        self.assertEqual(len(facts), 4)
+        self.assertIn(
+            "| `XSTile_flat_c75` | grt | 1,800 | 1,811 | -11 | FF | RVT LVT "
+            "| hierarchical (`XSTile_flat_synth`) | 10 | 5 | 0 "
+            "| 58710a4b | f2bd51d8 |  | 0.68 |",
+            facts[2],
+        )
+        self.assertIn(
+            "| `XSTile_flat` |  | 1,800 | 2,601 |  |  |  |  |  |  |  |", facts[3]
+        )
+        inst = kpi.flat_instances_table([full, bare, stopped]).splitlines()
+        self.assertEqual(inst[0], "| count | `XSTile_flat_c75` | `XSTile_flat` |")
+        self.assertIn("| standard cells at synthesis | 8,602,726 | 8,602,726 |", inst)
+        self.assertIn("| hold buffers in CTS | 262,650 |  |", inst)
+        self.assertEqual(len(inst), 4)
+        steps = kpi.flat_steps_table([full, bare, stopped]).splitlines()
+        self.assertEqual(steps[2], "| 4_1_cts | 701.0 / 98.6 / 239 |")
+        self.assertEqual(steps[3], "| kpi | 1.0 / 111.5 / 568 |")
+        self.assertIsNone(kpi.flat_facts_table([stopped]))
+        self.assertIsNone(kpi.flat_instances_table([stopped]))
+        self.assertIsNone(kpi.flat_steps_table([stopped]))
+
 
 if __name__ == "__main__":
     unittest.main()
