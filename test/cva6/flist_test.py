@@ -60,9 +60,7 @@ class FlistTest(unittest.TestCase):
             "@cvfpu//:src/fpnew_pkg.sv",
         )
         self.assertEqual(
-            flist.label(
-                "${CVA6_REPO_DIR}/core/cvfpu/src/fpu_div_sqrt_mvp/hdl/a.sv"
-            ),
+            flist.label("${CVA6_REPO_DIR}/core/cvfpu/src/fpu_div_sqrt_mvp/hdl/a.sv"),
             "@fpu_div_sqrt_mvp//:hdl/a.sv",
         )
         self.assertEqual(

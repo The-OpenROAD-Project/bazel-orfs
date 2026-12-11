@@ -16,7 +16,12 @@ UPSTREAM_TECHNO_CUT = "@cva6//:common/local/util/tc_sram_wrapper_cache_techno.sv
 UPSTREAM_TC_SRAM = "@cva6//:vendor/pulp-platform/tech_cells_generic/src/rtl/tc_sram.sv"
 
 def lec_top(name, module):
-    """A genrule writing lec_top: one instance of `module` at the small shape."""
+    """A genrule writing lec_top: one instance of `module` at the small shape.
+
+    Args:
+        name: the genrule's name; it writes <name>.sv.
+        module: the module lec_top instantiates.
+    """
     aw = 2  # address bits for WORDS = 4
     lanes = (BITS + 7) // 8
     text = """module lec_top (
@@ -40,18 +45,27 @@ endmodule
     )
 
 def _miter_test(name, expect, gold, gate, renames):
+    """A miter.py test of gate against gold.
+
+    Args:
+        name: the test's name.
+        expect: "equivalent", or "different" for a negative control.
+        gold: the reference's files.
+        gate: the files checked against it.
+        renames: miter.py --rename rules.
+    """
     py_test(
         name = name,
         size = "small",
         srcs = ["miter.py"],
         main = "miter.py",
         args = [
-            "$(rootpath @yosys)",
-            "$(rootpath @sv-elab//src/yosys_plugin:slang.so)",
-            expect,
-            "--gold",
-        ] + ["$(rootpaths %s)" % f for f in gold] + ["--gate"] + ["$(rootpaths %s)" % f for f in gate] +
-        ["--rename=" + r for r in renames],
+                   "$(rootpath @yosys)",
+                   "$(rootpath @sv-elab//src/yosys_plugin:slang.so)",
+                   expect,
+                   "--gold",
+               ] + ["$(rootpaths %s)" % f for f in gold] + ["--gate"] + ["$(rootpaths %s)" % f for f in gate] +
+               ["--rename=" + r for r in renames],
         data = {f: True for f in gold + gate}.keys() + [
             "@sv-elab//src/yosys_plugin:slang.so",
             "@yosys",

@@ -57,7 +57,9 @@ class HarvestTest(unittest.TestCase):
         footer = "Elapsed time: {}[h:]min:sec. CPU time: user 1 sys 0 (99%). Peak memory: {}KB.\n"
         paths = [
             self.write(d, "1_2_yosys.log", footer.format("3:33.45", 354424)),
-            self.write(d, "4_1_cts.log", "[ 12.0] " + footer.format("1:02:03.50", 2097152)),
+            self.write(
+                d, "4_1_cts.log", "[ 12.0] " + footer.format("1:02:03.50", 2097152)
+            ),
             self.write(
                 d,
                 "5_1_grt.log",
@@ -81,7 +83,9 @@ class HarvestTest(unittest.TestCase):
         ]
         # a log a later stage carries again counts once
         result = harvest.harvest(paths + [paths[0]])
-        self.assertEqual(sorted(result["steps"]), ["1_2_yosys", "4_1_cts", "5_1_grt", "5_2_route"])
+        self.assertEqual(
+            sorted(result["steps"]), ["1_2_yosys", "4_1_cts", "5_1_grt", "5_2_route"]
+        )
         self.assertAlmostEqual(result["steps"]["1_2_yosys"]["elapsed_s"], 213.45)
         self.assertAlmostEqual(result["steps"]["4_1_cts"]["elapsed_s"], 3723.5)
         self.assertAlmostEqual(result["steps"]["4_1_cts"]["peak_mb"], 2048.0)
@@ -97,16 +101,31 @@ class ReportTest(unittest.TestCase):
         return {
             "steps": {
                 "1_2_yosys": {"stage": "synth", "elapsed_s": 120.0, "peak_mb": 512.0},
-                "1_1_yosys_canonicalize": {"stage": "synth", "elapsed_s": 60.0, "peak_mb": 256.0},
+                "1_1_yosys_canonicalize": {
+                    "stage": "synth",
+                    "elapsed_s": 60.0,
+                    "peak_mb": 256.0,
+                },
             },
-            "probes": {"5_1_grt": probe("5_1_grt", -80.0), "6_final": probe("6_final", 20.0)},
+            "probes": {
+                "5_1_grt": probe("5_1_grt", -80.0),
+                "6_final": probe("6_final", 20.0),
+            },
             "grt_overflow": 0,
+            "run": {
+                "bazel_orfs_commit": "abc123",
+                "started": "2026-12-11 19:57 CET",
+                "executor": "local",
+                "loadavg_at_start": 0.38,
+            },
         }
 
     def test_period_is_sdc_minus_reg2reg(self):
         self.assertEqual(report.period_ps(probe("x", -80.0)), 1080.0)
         self.assertEqual(report.period_ps(probe("x", 20.0)), 980.0)
-        self.assertIsNone(report.period_ps({"period_ps": 1000, "setup_ws_reg2reg": "none"}))
+        self.assertIsNone(
+            report.period_ps({"period_ps": 1000, "setup_ws_reg2reg": "none"})
+        )
 
     def test_power_rows(self):
         groups = report.power(POWER)
@@ -128,11 +147,13 @@ class ReportTest(unittest.TestCase):
         self.assertIn("2 unclocked register/latch pins", text)
         self.assertIn("| Total | 4.200 | 1.700 | 0.103 | 6.000 |", text)
         self.assertIn("| macros | 8 |", text)
+        self.assertIn("| 1-minute load average at start | 0.38 |", text)
 
     def test_empty_results(self):
         text = report.markdown({})
         self.assertIn("| grt | not yet measured |", text)
         self.assertIn("### Power (final)\n\nnot yet measured", text)
+        self.assertIn("### Run\n\nnot yet measured", text)
 
     def test_csv(self):
         rows = report.csv_rows(self.results())

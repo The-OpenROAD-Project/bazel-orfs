@@ -148,7 +148,10 @@ def main():
     with open(in_workspace(args.out), "w") as f:
         json.dump(result, f, indent=1, sort_keys=True)
         f.write("\n")
-    print("harvest: %d steps, probes %s -> %s" % (len(result["steps"]), sorted(result["probes"]), args.out))
+    print(
+        "harvest: %d steps, probes %s -> %s"
+        % (len(result["steps"]), sorted(result["probes"]), args.out)
+    )
 
 
 if __name__ == "__main__":

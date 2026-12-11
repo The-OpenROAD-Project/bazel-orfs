@@ -29,7 +29,11 @@ def netlist(instances=2, hart=31, probes=True):
         lines.append("  output [99:0] rvfi_probes_o;")
     for master in check_design.MACROS:
         for i in range(instances):
-            lines += ["  %s \\u_%s_%d  (" % (master, master, i), "    .clk(clk_i)", "  );"]
+            lines += [
+                "  %s \\u_%s_%d  (" % (master, master, i),
+                "    .clk(clk_i)",
+                "  );",
+            ]
     lines.append("endmodule")
     return "\n".join(lines) + "\n"
 

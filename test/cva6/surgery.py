@@ -205,9 +205,7 @@ def tc_sram_module(shapes):
 %(branches)s else begin : gen_unsupported_shape
     $error("cva6 surgery: tc_sram has no array module for this shape");
   end
-endmodule""" % {
-        "branches": "\n".join(branches)
-    }
+endmodule""" % {"branches": "\n".join(branches)}
 
 
 def shape(text):

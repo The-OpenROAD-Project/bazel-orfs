@@ -1,0 +1,154 @@
+{
+ "drc_violations": 0,
+ "grt_overflow": 0,
+ "grt_wirelength_um": 545054.0,
+ "probes": {
+  "5_1_grt": {
+   "buffers": 8088,
+   "check_setup": "",
+   "clock": "core_clock",
+   "core_area_um2": 21123.99972,
+   "die_area_um2": 22352.343049,
+   "flops": 7264,
+   "hold_tns": 0.0,
+   "hold_ws": 52.907455,
+   "inverters": 7537,
+   "macro_area_um2": 2879.184,
+   "macros": 8,
+   "period_ps": 1000.0,
+   "power_report": "[WARNING STA-2402] power activity propagation through registers did not converge after 50 passes.\nGroup                  Internal  Switching    Leakage      Total\n                          Power      Power      Power      Power (Watts)\n----------------------------------------------------------------\nSequential             9.14e-03   5.97e-04   2.07e-06   9.74e-03  16.6%\nCombinational          2.82e-03   4.06e-03   8.47e-06   6.90e-03  11.7%\nClock                  5.00e-03   3.78e-03   7.47e-07   8.78e-03  14.9%\nMacro                  3.23e-02   5.49e-05   1.03e-03   3.34e-02  56.8%\nPad                    0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%\n----------------------------------------------------------------\nTotal                  4.92e-02   8.50e-03   1.04e-03   5.88e-02 100.0%\n                          83.8%      14.5%       1.8%\n",
+   "setup_tns": -443991.7802301352,
+   "setup_worst_endpoint_in2out": "cvxif_req_o[95]",
+   "setup_worst_endpoint_in2reg": "issue_stage_i.i_scoreboard.fwd_o[1030]$_DFF_PN0_/D",
+   "setup_worst_endpoint_reg2out": "cvxif_req_o[43]",
+   "setup_worst_endpoint_reg2reg": "ex_stage_i.i_mult.i_multiplier.mult_result_q[63]$_DFF_PN0_/D",
+   "setup_ws_in2out": 95.51976,
+   "setup_ws_in2reg": 131.940628,
+   "setup_ws_reg2out": -419.576935,
+   "setup_ws_reg2reg": -383.187378,
+   "stage": "5_1_grt",
+   "std_cell_area_um2": 9332.512199994882,
+   "std_cells": 78942
+  },
+  "6_final": {
+   "buffers": 8088,
+   "check_setup": "",
+   "clock": "core_clock",
+   "core_area_um2": 21123.99972,
+   "die_area_um2": 22352.343049,
+   "flops": 7264,
+   "hold_tns": 0.0,
+   "hold_ws": 50.23959,
+   "inverters": 7537,
+   "macro_area_um2": 2879.184,
+   "macros": 8,
+   "period_ps": 1000.0,
+   "power_report": "[WARNING STA-2402] power activity propagation through registers did not converge after 50 passes.\nGroup                  Internal  Switching    Leakage      Total\n                          Power      Power      Power      Power (Watts)\n----------------------------------------------------------------\nSequential             9.15e-03   5.86e-04   2.07e-06   9.74e-03  16.7%\nCombinational          2.83e-03   3.99e-03   8.47e-06   6.82e-03  11.7%\nClock                  5.00e-03   3.48e-03   7.47e-07   8.48e-03  14.5%\nMacro                  3.23e-02   5.77e-05   1.03e-03   3.34e-02  57.1%\nPad                    0.00e+00   0.00e+00   0.00e+00   0.00e+00   0.0%\n----------------------------------------------------------------\nTotal                  4.93e-02   8.11e-03   1.04e-03   5.84e-02 100.0%\n                          84.3%      13.9%       1.8%\n",
+   "setup_tns": -432025.3026435239,
+   "setup_worst_endpoint_in2out": "cvxif_req_o[101]",
+   "setup_worst_endpoint_in2reg": "issue_stage_i.i_scoreboard.fwd_o[1030]$_DFF_PN0_/D",
+   "setup_worst_endpoint_reg2out": "rvfi_probes_o[466]",
+   "setup_worst_endpoint_reg2reg": "ex_stage_i.i_mult.i_multiplier.mult_result_q[63]$_DFF_PN0_/D",
+   "setup_ws_in2out": 87.675087,
+   "setup_ws_in2reg": 122.939156,
+   "setup_ws_reg2out": -419.377411,
+   "setup_ws_reg2reg": -378.128296,
+   "stage": "6_final",
+   "std_cell_area_um2": 9332.512199994882,
+   "std_cells": 78942
+  }
+ },
+ "run": {
+  "bazel_orfs_commit": "211d3ba6d959f286d36c9f8a3c082d65ad8a84df",
+  "executor": "local, this machine: AMD Ryzen 9 7950X, 16 cores / 32 threads, 122 GiB",
+  "loadavg_at_start": 0.38,
+  "started": "2026-12-11 19:57 CET"
+ },
+ "steps": {
+  "1_1_yosys_canonicalize": {
+   "elapsed_s": 1.69,
+   "peak_mb": 169.25390625,
+   "stage": "synth"
+  },
+  "1_2_yosys": {
+   "elapsed_s": 165.09,
+   "peak_mb": 347.625,
+   "stage": "synth"
+  },
+  "1_synth": {
+   "elapsed_s": 4.81,
+   "peak_mb": 407.6171875,
+   "stage": "synth"
+  },
+  "2_1_floorplan": {
+   "elapsed_s": 30.09,
+   "peak_mb": 558.84375,
+   "stage": "floorplan"
+  },
+  "2_2_floorplan_macro": {
+   "elapsed_s": 12.38,
+   "peak_mb": 599.859375,
+   "stage": "floorplan"
+  },
+  "2_3_floorplan_tapcell": {
+   "elapsed_s": 1.84,
+   "peak_mb": 445.36328125,
+   "stage": "floorplan"
+  },
+  "2_4_floorplan_pdn": {
+   "elapsed_s": 2.67,
+   "peak_mb": 456.42578125,
+   "stage": "floorplan"
+  },
+  "3_1_place_gp_skip_io": {
+   "elapsed_s": 5.53,
+   "peak_mb": 607.8359375,
+   "stage": "place"
+  },
+  "3_2_place_iop": {
+   "elapsed_s": 2.38,
+   "peak_mb": 464.37109375,
+   "stage": "place"
+  },
+  "3_3_place_gp": {
+   "elapsed_s": 30.76,
+   "peak_mb": 1220.0546875,
+   "stage": "place"
+  },
+  "3_4_place_resized": {
+   "elapsed_s": 6.84,
+   "peak_mb": 729.34765625,
+   "stage": "place"
+  },
+  "3_5_place_dp": {
+   "elapsed_s": 14.76,
+   "peak_mb": 747.6796875,
+   "stage": "place"
+  },
+  "4_1_cts": {
+   "elapsed_s": 149.88,
+   "peak_mb": 950.00390625,
+   "stage": "cts"
+  },
+  "5_1_grt": {
+   "elapsed_s": 374.14,
+   "peak_mb": 1518.91796875,
+   "stage": "grt"
+  },
+  "5_2_route": {
+   "elapsed_s": 217.44,
+   "peak_mb": 9128.36328125,
+   "stage": "route"
+  },
+  "5_3_fillcell": {
+   "elapsed_s": 2.92,
+   "peak_mb": 688.9609375,
+   "stage": "route"
+  },
+  "6_report": {
+   "elapsed_s": 47.44,
+   "peak_mb": 2285.29296875,
+   "stage": "final"
+  }
+ }
+}

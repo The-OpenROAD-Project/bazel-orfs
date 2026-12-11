@@ -18,7 +18,7 @@ exports_files(glob(
 ) + [
     "core/Flist.cva6",
     "pd/synth/Makefile",
- ])
+])
 
 # Included, never compiled: staged for VERILOG_INCLUDE_DIRS.
 filegroup(

@@ -125,18 +125,15 @@ def section_boundary(results):
                 number(probe and probe.get("setup_ws_" + group), "{:,.1f}"),
             ]
         rows.append(row)
-    return (
-        "### Boundary groups: optimization targets, not closure\n\n"
-        + table(
-            [
-                "group",
-                "grt target (ps)",
-                "grt worst slack (ps)",
-                "final target (ps)",
-                "final worst slack (ps)",
-            ],
-            rows,
-        )
+    return "### Boundary groups: optimization targets, not closure\n\n" + table(
+        [
+            "group",
+            "grt target (ps)",
+            "grt worst slack (ps)",
+            "final target (ps)",
+            "final worst slack (ps)",
+        ],
+        rows,
     )
 
 
@@ -176,9 +173,8 @@ def section_power(results):
         for g in POWER_GROUPS
         if g in groups
     ]
-    return (
-        "### Power (final, vectorless: OpenSTA's default activity)\n\n"
-        + table(["group", "internal (mW)", "switching (mW)", "leakage (mW)", "total (mW)"], rows)
+    return "### Power (final, vectorless: OpenSTA's default activity)\n\n" + table(
+        ["group", "internal (mW)", "switching (mW)", "leakage (mW)", "total (mW)"], rows
     )
 
 
@@ -224,18 +220,35 @@ def section_runtime(results):
     )
 
 
+def section_run(results):
+    run = results.get("run")
+    if not run:
+        return "### Run\n\n" + NOT_MEASURED
+    rows = [
+        ["bazel-orfs commit built", "`%s`" % run["bazel_orfs_commit"]],
+        ["started", run["started"]],
+        ["executor", run["executor"]],
+        ["1-minute load average at start", "{:.2f}".format(run["loadavg_at_start"])],
+    ]
+    return "### Run\n\n" + table(["", ""], rows)
+
+
 def markdown(results):
-    return "\n\n".join(
-        [
-            section_period(results),
-            section_boundary(results),
-            section_coverage(results),
-            section_hold_area(results),
-            section_power(results),
-            section_routability(results),
-            section_runtime(results),
-        ]
-    ) + "\n"
+    return (
+        "\n\n".join(
+            [
+                section_run(results),
+                section_period(results),
+                section_boundary(results),
+                section_coverage(results),
+                section_hold_area(results),
+                section_power(results),
+                section_routability(results),
+                section_runtime(results),
+            ]
+        )
+        + "\n"
+    )
 
 
 def csv_rows(results):

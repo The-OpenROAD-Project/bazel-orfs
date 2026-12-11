@@ -1,6 +1,6 @@
 {
- "bazel_orfs_commit": "5eabeb0bfd02fbad1625c67f4909866207337f6a",
- "executor": "remote execution, one CPU per action",
- "loadavg_at_start": 7.14,
- "started": "2026-12-11 19:10 CET"
+ "bazel_orfs_commit": "211d3ba6d959f286d36c9f8a3c082d65ad8a84df",
+ "executor": "local, this machine: AMD Ryzen 9 7950X, 16 cores / 32 threads, 122 GiB",
+ "loadavg_at_start": 0.38,
+ "started": "2026-12-11 19:57 CET"
 }

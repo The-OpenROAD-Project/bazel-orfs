@@ -326,4 +326,5 @@ py_test(
         "report.py",
         "report_test.py",
     ],
+    imports = ["."],
 )
