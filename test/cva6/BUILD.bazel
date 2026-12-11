@@ -44,6 +44,10 @@ orfs_flow(
         # of a 24-bit tag and its valid bit.
         "SYNTH_VERILOG_SURGERY_ARGS": "--shape 64x256 --shape 64x25",
         "CORE_UTILIZATION": "54",
+        # ORFS's defaults, written down: global placement timing- and
+        # routability-driven.
+        "GPL_ROUTABILITY_DRIVEN": "1",
+        "GPL_TIMING_DRIVEN": "1",
     },
     sources = {
         # AUTO_MEMORIES converts a memory that is a module and nothing
