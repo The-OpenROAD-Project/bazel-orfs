@@ -500,7 +500,7 @@ The variants differ in the die and in who places the macros:
 | `XSTile_flat_c50` | 2026-12-07 | 1,967 x 1,952 | 3.84 | 0.50 | 1,800 | not reached: floorplan only (legal) |  | the kit's, compacted | yes | 0.6 / 37.8 |  |  |  |  | run 39: parent 1,964, timed flat 1,937 |
 | `XSTile_flat_c60` | 2026-12-07 | 1,790 x 1,789 | 3.20 | 0.60 | 1,800 | not reached: floorplan only (legal) |  | the kit's, compacted | yes | 0.6 / 37.8 |  |  |  |  | run 39: parent 1,964, timed flat 1,937 |
 | `XSTile_flat_c70` | 2026-12-07 | 1,608 x 1,708 | 2.75 | 0.70 | 1,800 | not reached: floorplan only (legal) |  | the kit's, compacted | yes | 0.6 / 37.8 |  |  |  |  | run 39: parent 1,964, timed flat 1,937 |
-| `XSTile_flat_u60_loose` | 2026-12-07 | 1,789 x 1,789 | 3.20 | 0.60 | 1,800 | not reached: floorplan only (legal) |  | rtl_macro_placer, RTLMP_MAX_LEVEL 1, no minimum channel | yes | 0.7 / 37.8 |  |  |  |  | run 39: parent 1,964, timed flat 1,937 |
+| `XSTile_flat_u60_loose` | 2026-12-07 | 1,789 x 1,789 | 3.20 | 0.60 | 1,800 | not reached: floorplan, rtl_macro_placer reports success on an illegal placement: 5 macros 6 nm past the core, 2 SRAMs overlapping 0.744 um (OpenROAD#12680) |  | rtl_macro_placer, RTLMP_MAX_LEVEL 1, no minimum channel | no | 0.7 / 37.8 |  |  |  |  | run 39: parent 1,964, timed flat 1,937 |
 | `XSTile_flat_c75` | 2026-12-08 | 1,739 x 1,474 | 2.56 | 0.75 | 1,800 | 1,898 | -98 | the kit's, compacted | yes | 0.6 / 37.8 | 5.8 / 80.6 | 11.7 / 98.6 | 6.8 / 107.9 | `core.memBlock/inner_ptw.ptw/cache/l0.array_0_0_4.array/array_ext/RW0_rdata[83]` → `core.memBlock/inner_ptw.ptw/cache/l0_ramDatas_1_entries_ppns_4[25]$_DFFE_PP_/D`: The page-table walker cache's L0 SRAM read into its L0 entry's physical page number register | run 39: parent 1,964, timed flat 1,937 |
 | `XSTile_flat_kit` | 2026-12-09 | 2,068 x 2,648 | 5.48 | 0.35 | 1,800 | 2,423 | -623 | the kit's, on the planned die | yes | 0.6 / 37.8 | 6.0 / 93.7 | 3.3 / 111.8 | 5.9 / 113.9 | `l2top/inner_l2cache/slices_0/directory/metaAll_s3_3_state[0]$_DFFE_PP0P_/QN` → `l2top/inner_l2cache/slices_0/directory/req_s2_tag[12]$_DFFE_PP_/D`: The L2 directory's stage-3 metadata state register into its stage-2 request tag register | run 39: parent 1,964, timed flat 1,937 |
 <!-- kpi-flat-flow end -->
@@ -509,7 +509,10 @@ rtl_macro_placer, as the flow sets it, places the 338 macros legally only
 on the 0.18 die: on every smaller one, the planned die among them, it
 stops with MPL-0008 in a small BPU cluster (`sc`, 16 macros; `mbtb`, 40
 at 0.70), never in the big ones. With one level of physical hierarchy
-and no minimum channel it places them at 0.60. The kit's floorplan,
+and no minimum channel it finishes at 0.60 and reports success, but the
+placement is illegal: 5 macros sit 6 nm past the core's top edge and two
+page-table walker SRAMs overlap by 0.744 um, put there when the macros
+are snapped to the tracks after placement (OpenROAD#12680). The kit's floorplan,
 compacted, is legal at every utilization tried, up to 0.75: 2.55 mm² of
 core, 47 % of the planned die and 24 % of `XSTile_flat`'s.
 
