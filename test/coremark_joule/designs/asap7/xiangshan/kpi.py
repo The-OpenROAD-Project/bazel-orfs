@@ -55,6 +55,10 @@ the parent and one per block; the run before it is outlined. The mass
 right of 2,000 ps is what remains. `--hist-only --bin 20 --log` redraws
 it alone, from the json, in a second.
 
+kpi_flat_hist.png is the same for the flat flows (`flat_flow`) that
+recorded a `histogram`, their <flow>_kpi.txt's, one outline per flow on a
+log scale.
+
 The chart starts at the first run below START_BELOW_PS. The runs before
 it, tens of nanoseconds of clock-tree and abstraction artefacts, would
 take the whole axis and draw every later change as a flat line; they
@@ -124,7 +128,9 @@ FLAT_END = "<!-- kpi-flat end -->"
 # hardened block, beside the hierarchical run each is compared with
 FLAT_FLOW_BEGIN = "<!-- kpi-flat-flow begin: written by kpi.py -->"
 FLAT_FLOW_END = "<!-- kpi-flat-flow end -->"
-FLAT_FLOW_STAGES = ["floorplan", "place", "cts", "grt"]
+FLAT_FLOW_STAGES = ["synth", "floorplan", "place", "cts", "grt"]
+# kpi_flat_hist.png: the flat flows that recorded a `histogram`, a colour each
+FLAT_HIST_COLORS = ["#d95f02", "#1b9e77", "#7570b3", "#e7298a", "#66a61e"]
 
 # the stages a part's memory is measured in, in flow order, with a colour each
 STAGE_COLORS = {
@@ -446,6 +452,14 @@ def above(h, ps):
     )
 
 
+def at_or_over(h, ps):
+    """Endpoints whose period is at or over `ps`, a multiple of the bin: the
+    bins from the one starting at `ps`. A negative slack is over the SDC."""
+    return sum(
+        c for i, c in enumerate(h["counts"]) if h["from_ps"] + i * h["bin_ps"] >= ps
+    )
+
+
 WORST_LINE = re.compile(r"^reg2reg\s+-?[\d.]+ ps\s+(\S+) -> (\S+)", re.M)
 PERIOD_LINE = re.compile(r"reg2reg min period (\d+) ps")
 HIST_LINE = re.compile(r"reg2reg endpoints bin (\d+) ps from (-?\d+) ps: ([\d ]+)")
@@ -733,13 +747,17 @@ def flat_flow_table(rows, runs):
     route, its worst slack, the die (`die_um`, width and height) and its
     area, the utilization (standard cells and macros over the core), the
     macro placement and whether it was legal,
-    each stage's time and peak memory, and the worst path."""
+    each stage's time and peak memory (synthesis where the row has its
+    own: the variants that reuse another flow's leave it empty), the
+    reg2reg endpoints over the SDC and over the goal where the row
+    recorded its histogram, and the worst path."""
     if not rows:
         return None
     start = first_drawn(runs)
     head = ["flow", "date", "die (um)", "mm²", "util", "SDC", "reg2reg period"]
     head += ["WNS", "macros", "legal"]
     head += ["%s h / GB" % s for s in FLAT_FLOW_STAGES]
+    head += ["endpoints over SDC / over %s" % f"{GOAL_PS:,}"]
     head += ["worst reg2reg path", "against"]
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for r in rows:
@@ -775,6 +793,13 @@ def flat_flow_table(rows, runs):
         for s in FLAT_FLOW_STAGES:
             v = stages.get(s)
             cells.append("%.1f / %g" % (v["minutes"] / 60, v["peak_gb"]) if v else "")
+        h = r.get("histogram")
+        cells.append(
+            "%s / %s"
+            % (f"{at_or_over(h, r['sdc_ps']):,}", f"{at_or_over(h, GOAL_PS):,}")
+            if h
+            else ""
+        )
         w = r.get("worst_path")
         cells.append(
             "`%s` → `%s`: %s" % (w["from"], w["to"], w["what"].replace("|", "\\|"))
@@ -784,6 +809,55 @@ def flat_flow_table(rows, runs):
         cells.append(against)
         lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines)
+
+
+def draw_flat_hist(rows, out, width=10):
+    """Every reg2reg endpoint's period of each flat flow that recorded a
+    `histogram`, one outline per flow on a log scale: the tail that sets
+    a flow's period is a handful of endpoints beside a bulk of tens of
+    thousands a bin, and a linear axis would not show it. The dashed rule
+    is the SDC, the dotted one the goal."""
+    rows = [r for r in rows if r.get("histogram")]
+    if not rows:
+        return False
+    fig, ax = plt.subplots(figsize=(10, 4.5))
+    hi = 0
+    for r, color in zip(rows, FLAT_HIST_COLORS):
+        h = rebin(r["histogram"], width)
+        edges = list(range(min(h), max(h) + width, width))
+        counts = [h.get(e, 0) for e in edges]
+        hi = max(hi, edges[-1] + width)
+        ax.step(
+            edges + [edges[-1] + width],
+            counts + [counts[-1]],
+            where="post",
+            color=color,
+            lw=1.1,
+            label="%s: %s ps, %s at or over %s, %s at or over %s"
+            % (
+                r["flow"],
+                f"{r['period_ps']:,}",
+                f"{at_or_over(r['histogram'], r['sdc_ps']):,}",
+                f"{r['sdc_ps']:,}",
+                f"{at_or_over(r['histogram'], GOAL_PS):,}",
+                f"{GOAL_PS:,}",
+            ),
+        )
+    sdc = rows[0]["sdc_ps"]
+    ax.axvline(sdc, color="black", ls="--", lw=1.0)
+    ax.axvline(GOAL_PS, color="black", ls=":", lw=1.5)
+    ax.axvspan(GOAL_PS, max(hi, GOAL_PS + width), color="firebrick", alpha=0.07)
+    ax.set_yscale("log")
+    ax.set_xlim(0, max(hi, GOAL_PS + width))
+    ax.set_xlabel("reg2reg endpoint period: SDC period minus slack (ps)")
+    ax.set_ylabel("reg2reg endpoints per %d ps (log)" % width)
+    for axis in (ax.xaxis, ax.yaxis):
+        axis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    ax.legend(loc="upper left", bbox_to_anchor=(0, -0.16), fontsize=8, frameon=False)
+    fig.savefig(out, dpi=120, bbox_inches="tight")
+    return True
 
 
 def write_table(readme, text, begin=TABLE_BEGIN, end=TABLE_END):
@@ -890,6 +964,9 @@ def main():
     flat_flow = flat_flow_table(d.get("flat_flow", []), d["runs"])
     if flat_flow:
         write_table(readme, flat_flow, FLAT_FLOW_BEGIN, FLAT_FLOW_END)
+    flat_hist = os.path.join(HERE, "kpi_flat_hist.png")
+    if draw_flat_hist(d.get("flat_flow", []), flat_hist):
+        print(flat_hist)
     print(readme)
 
 

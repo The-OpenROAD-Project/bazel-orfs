@@ -124,6 +124,32 @@ class FlatFlowTest(unittest.TestCase):
         self.assertIn("| `XSTile_flat_kit` | 2026-12-07 |  |  |  | 1,800 |", text)
         self.assertIsNone(kpi.flat_flow_table([], runs))
 
+    def test_flat_flow_counts_endpoints_over_the_sdc_and_the_goal(self):
+        # 10 ps bins from 1,780 ps: 5 endpoints under the SDC, 3 + 2 at or
+        # over it, none at the goal; a row without a histogram says nothing
+        h = {"bin_ps": 10, "from_ps": 1780, "counts": [4, 1, 3, 2]}
+        self.assertEqual(kpi.at_or_over(h, 1800), 5)
+        self.assertEqual(kpi.at_or_over(h, 2000), 0)
+        runs = [{"date": "2026-12-04", "note": "", "parent_ps": 1964, "blocks": {}}]
+        row = {
+            "flow": "XSTile_flat_c75",
+            "date": "2026-12-08",
+            "sdc_ps": 1800,
+            "period_ps": 1811,
+            "wns_ps": -11,
+            "macro_placement": "the kit's, compacted",
+            "legal": "yes",
+            "stages": {"synth": {"minutes": 60, "peak_gb": 9}},
+            "histogram": h,
+            "vs_run": 1,
+        }
+        text = kpi.flat_flow_table([row, dict(row, histogram=None)], runs)
+        head, _, with_hist, without = text.splitlines()
+        self.assertIn("| synth h / GB | floorplan h / GB |", head)
+        self.assertIn("| endpoints over SDC / over 2,000 |", head)
+        self.assertIn("| 1.0 / 9 |  |  |  |  | 5 / 0 |", with_hist)
+        self.assertIn("| 1.0 / 9 |  |  |  |  |  |", without)
+
 
 if __name__ == "__main__":
     unittest.main()
