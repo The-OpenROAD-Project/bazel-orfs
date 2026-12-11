@@ -5,7 +5,7 @@
 # reads it (flist.bzl).
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
-load("//:openroad.bzl", "orfs_flow")
+load("//:openroad.bzl", "orfs_flow", "orfs_run")
 load(":flist.bzl", "CVA6_VERILOG_FILES")
 load(":surgery_lec.bzl", "UPSTREAM_TC_SRAM", "UPSTREAM_TECHNO_CUT", "surgery_lec")
 
@@ -241,4 +241,76 @@ py_test(
     ],
     main = "check_design.py",
     tags = ["manual"],
+)
+
+# The study's numbers (probe.tcl at grt and final, every stage's logs),
+# harvested into results/cva6.json and written up by report.py:
+#
+#   bazelisk build //test/cva6:cva6_final
+#   bazelisk run //test/cva6:harvest
+#   bazelisk run //test/cva6:report
+STAGES = [
+    "synth",
+    "floorplan",
+    "place",
+    "cts",
+    "grt",
+    "route",
+    "final",
+]
+
+[orfs_run(
+    name = "cva6_%s_probe" % stage,
+    src = ":cva6_" + stage,
+    outs = ["%s_probe.jsonl" % stem],
+    script = ":probe.tcl",
+    tags = ["manual"],
+    user_arguments = {
+        "OUT": "$(location %s_probe.jsonl)" % stem,
+        "STAGE_STEM": stem,
+    },
+) for stage, stem in [
+    ("grt", "5_1_grt"),
+    ("final", "6_final"),
+]]
+
+[filegroup(
+    name = "cva6_%s_logs" % stage,
+    srcs = [":cva6_" + stage],
+    output_group = "logs",
+    tags = ["manual"],
+) for stage in STAGES]
+
+py_binary(
+    name = "harvest",
+    srcs = ["harvest.py"],
+    args = [
+        "--out",
+        "test/cva6/results/cva6.json",
+        "--run",
+        "test/cva6/results/run.json",
+        "$(locations :cva6_grt_probe)",
+        "$(locations :cva6_final_probe)",
+    ] + ["$(locations :cva6_%s_logs)" % stage for stage in STAGES],
+    data = [
+        ":cva6_final_probe",
+        ":cva6_grt_probe",
+    ] + [":cva6_%s_logs" % stage for stage in STAGES],
+    tags = ["manual"],
+)
+
+py_binary(
+    name = "report",
+    srcs = ["report.py"],
+    args = ["test/cva6/results/cva6.json"],
+)
+
+py_test(
+    name = "report_test",
+    size = "small",
+    srcs = [
+        "harvest.py",
+        "report.py",
+        "report_test.py",
+    ],
 )

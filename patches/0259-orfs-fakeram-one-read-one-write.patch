@@ -12,15 +12,20 @@ it read, writes included, so its array is such a memory.
 
 OneReadOneWriteRAM builds that macro with the module's pin names, each
 port timed against its own clock; the pin creator skips the busses a
-read-only or write-only port group does not have. Single-port memories
-come out as before.
+read-only or write-only port group does not have. Its pins form five
+groups, not the four the pin pitch assumed, so the number of gaps
+between groups is the memory's to say (three, as before, for every other
+memory): with four, the last pins landed across the macro's top edge and
+had no access point (DRT-0073). Single-port memories come out as before.
 ---
- tools/FakeRAM2.0/orfs_asap7/generate.py       |  75 +++++++++--
- .../test/one_read_one_write_test.py           | 117 ++++++++++++++++++
- tools/FakeRAM2.0/utils/basic_port_creator.py  |  58 +++++----
+ tools/FakeRAM2.0/orfs_asap7/generate.py       |  75 +++++++++-
+ .../test/one_read_one_write_test.py           | 131 ++++++++++++++++++
+ tools/FakeRAM2.0/utils/basic_port_creator.py  |  58 ++++----
+ tools/FakeRAM2.0/utils/class_memory.py        |   5 +
  tools/FakeRAM2.0/utils/memory_factory.py      |   2 +
- .../utils/one_read_one_write_ram.py           |  67 ++++++++++
- 5 files changed, 287 insertions(+), 32 deletions(-)
+ .../utils/one_read_one_write_ram.py           |  72 ++++++++++
+ tools/FakeRAM2.0/utils/physical_data.py       |  14 +-
+ 7 files changed, 321 insertions(+), 36 deletions(-)
  create mode 100644 tools/FakeRAM2.0/test/one_read_one_write_test.py
  create mode 100644 tools/FakeRAM2.0/utils/one_read_one_write_ram.py
 
@@ -150,10 +155,10 @@ index 2100490a3..e147d1dfe 100644
          lib_path = out_dir / f"{name}.lib"
 diff --git a/tools/FakeRAM2.0/test/one_read_one_write_test.py b/tools/FakeRAM2.0/test/one_read_one_write_test.py
 new file mode 100644
-index 000000000..3c511b3d4
+index 000000000..2b949fd7d
 --- /dev/null
 +++ b/tools/FakeRAM2.0/test/one_read_one_write_test.py
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,131 @@
 +#!/usr/bin/env python3
 +"""A RAM with one read and one write port, declared as R0 and W0 pins.
 +
@@ -246,6 +251,12 @@ index 000000000..3c511b3d4
 +            p["port_id"] = "RW0"
 +        self.assertIsNone(one_read_one_write_pins(mem))
 +
++    def test_data_array_pins_inside(self):
++        lef, _ = self.generate(memory("data", 64, 256, 32))
++        height = float(re.search(r"SIZE [\d.]+ BY ([\d.]+)", lef).group(1))
++        tops = [float(r) for r in re.findall(r"RECT [\d.]+ [\d.]+ [\d.]+ ([\d.]+)", lef)]
++        self.assertLessEqual(max(tops), height)
++
 +    def test_views_carry_the_declared_pins(self):
 +        lef, lib = self.generate(memory("tag", 64, 25, 4, 8))
 +        lef_pins = set(re.findall(r"^\s*PIN (\S+)", lef, re.M))
@@ -256,6 +267,14 @@ index 000000000..3c511b3d4
 +        expected |= {"W0_addr[%d]" % i for i in range(6)}
 +        expected |= {"W0_mask[%d]" % i for i in range(4)}
 +        self.assertEqual(lef_pins, expected)
++        # every signal pin inside the outline: a pin across its top edge
++        # has no access point (DRT-0073)
++        height = float(re.search(r"SIZE [\d.]+ BY ([\d.]+)", lef).group(1))
++        for name, body in re.findall(r"PIN (\S+)\n(.*?)END \1", lef, re.S):
++            if name in ("VDD", "VSS"):
++                continue
++            for rect in re.findall(r"RECT ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)", body):
++                self.assertLessEqual(float(rect[3]), height, name)
 +        # each port timed against its own clock
 +        self.assertRegex(lib, r"pin\(R0_clk\)\s*\{\s*[^}]*clock : true")
 +        self.assertRegex(lib, r"pin\(W0_clk\)\s*\{\s*[^}]*clock : true")
@@ -349,6 +368,29 @@ index 16b1cab40..bee2e61c0 100644
          if rw_port_group.get_write_mask_bus_name():
              y_step = self.write_signal_bus(
                  rw_port_group.get_write_mask_bus_name(),
+diff --git a/tools/FakeRAM2.0/utils/class_memory.py b/tools/FakeRAM2.0/utils/class_memory.py
+index 1ba7f85db..5a4eb7db5 100644
+--- a/tools/FakeRAM2.0/utils/class_memory.py
++++ b/tools/FakeRAM2.0/utils/class_memory.py
+@@ -61,6 +61,7 @@ class Memory(NamedObject):
+                 num_pins,
+                 self.process.pin_pitch_um,
+                 self.process.y_offset,
++                self.get_num_group_spaces(),
+             )
+ 
+         # collection of logical connections
+@@ -85,6 +86,10 @@ class Memory(NamedObject):
+         #
+         self._obs_dict = {}
+ 
++    def get_num_group_spaces(self):
++        """The gaps the pin creator leaves between pin groups"""
++        return 3
++
+     def create_ports(self):
+         creator = BasicPortCreator(self)
+         creator.create_ports()
 diff --git a/tools/FakeRAM2.0/utils/memory_factory.py b/tools/FakeRAM2.0/utils/memory_factory.py
 index 69faa38f0..c5cf322ed 100644
 --- a/tools/FakeRAM2.0/utils/memory_factory.py
@@ -370,10 +412,10 @@ index 69faa38f0..c5cf322ed 100644
  MemoryFactory.register("RF", "DP", DualPortRegFile)
 diff --git a/tools/FakeRAM2.0/utils/one_read_one_write_ram.py b/tools/FakeRAM2.0/utils/one_read_one_write_ram.py
 new file mode 100644
-index 000000000..17a98c92e
+index 000000000..314efef89
 --- /dev/null
 +++ b/tools/FakeRAM2.0/utils/one_read_one_write_ram.py
-@@ -0,0 +1,67 @@
+@@ -0,0 +1,72 @@
 +#!/usr/bin/env python3
 +
 +from class_memory import Memory
@@ -427,6 +469,11 @@ index 000000000..17a98c92e
 +        self.add_misc_port(names["r_ce"])
 +        self.create_ports()
 +
++    def get_num_group_spaces(self):
++        """The gaps between pin groups: data out and read address; data
++        in, the write mask and the write address"""
++        return 5 if self.mask_lanes else 4
++
 +    def get_num_pins(self):
 +        """Returns the total number of logical pins"""
 +        # dout + din (#bits each), two address busses, r_ce, w_we and two
@@ -441,6 +488,36 @@ index 000000000..17a98c92e
 +
 +if __name__ == "__main__":  # pragma: nocover
 +    Memory.main("RAM", "1R1W")
+diff --git a/tools/FakeRAM2.0/utils/physical_data.py b/tools/FakeRAM2.0/utils/physical_data.py
+index 06ab390ba..6afac2f43 100644
+--- a/tools/FakeRAM2.0/utils/physical_data.py
++++ b/tools/FakeRAM2.0/utils/physical_data.py
+@@ -84,8 +84,12 @@ class PhysicalData:
+ 
+         return self._group_pitch
+ 
+-    def set_pin_pitches(self, name, num_pins, min_pin_pitch, y_offset):
+-        """Calculate the pin spacing (pitch)"""
++    def set_pin_pitches(self, name, num_pins, min_pin_pitch, y_offset, group_spaces=3):
++        """Calculate the pin spacing (pitch)
++
++        group_spaces: the gaps the pin creator leaves between pin groups,
++        which share the spare tracks.
++        """
+ 
+         h = self.get_height()  # snapped height
+         if not h:
+@@ -118,6 +122,8 @@ class PhysicalData:
+ 
+         self._pin_pitch = min_pin_pitch * track_count
+         # Divide by the remaining 'spare' tracks into the inter-group spaces
+-        #  [4 groups -> 3 spaces]
+-        extra = math.floor((number_of_tracks_available - num_pins * track_count) / 3)
++        #  [4 groups -> 3 spaces by default]
++        extra = math.floor(
++            (number_of_tracks_available - num_pins * track_count) / group_spaces
++        )
+         self._group_pitch = extra * min_pin_pitch
 -- 
 2.53.0
 
