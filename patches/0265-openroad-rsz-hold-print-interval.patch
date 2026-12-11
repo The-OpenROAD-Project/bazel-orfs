@@ -1,0 +1,189 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=C3=98yvind=20Harboe?= <oyvind.harboe@zylin.com>
+Date: Fri, 11 Dec 2026 17:31:03 +0100
+Subject: [PATCH] rsz: hold repair's progress rows spaced by the design's
+ endpoint count
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+repair_timing -verbose prints a row of the hold repair table every 10
+endpoints repaired, and each row asks OpenSTA for the worst hold slack.
+OpenSTA keeps the worst endpoints in a short queue (10 to 20) and, once
+every endpoint in it has risen above its threshold, rebuilds the queue
+from the slack of every endpoint in the design. Hold repair repairs the
+worst endpoints first, so the queue drains every few rows and nearly
+every row reads every endpoint: work proportional to the endpoints
+repaired times the endpoints in the design.
+
+On swerv_wrapper (asap7, 240 k instances, 6,773 endpoints failing hold,
+7,468 buffers) hold repair took 181 s with -verbose and 72 s without;
+stack samples were 23 of 25 in the row's worst slack, rebuilding the
+queue.
+
+The rows are now spaced by the design's endpoint count: every 10 up to
+2,000 endpoints, as before, endpoint count / 100 in tens above that, at
+most every 1,000, as repair_design's table is. A row is still printed
+at the start and the end. Nothing else changes: the table only reads
+the slacks, and the repaired design is the same instance for instance
+(swerv_wrapper and cmj_ibex, with and without the change, and with and
+without -verbose). swerv_wrapper: 181 s to 77 s.
+
+TestRepairHoldPrintInterval checks the spacing.
+
+Not upstreamed. Carried in bazel-orfs; retires at a //:bump onto an
+OpenROAD that has it.
+
+Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
+---
+ openroad/rsz/BUILD                            |  2 +-
+ openroad/rsz/src/RepairHold.cc                |  8 +++++
+ openroad/rsz/src/RepairHold.hh                | 14 +++++++-
+ openroad/rsz/test/BUILD                       | 11 ++++++
+ .../test/cpp/TestRepairHoldPrintInterval.cc   | 34 +++++++++++++++++++
+ 5 files changed, 67 insertions(+), 2 deletions(-)
+ create mode 100644 openroad/rsz/test/cpp/TestRepairHoldPrintInterval.cc
+
+diff --git a/openroad/rsz/BUILD b/openroad/rsz/BUILD
+index 6a56915e85..c160a89aa9 100644
+--- a/openroad/rsz/BUILD
++++ b/openroad/rsz/BUILD
+@@ -43,7 +43,6 @@ cc_library(
+         "src/RepairDesign.cc",
+         "src/RepairDesign.hh",
+         "src/RepairHold.cc",
+-        "src/RepairHold.hh",
+         "src/RepairSetupAnalysisReport.cc",
+         "src/RepairSetupAnalysisReport.hh",
+         "src/RepairSetupAnalysisTarget.cc",
+@@ -158,6 +157,7 @@ cc_library(
+         "src/OptimizerTypes.hh",
+         "src/PreChecks.hh",
+         "src/Rebuffer.hh",
++        "src/RepairHold.hh",
+         "src/RepairSetupAnalysisTarget.hh",
+         "src/RepairSetupContext.hh",
+         "src/RepairSetupMoveSampler.hh",
+diff --git a/openroad/rsz/src/RepairHold.cc b/openroad/rsz/src/RepairHold.cc
+index 52d37e96de..e2952edd13 100644
+--- a/openroad/rsz/src/RepairHold.cc
++++ b/openroad/rsz/src/RepairHold.cc
+@@ -414,6 +414,7 @@ bool RepairHold::repairHold(sta::VertexSeq& ends,
+   findHoldViolations(ends, hold_margin, worst_slack, hold_failures);
+   inserted_buffer_count_ = 0;
+   resize_count_ = 0;
++  print_interval_ = printInterval(search_->endpoints().size());
+   if (!hold_failures.empty()) {
+     logger_->info(RSZ,
+                   46,
+@@ -486,6 +487,13 @@ bool RepairHold::repairHold(sta::VertexSeq& ends,
+   return repaired;
+ }
+ 
++int RepairHold::printInterval(const size_t endpoint_count)
++{
++  const int interval = static_cast<int>(
++      std::min<size_t>(endpoint_count / 1000, max_print_interval_ / 10) * 10);
++  return std::clamp(interval, min_print_interval_, max_print_interval_);
++}
++
+ sta::Slack RepairHold::holdSlack(sta::Vertex* end) const
+ {
+   if (resizer_->pathGroup().empty()) {
+diff --git a/openroad/rsz/src/RepairHold.hh b/openroad/rsz/src/RepairHold.hh
+index e68b776eaa..30cd4077ce 100644
+--- a/openroad/rsz/src/RepairHold.hh
++++ b/openroad/rsz/src/RepairHold.hh
+@@ -48,6 +48,14 @@ class RepairHold : public sta::dbStaState
+                   float max_buffer_percent,
+                   int max_passes);
+   int holdBufferCount() const { return inserted_buffer_count_; }
++  // Iterations between rows of the -verbose progress table for a design
++  // with endpoint_count timing endpoints. A row's worst hold slack can
++  // read every endpoint's slack (OpenSTA's worst slack queue is rebuilt
++  // from all endpoints once the endpoints it kept are repaired, as hold
++  // repair does in worst-first order), so the rows are spaced to read
++  // about 100 endpoints an iteration: every 10 up to 2,000 endpoints,
++  // endpoint_count / 100 in tens above, at most every 1,000.
++  static int printInterval(size_t endpoint_count);
+   sta::LibertyCell* reportHoldBuffer();
+ 
+  private:
+@@ -139,7 +147,11 @@ class RepairHold : public sta::dbStaState
+   const int fall_index_ = sta::RiseFall::fallIndex();
+ 
+   static constexpr float hold_slack_limit_ratio_max_ = 0.2;
+-  static constexpr int print_interval_ = 10;
++  // Iterations between rows of the -verbose progress table; see
++  // printInterval().
++  int print_interval_ = min_print_interval_;
++  static constexpr int min_print_interval_ = 10;
++  static constexpr int max_print_interval_ = 1000;
+ };
+ 
+ }  // namespace rsz
+diff --git a/openroad/rsz/test/BUILD b/openroad/rsz/test/BUILD
+index 3aae597674..78e7293757 100644
+--- a/openroad/rsz/test/BUILD
++++ b/openroad/rsz/test/BUILD
+@@ -773,6 +773,17 @@ cc_test(
+     ],
+ )
+ 
++cc_test(
++    name = "TestRepairHoldPrintInterval",
++    srcs = ["cpp/TestRepairHoldPrintInterval.cc"],
++    visibility = ["//visibility:public"],
++    deps = [
++        "//openroad/rsz:rsz_impl",
++        "@googletest//:gtest",
++        "@googletest//:gtest_main",
++    ],
++)
++
+ cc_test(
+     name = "TestRepairHold",
+     srcs = ["cpp/TestRepairHold.cc"],
+diff --git a/openroad/rsz/test/cpp/TestRepairHoldPrintInterval.cc b/openroad/rsz/test/cpp/TestRepairHoldPrintInterval.cc
+new file mode 100644
+index 0000000000..c8aea9e0c8
+--- /dev/null
++++ b/openroad/rsz/test/cpp/TestRepairHoldPrintInterval.cc
+@@ -0,0 +1,34 @@
++// SPDX-License-Identifier: BSD-3-Clause
++// Copyright (c) 2026, The OpenROAD Authors
++
++// The -verbose hold repair table's row spacing: a row's worst hold slack
++// can read every endpoint, so a design with many endpoints gets fewer
++// rows, about 100 endpoints read an iteration, within 10 and 1,000.
++
++#include "RepairHold.hh"
++#include "gtest/gtest.h"
++
++namespace rsz {
++namespace {
++
++TEST(RepairHoldPrintInterval, EveryTenUpToTwoThousandEndpoints)
++{
++  EXPECT_EQ(RepairHold::printInterval(0), 10);
++  EXPECT_EQ(RepairHold::printInterval(1999), 10);
++  EXPECT_EQ(RepairHold::printInterval(2000), 20);
++}
++
++TEST(RepairHoldPrintInterval, HundredthOfTheEndpointsInTens)
++{
++  EXPECT_EQ(RepairHold::printInterval(25000), 250);
++  EXPECT_EQ(RepairHold::printInterval(25999), 250);
++}
++
++TEST(RepairHoldPrintInterval, AtMostEveryThousand)
++{
++  EXPECT_EQ(RepairHold::printInterval(100000), 1000);
++  EXPECT_EQ(RepairHold::printInterval(2000000), 1000);
++}
++
++}  // namespace
++}  // namespace rsz
+-- 
+2.53.0
+
