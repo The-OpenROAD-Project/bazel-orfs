@@ -59,6 +59,12 @@ kpi_flat_hist.png is the same for the flat flows (`flat_flow`) that
 recorded a `histogram`, their <flow>_kpi.txt's, one outline per flow on a
 log scale.
 
+The flat flows' rows also carry what a run was and what it cost, written
+as three more tables: its stage, corner, threshold voltages, synthesis,
+endpoints and tool pins; its instance counts (`instances`); and each ORFS
+step's time, memory and CPU (`steps`). kpi.json's `_flat_flow_fields`
+names every field and its source. A field a row lacks is an empty cell.
+
 The chart starts at the first run below START_BELOW_PS. The runs before
 it, tens of nanoseconds of clock-tree and abstraction artefacts, would
 take the whole axis and draw every later change as a flat line; they
@@ -129,6 +135,38 @@ FLAT_END = "<!-- kpi-flat end -->"
 FLAT_FLOW_BEGIN = "<!-- kpi-flat-flow begin: written by kpi.py -->"
 FLAT_FLOW_END = "<!-- kpi-flat-flow end -->"
 FLAT_FLOW_STAGES = ["synth", "floorplan", "place", "cts", "grt"]
+
+# the same rows' facts, one table each: what a run was (library corner,
+# threshold voltages, synthesis, stage reached, endpoints, tool pins), its
+# instance counts, and each ORFS step's time, memory and CPU
+FLAT_FACTS_BEGIN = "<!-- kpi-flat-facts begin: written by kpi.py -->"
+FLAT_FACTS_END = "<!-- kpi-flat-facts end -->"
+FLAT_INSTANCES_BEGIN = "<!-- kpi-flat-instances begin: written by kpi.py -->"
+FLAT_INSTANCES_END = "<!-- kpi-flat-instances end -->"
+FLAT_STEPS_BEGIN = "<!-- kpi-flat-steps begin: written by kpi.py -->"
+FLAT_STEPS_END = "<!-- kpi-flat-steps end -->"
+
+# `instances` of a flat_flow row, in the order a flow makes them: the
+# key, and what the README's column says it is
+FLAT_INSTANCE_KEYS = [
+    ("synth_std_cells", "standard cells at synthesis"),
+    ("synth_flip_flops", "of them flip-flops"),
+    ("synth_clock_gates", "clock gates (ICG)"),
+    ("synth_buffers", "buffers"),
+    ("synth_inverters", "inverters"),
+    ("macros", "macros"),
+    ("ports", "ports"),
+    ("tap_cells", "tap cells"),
+    ("endcaps", "endcaps"),
+    ("gpl_instances", "instances at global placement"),
+    ("gpl_movable", "of them movable"),
+    ("gpl_fixed", "fixed"),
+    ("dp_cells", "cells legalized at detailed placement"),
+    ("cts_setup_buffers", "setup buffers in CTS"),
+    ("cts_hold_buffers", "hold buffers in CTS"),
+    ("grt_setup_buffers", "setup buffers at global route"),
+    ("grt_cells", "cells legalized after global route's repair"),
+]
 # kpi_flat_hist.png: the flat flows that recorded a `histogram`, a colour each
 FLAT_HIST_COLORS = ["#d95f02", "#1b9e77", "#7570b3", "#e7298a", "#66a61e"]
 
@@ -811,6 +849,99 @@ def flat_flow_table(rows, runs):
     return "\n".join(lines)
 
 
+def total(h):
+    """Every endpoint of a histogram."""
+    return sum(h["counts"])
+
+
+def flat_facts_table(rows):
+    """What each flat flow that reached a timed stage was: the stage its
+    period was read at, the SDC, the library corner and threshold
+    voltages, the synthesis, its reg2reg endpoints (all, at or over the
+    SDC, at or over the goal) and the tool pins. A field a row does not
+    carry is an empty cell: unknown, not zero."""
+    rows = [r for r in rows if r.get("period_ps") is not None]
+    if not rows:
+        return None
+    head = ["flow", "stage", "SDC", "period", "WNS", "corner", "VT"]
+    head += ["synthesis", "reg2reg endpoints", "at or over SDC"]
+    head += ["at or over %s" % f"{GOAL_PS:,}", "ORFS", "OpenROAD", "OpenSTA", "yosys"]
+    lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    for r in rows:
+        h = r.get("histogram")
+        tools = r.get("tools", {})
+        cells = [
+            "`%s`" % r["flow"],
+            r.get("stage", ""),
+            f"{r['sdc_ps']:,}",
+            f"{r['period_ps']:,}",
+            f"{r['wns_ps']:+,}" if "wns_ps" in r else "",
+            r.get("corner", ""),
+            " ".join(r.get("vt", [])),
+            (
+                "%s (`%s_synth`)" % (r["synthesis"], r["synth_flow"])
+                if "synthesis" in r
+                else ""
+            ),
+            f"{total(h):,}" if h else "",
+            f"{at_or_over(h, r['sdc_ps']):,}" if h else "",
+            f"{at_or_over(h, GOAL_PS):,}" if h else "",
+        ]
+        for t in ["orfs", "openroad", "opensta"]:
+            cells.append(tools[t][:8] if t in tools else "")
+        cells.append(tools.get("yosys", ""))
+        lines.append("| " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
+def flat_instances_table(rows):
+    """The instance counts of each flat flow that reached a timed stage,
+    one column per flow, one row per count (FLAT_INSTANCE_KEYS). An empty
+    cell is a count nobody recorded, not zero."""
+    rows = [r for r in rows if r.get("period_ps") is not None and r.get("instances")]
+    if not rows:
+        return None
+    head = ["count"] + ["`%s`" % r["flow"] for r in rows]
+    lines = ["| " + " | ".join(head) + " |", "|---|" + "---:|" * len(rows)]
+    for key, what in FLAT_INSTANCE_KEYS:
+        values = [r["instances"].get(key) for r in rows]
+        if all(v is None for v in values):
+            continue
+        cells = [what] + ["" if v is None else f"{v:,}" for v in values]
+        lines.append("| " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
+def flat_steps_table(rows):
+    """Each ORFS step of each flat flow that recorded them (`steps`):
+    wall-clock minutes, peak resident memory in GB (the step log's
+    kilobytes over 1e6) and CPU, user plus system over wall-clock in
+    percent, the average number of busy threads times 100."""
+    rows = [r for r in rows if r.get("steps")]
+    if not rows:
+        return None
+    names = []
+    for r in rows:
+        for s in r["steps"]:
+            if s["step"] not in names:
+                names.append(s["step"])
+    names.sort(key=lambda n: (n == "kpi", n))
+    head = ["step"] + ["`%s` min / GB / CPU %%" % r["flow"] for r in rows]
+    lines = ["| " + " | ".join(head) + " |", "|---|" + "---:|" * len(rows)]
+    for n in names:
+        cells = [n]
+        for r in rows:
+            s = next((s for s in r["steps"] if s["step"] == n), None)
+            cells.append(
+                "%.1f / %.1f / %s"
+                % (s["seconds"] / 60, s["peak_gb"], f"{s['cpu_pct']:,}")
+                if s
+                else ""
+            )
+        lines.append("| " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
 def draw_flat_hist(rows, out, width=10):
     """Every reg2reg endpoint's period of each flat flow that recorded a
     `histogram`, one outline per flow on a log scale: the tail that sets
@@ -964,6 +1095,14 @@ def main():
     flat_flow = flat_flow_table(d.get("flat_flow", []), d["runs"])
     if flat_flow:
         write_table(readme, flat_flow, FLAT_FLOW_BEGIN, FLAT_FLOW_END)
+    for make, begin, end in (
+        (flat_facts_table, FLAT_FACTS_BEGIN, FLAT_FACTS_END),
+        (flat_instances_table, FLAT_INSTANCES_BEGIN, FLAT_INSTANCES_END),
+        (flat_steps_table, FLAT_STEPS_BEGIN, FLAT_STEPS_END),
+    ):
+        text = make(d.get("flat_flow", []))
+        if text:
+            write_table(readme, text, begin, end)
     flat_hist = os.path.join(HERE, "kpi_flat_hist.png")
     if draw_flat_hist(d.get("flat_flow", []), flat_hist):
         print(flat_hist)
