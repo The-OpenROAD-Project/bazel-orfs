@@ -306,6 +306,16 @@ archive_override(
         # (gui_<stage>, the odb-debug daemon). Not upstreamed; retires at
         # a //:bump onto an OpenROAD whose Bazel build makes Qt optional.
         "//patches:0251-openroad-no-qt.patch",
+        # 0265: repair_timing -verbose printed a hold repair row every 10
+        # endpoints, and each row's worst hold slack rebuilt OpenSTA's
+        # worst-slack queue from every endpoint once hold repair (worst
+        # first) had drained it. Rows are now spaced by the design's
+        # endpoint count (10 up to 2,000 endpoints, then endpoints / 100,
+        # at most 1,000). The repaired design is the same instance for
+        # instance; swerv_wrapper's hold repair 181 s to 77 s.
+        # TestRepairHoldPrintInterval (test/rsz_hold_print_interval). Not
+        # upstreamed; retires at a //:bump onto an OpenROAD that has it.
+        "//patches:0265-openroad-rsz-hold-print-interval.patch",
         # 0252: a route an rsz journal restore puts back from its guides is
         # merged like every other route, once its pins sit where the
         # restore put them, not left a segment per GCell. est estimated the

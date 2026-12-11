@@ -1,0 +1,8 @@
+# Carried patch 0265's own test, from OpenROAD's tree: the -verbose hold
+# repair table prints a row every 10 iterations up to 2,000 endpoints,
+# every endpoints / 100 above, at most every 1,000, so the rows' worst
+# slack queries do not read every endpoint every few repairs.
+test_suite(
+    name = "rsz_hold_print_interval",
+    tests = ["@openroad//openroad/rsz/test:TestRepairHoldPrintInterval"],
+)
