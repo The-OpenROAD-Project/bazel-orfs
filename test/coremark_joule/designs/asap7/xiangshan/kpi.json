@@ -5861,6 +5861,88 @@
         "grt_usage_pct": 51.58,
         "grt_overflow": 2389436
       },
+      "cts_phases": {
+        "total_seconds": 42057,
+        "peak_gb": 98.6,
+        "untimed_seconds": 658,
+        "steps": [
+          {
+            "step": "read_db",
+            "seconds": 12
+          },
+          {
+            "step": "read_sdc",
+            "seconds": 223
+          },
+          {
+            "step": "clock_tree_synthesis",
+            "seconds": 2309,
+            "delay_buffers": 877
+          },
+          {
+            "step": "detailed_placement",
+            "seconds": 895,
+            "cells": 8439412,
+            "moves": 1046441,
+            "displacement_total_um": 1044640.5,
+            "displacement_max_um": 235.9,
+            "utilization_pct": 78.2
+          },
+          {
+            "step": "estimate_parasitics",
+            "seconds": 58
+          },
+          {
+            "step": "repair_timing_setup",
+            "seconds": 1092,
+            "buffers": 171,
+            "removed_buffers": 32,
+            "resized": 7559,
+            "wns_ps_start": -5537.2,
+            "wns_ps_end": -5381.8,
+            "violating_endpoints_start": 198015,
+            "violating_endpoints_end": 180695,
+            "all_repaired": false
+          },
+          {
+            "step": "repair_timing_hold",
+            "seconds": 22899,
+            "violating_endpoints_start": 94624,
+            "wns_ps_start": -1089.5,
+            "wns_ps_end": -1016.5,
+            "tns_ps_start": -18195894,
+            "tns_ps_end": -4898335,
+            "buffers": 262650,
+            "resized": 828,
+            "all_repaired": false
+          },
+          {
+            "step": "detailed_placement",
+            "seconds": 13137,
+            "cells": 8702201,
+            "moves": 391331,
+            "displacement_total_um": 2855825.2,
+            "displacement_max_um": 166.5,
+            "utilization_pct": 79.0
+          },
+          {
+            "step": "check_placement",
+            "seconds": 146
+          },
+          {
+            "step": "estimate_parasitics",
+            "seconds": 610
+          },
+          {
+            "step": "write_sdc",
+            "seconds": 6
+          },
+          {
+            "step": "write_db",
+            "seconds": 12
+          }
+        ]
+      },
       "grt_cell_usage": {
         "sequential": 691464,
         "clock_gates": 271,
@@ -6400,6 +6482,9 @@
     "ten worst endpoints, from report_checks -format json: clock latency at launch and capture, the data",
     "path's delay split into cell arcs and wire arcs, levels the cells it passes (buffers_inverters of them),",
     "distance_um start to end and length_um along the path's pins (Manhattan), endpoints how many of the",
-    "ten it is the worst path to."
+    "ten it is the worst path to. cts_phases: 4_1_cts.log's commands in order, seconds from each one's",
+    "'Took' line; untimed_seconds the rest of the step (start-up, reading the libraries); the counts",
+    "from the tools' messages: CTS-0036, DPL-0009 and DPL-0501, RSZ-0045/0051/0059 and the setup table,",
+    "RSZ-0046, RSZ-0032, RSZ-0132 and the hold table's first and final rows; all_repaired false on RSZ-0062/0066."
   ]
 }
