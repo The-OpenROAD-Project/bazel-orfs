@@ -5312,9 +5312,9 @@
       ],
       "utilization": 0.6,
       "sdc_ps": 1800,
-      "stopped": "floorplan only (legal)",
+      "stopped": "floorplan, rtl_macro_placer reports success on an illegal placement: 5 macros 6 nm past the core, 2 SRAMs overlapping 0.744 um (OpenROAD#12680)",
       "macro_placement": "rtl_macro_placer, RTLMP_MAX_LEVEL 1, no minimum channel",
-      "legal": "yes",
+      "legal": "no",
       "stages": {
         "floorplan": {
           "minutes": 40.2,
