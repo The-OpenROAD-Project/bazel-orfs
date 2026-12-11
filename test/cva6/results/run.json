@@ -1,6 +1,6 @@
 {
- "bazel_orfs_commit": "d3e0e00a8fb52f706bcd3ea150da6777b12cc749",
+ "bazel_orfs_commit": "5eabeb0bfd02fbad1625c67f4909866207337f6a",
  "executor": "remote execution, one CPU per action",
- "loadavg_at_start": 0.76,
- "started": "2026-12-11 18:17 CET"
+ "loadavg_at_start": 7.14,
+ "started": "2026-12-11 19:10 CET"
 }

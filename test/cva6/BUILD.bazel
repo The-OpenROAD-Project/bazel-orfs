@@ -44,15 +44,15 @@ orfs_flow(
         # of a 24-bit tag and its valid bit.
         "SYNTH_VERILOG_SURGERY_ARGS": "--shape 64x256 --shape 64x25",
         "CORE_UTILIZATION": "54",
-        # Pins on two layer pairs, the platform's M4/M5 and the next pair
-        # in the same directions, M6/M7 (its routing range is M2-M7).
-        # Upstream's cva6 has 5,057 ports, rvfi_probes_o's trace among
-        # them: on M4/M5 alone they fill 5,057 of the die's 6,084 slots,
-        # pins land on the edge behind an I-cache macro placed against
-        # the core boundary, and global route overflows there, every
-        # overflowed gcell carrying rvfi_probes_o nets.
-        "IO_PLACER_H": "M4 M6",
-        "IO_PLACER_V": "M5 M7",
+        # The die's margin around the core, 2 um as ORFS's asap7 designs
+        # set it (aes, ethmac, ibex, jpeg, picorv32, tinyRocket, ...;
+        # the platform default is 1). The RAM macros sit against the
+        # core boundary and upstream's cva6 has 5,057 ports, most of
+        # them rvfi_probes_o's trace: with 1 um, global route overflowed
+        # (61) at the pins behind the I-cache data macro, every
+        # overflowed gcell carrying rvfi_probes_o nets. The margin is a
+        # channel on every layer between those pins and the macro.
+        "CORE_MARGIN": "2",
         # ORFS's defaults, written down: global placement timing- and
         # routability-driven.
         "GPL_ROUTABILITY_DRIVEN": "1",
