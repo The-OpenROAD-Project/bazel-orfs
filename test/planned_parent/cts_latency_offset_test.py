@@ -1,9 +1,9 @@
 """CTS_LATENCY_OFFSETS clocks the named block by the offset and no other.
 
 Two CTS runs of the miniature parent on one placement: lat0 asks for
-u_blocka at 0 ps, lat40 at 40 ps later than balanced. Asking at all makes
-the latency balancer balance the macros one by one, so the two differ in
-the offset alone. Each block's error is its clock pin arrival plus its
+u_blocka at 0 ps, lat40 at 40 ps later than balanced. The latency
+balancer balances the macros one by one (OpenROAD patch 0263), so the two
+differ in the offset alone. Each block's error is its clock pin arrival plus its
 insertion delay less the parent registers' median, in CTS's own model
 (block_clocks.tcl). The named block moves by the offset within a delay
 buffer's resolution; every other block stays within a few ps.

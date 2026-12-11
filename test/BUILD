@@ -1151,6 +1151,8 @@ test_suite(
         "//test/planned_parent:mini_top_cts_build_test",
         "//test/planned_parent:mini_top_grt_build_test",
         "//test/planned_parent:stranded_cells_test",
+        # Sixteen small SRAMs and a large one, clocked together by CTS.
+        "//test/cts_macro_skew:macro_skew_test",
         # XiangShan's register files at real size: IntRegFile's floorplan
         # alone is 27 minutes.
         "//test/structured_netlist:IntRegFile_scaffold_cts_build_test",

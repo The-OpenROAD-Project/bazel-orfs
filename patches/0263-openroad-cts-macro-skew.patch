@@ -1,0 +1,2559 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=C3=98yvind=20Harboe?= <oyvind.harboe@zylin.com>
+Subject: [PATCH] cts: macros are clustered and balanced each on its own
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+A design with one large macro had all its macros clustered by twice
+that macro's side: TreeBuilder::mergeBlockages set the macro clustering
+diameter to 2 x the largest macro dimension in the block. A cluster is
+one leaf buffer driving its macros over a net nothing balances, so on a
+flat tile with a 560 um block the SRAMs were grouped four to a leaf
+across 1,120 um, and those far from their leaf buffer were clocked tens
+to hundreds of ps after those near it. The diameter now stays what it
+was set to, 50 um by default, whatever the size of the macros.
+
+The latency balancer then evened out only the macro tree's average
+against the register tree's: a macro tree whose only child is the
+register tree was a leaf to it, balanced as one sink at its sinks'
+mean arrival, so a macro clocked late was paid for by one clocked
+early. A macro tree is now never a leaf: the graph descends to each
+macro, as it already did when a sink carried a cts_latency_offset,
+and each is balanced on its own clock pin arrival and insertion delay.
+
+On bazel-orfs's test/cts_macro_skew (asap7, sixteen 256x34 FakeRAMs
+and one 2048x39 on a 500 um die, default CTS arguments), measured after
+CTS with placement parasitics:
+
+                                       before    after
+  macro cluster diameter               333 um    50 um
+  macro clock pins, spread             103 ps    8 ps
+  hold-violating endpoints (all at
+    macro inputs)                      294       5
+  hold repair buffers                  502       5
+  setup WNS                            -102.7    -102.7 ps (unchanged,
+                                                 not a macro path)
+
+Either change alone is not enough there: the 50 um diameter alone
+leaves 25 ps of spread and 61 hold violators, per-macro balancing alone
+with 333 um clusters leaves 70 ps and 285.
+
+What it does not change: the balancer inserts delay open loop, from
+a model of each buffer's delay that leaves out the rest of the net it
+drives, so the macros still land within one or two delay buffers of
+the registers' mean rather than on it (20 ps early on the asap7 test,
+25 ps late on openroad/cts/test/macro_skew).
+
+openroad/cts/test/macro_skew: twelve array_tile macros 150 um apart and a
+120 um block with no clock; before, the block set the diameter to
+240 um and leaf nets drove up to four macros each ("No clock net drives
+two macros: 0"), after, each macro has a leaf of its own.
+
+The array tests' 225 macros are balanced one by one now: 75 to 128
+delay buffers where there were none, and report_clock_skew's worst
+setup skew 50 to 80 ps where it was 60 to 110. Their goldens and
+gated_clock5's (two more balancer debug lines) are regenerated on
+bazel-orfs's carried stack, so they also carry the drift of the other
+carried patches.
+
+Not upstreamed. Carried in bazel-orfs; retires on the //:bump onto an
+OpenROAD with the change.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
+---
+ openroad/cts/src/LatencyBalancer.cpp         |  27 +-
+ openroad/cts/src/LatencyBalancer.h           |   2 -
+ openroad/cts/src/TreeBuilder.cpp             |  19 +-
+ openroad/cts/test/BUILD                      |   6 +
+ openroad/cts/test/array.ok                   | 318 +++++++-------
+ openroad/cts/test/array_ins_delay.ok         | 308 ++++++-------
+ openroad/cts/test/array_max_wl.ok            | 432 +++++++++----------
+ openroad/cts/test/array_no_blockages.ok      |  86 ++--
+ openroad/cts/test/array_repair_clock_nets.ok | 352 +++++++--------
+ openroad/cts/test/gated_clock5.ok            |   2 +
+ openroad/cts/test/macro_skew.def             | 125 ++++++
+ openroad/cts/test/macro_skew.ok              |  91 ++++
+ openroad/cts/test/macro_skew.tcl             |  46 ++
+ openroad/cts/test/macro_skew_big.lef         |  11 +
+ 14 files changed, 1067 insertions(+), 758 deletions(-)
+ create mode 100644 openroad/cts/test/macro_skew.def
+ create mode 100644 openroad/cts/test/macro_skew.ok
+ create mode 100644 openroad/cts/test/macro_skew.tcl
+ create mode 100644 openroad/cts/test/macro_skew_big.lef
+
+diff --git a/openroad/cts/src/LatencyBalancer.cpp b/openroad/cts/src/LatencyBalancer.cpp
+index 94b135036d..eb9ca11722 100644
+--- a/openroad/cts/src/LatencyBalancer.cpp
++++ b/openroad/cts/src/LatencyBalancer.cpp
+@@ -186,10 +186,13 @@ int64_t LatencyBalancer::computeWireLumpedDelay(
+ 
+ void LatencyBalancer::findLeafBuilders(TreeBuilder* builder)
+ {
+-  // A leaf tree is balanced as one sink, its sinks' average arrival. A
+-  // macro tree with a cts_latency_offset sink is not: the offset is a
+-  // sink's own, so the graph descends to each macro.
+-  if (builder->isLeafTree() && !hasLatencyOffsetSink(builder)) {
++  // A leaf register tree is balanced as one sink, its sinks' average
++  // arrival. A macro tree never is: each macro is a sink of its own,
++  // balanced on its own clock pin arrival and insertion delay (and
++  // cts_latency_offset), so the graph descends to each macro. Averaged,
++  // a macro clocked late is paid for by one clocked early.
++  if (builder->isLeafTree()
++      && builder->getTreeType() != TreeType::MacroTree) {
+     std::string topBufferName = builder->getTopBufferName();
+     inst2builder_[topBufferName] = builder;
+   }
+@@ -927,22 +930,6 @@ odb::dbITerm* LatencyBalancer::insertDelayBuffers(
+   return getFirstInput(returnBuffer);
+ }
+ 
+-bool LatencyBalancer::hasLatencyOffsetSink(TreeBuilder* builder) const
+-{
+-  if (builder->getTreeType() != TreeType::MacroTree) {
+-    return false;
+-  }
+-  bool found = false;
+-  builder->getClock().forEachSink([&](const ClockInst& sink) {
+-    odb::dbITerm* iterm = sink.getDbInputPin();
+-    if (iterm
+-        && odb::dbDoubleProperty::find(iterm->getInst(), "cts_latency_offset")) {
+-      found = true;
+-    }
+-  });
+-  return found;
+-}
+-
+ float LatencyBalancer::sinkInsertionDelay(odb::dbITerm* iterm)
+ {
+   odb::dbInst* inst = iterm->getInst();
+diff --git a/openroad/cts/src/LatencyBalancer.h b/openroad/cts/src/LatencyBalancer.h
+index 2e07b4aa90..16c15da43b 100644
+--- a/openroad/cts/src/LatencyBalancer.h
++++ b/openroad/cts/src/LatencyBalancer.h
+@@ -139,8 +139,6 @@ class LatencyBalancer
+   // positive offset lands the sink's internal clock that much later than
+   // the others; STA never reads the property.
+   float sinkInsertionDelay(odb::dbITerm* iterm);
+-  // A macro tree one of whose sinks carries a cts_latency_offset.
+-  bool hasLatencyOffsetSink(TreeBuilder* builder) const;
+ 
+   void showGraph();
+ 
+diff --git a/openroad/cts/src/TreeBuilder.cpp b/openroad/cts/src/TreeBuilder.cpp
+index 4d1f9f97a1..5df355abc4 100644
+--- a/openroad/cts/src/TreeBuilder.cpp
++++ b/openroad/cts/src/TreeBuilder.cpp
+@@ -27,8 +27,8 @@ void TreeBuilder::mergeBlockages()
+   namespace gtl = boost::polygon;
+   using boost::polygon::operators::operator+=;
+ 
+-  uint32_t macros_max_dx = 0, macros_max_dy = 0;
+   odb::dbBlock* block = db_->getChip()->getBlock();
++  bool has_macros = false;
+   gtl::polygon_90_set_data<int> blockage_polygons;
+   // Add the macros into the polygon set
+   for (odb::dbInst* inst : block->getInsts()) {
+@@ -47,19 +47,18 @@ void TreeBuilder::mergeBlockages()
+                                 inst_box.xMax() + transformed_halo.xMax(),
+                                 inst_box.yMax() + transformed_halo.yMax());
+ 
+-      macros_max_dx = std::max(macros_max_dx, static_cast<uint32_t>(box.dx()));
+-      macros_max_dy = std::max(macros_max_dy, static_cast<uint32_t>(box.dy()));
+       blockage_polygons += box;
++      has_macros = true;
+     }
+   }
+ 
+-  // Set macros clustering diameter as 2 * macros highest dimention.
+-  double max_diameter
+-      = block->dbuToMicrons(2 * std::max(macros_max_dx, macros_max_dy));
+-
+-  if (max_diameter && !options_->isMacroMaxDiameterSet()) {
+-    options_->setMacroMaxDiameter(
+-        std::max(max_diameter, options_->getMacroMaxDiameter()));
++  // Macros are clustered within the macro clustering diameter, 50 um
++  // unless set, whatever the size of the largest macro. A cluster is one
++  // leaf buffer driving its macros over a net nothing balances; at twice
++  // the largest macro's side, one big block made that net span the die
++  // and clocked the macros at its far ends tens to hundreds of ps apart.
++  if (has_macros && !options_->isMacroMaxDiameterSet()) {
++    options_->setMacroMaxDiameter(options_->getMacroMaxDiameter());
+   }
+ 
+   // Add the hard blockages into the polygon set
+diff --git a/openroad/cts/test/BUILD b/openroad/cts/test/BUILD
+index 40a5decd08..f742e00905 100644
+--- a/openroad/cts/test/BUILD
++++ b/openroad/cts/test/BUILD
+@@ -44,6 +44,7 @@ COMPULSORY_TESTS = [
+     "inverters",
+     "latency_offset",
+     "lvt_lib",
++    "macro_skew",
+     "max_cap",
+     "max_wl_two_sinks",
+     "multi_mode",
+@@ -224,6 +225,11 @@ filegroup(
+                 "array_tile_ins_delay.lib",
+                 "insertion_delay.def",
+             ],
++            "macro_skew": [
++                "array_tile_ins_delay.lef",
++                "array_tile_ins_delay.lib",
++                "macro_skew_big.lef",
++            ],
+             "inverters": [
+                 "array_tile_ins_delay.lef",
+                 "array_tile_ins_delay.lib",
+diff --git a/openroad/cts/test/array.ok b/openroad/cts/test/array.ok
+index 56a4fd1211..38384282c3 100644
+--- a/openroad/cts/test/array.ok
++++ b/openroad/cts/test/array.ok
+@@ -22,52 +22,47 @@
+ [INFO CTS-0201] 225 blockages from hard placement blockages and placed macros will be used.
+ [INFO CTS-0027] Generating H-Tree topology for net clk.
+ [INFO CTS-0028]  Total number of sinks: 225.
+-[INFO CTS-0029]  Macro  sinks will be clustered in groups of up to 4 and with maximum cluster diameter of 600.0 um.
++[INFO CTS-0029]  Macro  sinks will be clustered in groups of up to 4 and with maximum cluster diameter of 50.0 um.
+ [INFO CTS-0030]  Number of static layers: 0.
+ [INFO CTS-0020]  Wire segment unit: 14000  dbu (7 um).
+-[INFO CTS-0204] A clustering solution was found from clustering size of 4 and clustering diameter of 600.
++[INFO CTS-0204] A clustering solution was found from clustering size of 4 and clustering diameter of 50.
+ [INFO CTS-0205] Better solution may be possible if either -sink_clustering_size, -sink_clustering_max_diameter, or both options are omitted to enable automatic clustering.
+-[INFO CTS-0019]  Total number of sinks after clustering: 120.
+-[INFO CTS-0024]  Normalized sink region: [(1.09571, 44.4286), (661.096, 680.704)].
++[INFO CTS-0019]  Total number of sinks after clustering: 225.
++[INFO CTS-0024]  Normalized sink region: [(1.43857, 44.4286), (661.439, 704.429)].
+ [INFO CTS-0025]     Width:  660.0000.
+-[INFO CTS-0026]     Height: 636.2757.
++[INFO CTS-0026]     Height: 660.0000.
+  Level 1
+     Direction: Horizontal
+-    Sinks per sub-region: 60
+-    Sub-region size: 330.0000 X 636.2757
+-[INFO CTS-0034]     Segment length (rounded): 164.
++    Sinks per sub-region: 113
++    Sub-region size: 330.0000 X 660.0000
++[INFO CTS-0034]     Segment length (rounded): 166.
+  Level 2
+     Direction: Vertical
+-    Sinks per sub-region: 30
+-    Sub-region size: 330.0000 X 318.1379
+-[INFO CTS-0034]     Segment length (rounded): 160.
++    Sinks per sub-region: 57
++    Sub-region size: 330.0000 X 330.0000
++[INFO CTS-0034]     Segment length (rounded): 166.
+  Level 3
+     Direction: Horizontal
+-    Sinks per sub-region: 15
+-    Sub-region size: 165.0000 X 318.1379
++    Sinks per sub-region: 29
++    Sub-region size: 165.0000 X 330.0000
+ [INFO CTS-0034]     Segment length (rounded): 82.
+  Level 4
+     Direction: Vertical
+-    Sinks per sub-region: 8
+-    Sub-region size: 165.0000 X 159.0689
+-[INFO CTS-0034]     Segment length (rounded): 80.
++    Sinks per sub-region: 15
++    Sub-region size: 165.0000 X 165.0000
++[INFO CTS-0034]     Segment length (rounded): 82.
+  Level 5
+     Direction: Horizontal
+-    Sinks per sub-region: 4
+-    Sub-region size: 82.5000 X 159.0689
++    Sinks per sub-region: 8
++    Sub-region size: 82.5000 X 165.0000
+ [INFO CTS-0034]     Segment length (rounded): 42.
+  Level 6
+     Direction: Vertical
+-    Sinks per sub-region: 2
+-    Sub-region size: 82.5000 X 79.5345
+-[INFO CTS-0034]     Segment length (rounded): 40.
+- Level 7
+-    Direction: Horizontal
+-    Sinks per sub-region: 1
+-    Sub-region size: 41.2500 X 79.5345
+-[INFO CTS-0034]     Segment length (rounded): 20.
++    Sinks per sub-region: 4
++    Sub-region size: 82.5000 X 82.5000
++[INFO CTS-0034]     Segment length (rounded): 42.
+ [INFO CTS-0038]  Stop criterion found. Sink region hpwl is smaller than max wirelength (692.813 um) and max number of sinks is 15.
+-[INFO CTS-0035]  Number of sinks covered: 120.
++[INFO CTS-0035]  Number of sinks covered: 225.
+ [INFO CTS-0201] 225 blockages from hard placement blockages and placed macros will be used.
+ [INFO CTS-0027] Generating H-Tree topology for net clk_regs.
+ [INFO CTS-0028]  Total number of sinks: 2250.
+@@ -117,53 +112,54 @@
+ [INFO CTS-0034]     Segment length (rounded): 20.
+ [INFO CTS-0038]  Stop criterion found. Sink region hpwl is smaller than max wirelength (692.813 um) and max number of sinks is 15.
+ [INFO CTS-0035]  Number of sinks covered: 136.
+-[INFO CTS-0018]     Created 453 clock buffers.
++[INFO CTS-0018]     Created 488 clock buffers.
+ [INFO CTS-0012]     Minimum number of buffers in the clock path: 21.
+ [INFO CTS-0013]     Maximum number of buffers in the clock path: 21.
+-[INFO CTS-0015]     Created 453 clock nets.
+-[INFO CTS-0016]     Fanout distribution for the current clock = 1:131, 2:107..
+-[INFO CTS-0017]     Max level of the clock tree: 7.
+-[INFO CTS-0018]     Created 453 clock buffers.
++[INFO CTS-0015]     Created 488 clock nets.
++[INFO CTS-0016]     Fanout distribution for the current clock = 1:225, 2:4, 3:23, 4:37..
++[INFO CTS-0017]     Max level of the clock tree: 6.
++[INFO CTS-0018]     Created 451 clock buffers.
+ [INFO CTS-0012]     Minimum number of buffers in the clock path: 19.
+ [INFO CTS-0013]     Maximum number of buffers in the clock path: 19.
+-[INFO CTS-0015]     Created 453 clock nets.
+-[INFO CTS-0016]     Fanout distribution for the current clock = 1:93, 2:20, 3:1, 5:2, 10:44, 20:90..
++[INFO CTS-0015]     Created 451 clock nets.
++[INFO CTS-0016]     Fanout distribution for the current clock = 1:88, 2:24, 5:2, 10:44, 20:90..
+ [INFO CTS-0017]     Max level of the clock tree: 7.
+ [INFO CTS-0098] Clock net "clk"
+ [INFO CTS-0099]  Sinks 225
+-[INFO CTS-0100]  Leaf buffers 120
+-[INFO CTS-0101]  Average sink wire length 9627.53 um
++[INFO CTS-0100]  Leaf buffers 225
++[INFO CTS-0101]  Average sink wire length 9402.52 um
+ [INFO CTS-0102]  Path depth 21 - 21
+-[INFO CTS-0207]  Dummy loads inserted 12
++[INFO CTS-0207]  Dummy loads inserted 0
+ [INFO CTS-0098] Clock net "clk_regs"
+-[INFO CTS-0099]  Sinks 2290
++[INFO CTS-0099]  Sinks 2295
+ [INFO CTS-0100]  Leaf buffers 136
+-[INFO CTS-0101]  Average sink wire length 4227.48 um
++[INFO CTS-0101]  Average sink wire length 4274.45 um
+ [INFO CTS-0102]  Path depth 17 - 19
+-[INFO CTS-0207]  Dummy loads inserted 40
++[INFO CTS-0207]  Dummy loads inserted 45
+ [INFO CTS-0033] Balancing latency for clock clk
+-[INFO CTS-0036]  inserted 0 delay buffers
++[INFO CTS-0036]  inserted 92 delay buffers
++[INFO CTS-0037] Total number of delay buffers: 92
+ Total number of Clock Roots: 2.
+-Total number of Buffers Inserted: 906.
+-Total number of Clock Subnets: 906.
++Total number of Buffers Inserted: 939.
++Total number of Clock Subnets: 939.
+ Total number of Sinks: 2475.
+ Cells used:
+-  BUF_X4: 907
++  BUF_X4: 1032
+ Dummys used:
+-  BUF_X4: 42
+-  INV_X8: 10
++  BUF_X4: 34
++  INV_X8: 11
+ [INFO RSZ-0058] Using max wire length 693um.
+-[INFO RSZ-0047] Found 60 long wires.
+-[INFO RSZ-0048] Inserted 80 buffers in 60 nets.
++[INFO RSZ-0047] Found 75 long wires.
++[INFO RSZ-0048] Inserted 98 buffers in 75 nets.
+ Clock clk
+-   1.19 source latency inst_12_3/clk ^
+-  -1.29 target latency inst_13_3/clk ^
++   1.30 source latency inst_7_10/clk ^
++  -1.24 target latency inst_8_10/clk ^
+    0.00 CRPR
+ --------------
+-  -0.10 setup skew
++   0.06 setup skew
+ 
+ Startpoint: inst_1_1 (rising edge-triggered flip-flop clocked by clk)
+-Endpoint: inst_2_1 (rising edge-triggered flip-flop clocked by clk)
++Endpoint: inst_0_1 (rising edge-triggered flip-flop clocked by clk)
+ Path Group: clk
+ Path Type: max
+ 
+@@ -173,78 +169,88 @@ Path Type: max
+    0.00    0.00   clock source latency
+    0.00    0.00 ^ clk (in)
+    0.04    0.04 ^ wire8/Z (BUF_X8)
+-   0.04    0.08 ^ wire7/Z (BUF_X16)
++   0.04    0.09 ^ wire7/Z (BUF_X16)
+    0.07    0.15 ^ wire6/Z (BUF_X32)
+    0.06    0.21 ^ wire5/Z (BUF_X32)
+-   0.06    0.27 ^ wire4/Z (BUF_X32)
++   0.06    0.28 ^ wire4/Z (BUF_X32)
+    0.06    0.34 ^ wire3/Z (BUF_X32)
+    0.06    0.40 ^ wire2/Z (BUF_X32)
+-   0.07    0.46 ^ clkbuf_0_clk/Z (BUF_X4)
+-   0.04    0.50 ^ clkbuf_1_0_0_clk/Z (BUF_X4)
+-   0.04    0.54 ^ clkbuf_1_0_1_clk/Z (BUF_X4)
+-   0.04    0.58 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
+-   0.03    0.61 ^ clkbuf_1_0_3_clk/Z (BUF_X4)
+-   0.04    0.65 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
++   0.06    0.46 ^ clkbuf_0_clk/Z (BUF_X4)
++   0.03    0.49 ^ delaybuf_91_clk/Z (BUF_X4)
++   0.03    0.52 ^ clkbuf_1_0_0_clk/Z (BUF_X4)
++   0.03    0.55 ^ clkbuf_1_0_1_clk/Z (BUF_X4)
++   0.03    0.59 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
++   0.03    0.62 ^ clkbuf_1_0_3_clk/Z (BUF_X4)
++   0.03    0.65 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
+    0.03    0.68 ^ clkbuf_2_0_0_clk/Z (BUF_X4)
+    0.03    0.72 ^ clkbuf_2_0_1_clk/Z (BUF_X4)
+    0.03    0.75 ^ clkbuf_2_0_2_clk/Z (BUF_X4)
+    0.03    0.79 ^ clkbuf_2_0_3_clk/Z (BUF_X4)
+-   0.04    0.83 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
+-   0.03    0.86 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
+-   0.03    0.89 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
+-   0.03    0.93 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
+-   0.04    0.97 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
+-   0.03    1.00 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
+-   0.03    1.04 ^ clkbuf_5_0_0_clk/Z (BUF_X4)
+-   0.04    1.07 ^ clkbuf_5_0_1_clk/Z (BUF_X4)
+-   0.04    1.11 ^ clkbuf_6_0_0_clk/Z (BUF_X4)
+-   0.03    1.14 ^ clkbuf_7_1_0_clk/Z (BUF_X4)
+-   0.04    1.18 ^ clkbuf_leaf_0_clk/Z (BUF_X4)
+-   0.00    1.18 ^ inst_1_1/clk (array_tile)
+-   0.21    1.40 ^ inst_1_1/e_out (array_tile)
+-   0.00    1.40 ^ inst_2_1/w_in (array_tile)
+-           1.40   data arrival time
++   0.03    0.82 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
++   0.02    0.84 ^ delaybuf_84_clk/Z (BUF_X4)
++   0.02    0.86 ^ delaybuf_85_clk/Z (BUF_X4)
++   0.02    0.88 ^ delaybuf_86_clk/Z (BUF_X4)
++   0.02    0.90 ^ delaybuf_87_clk/Z (BUF_X4)
++   0.03    0.93 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
++   0.03    0.96 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
++   0.03    1.00 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
++   0.03    1.03 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
++   0.03    1.06 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
++   0.03    1.10 ^ clkbuf_4_0_2_clk/Z (BUF_X4)
++   0.03    1.13 ^ clkbuf_5_0_0_clk/Z (BUF_X4)
++   0.03    1.16 ^ clkbuf_6_0_0_clk/Z (BUF_X4)
++   0.05    1.21 ^ clkbuf_6_0_1_clk/Z (BUF_X4)
++   0.04    1.24 ^ clkbuf_leaf_1_clk/Z (BUF_X4)
++   0.00    1.24 ^ inst_1_1/clk (array_tile)
++   0.21    1.46 ^ inst_1_1/w_out (array_tile)
++   0.00    1.46 ^ inst_0_1/e_in (array_tile)
++           1.46   data arrival time
+ 
+    5.00    5.00   clock clk (rise edge)
+    0.00    5.00   clock source latency
+    0.00    5.00 ^ clk (in)
+    0.04    5.04 ^ wire8/Z (BUF_X8)
+-   0.04    5.08 ^ wire7/Z (BUF_X16)
++   0.04    5.09 ^ wire7/Z (BUF_X16)
+    0.07    5.15 ^ wire6/Z (BUF_X32)
+    0.06    5.21 ^ wire5/Z (BUF_X32)
+-   0.06    5.27 ^ wire4/Z (BUF_X32)
++   0.06    5.28 ^ wire4/Z (BUF_X32)
+    0.06    5.34 ^ wire3/Z (BUF_X32)
+    0.06    5.40 ^ wire2/Z (BUF_X32)
+-   0.07    5.46 ^ clkbuf_0_clk/Z (BUF_X4)
+-   0.04    5.50 ^ clkbuf_1_0_0_clk/Z (BUF_X4)
+-   0.04    5.54 ^ clkbuf_1_0_1_clk/Z (BUF_X4)
+-   0.04    5.58 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
+-   0.03    5.61 ^ clkbuf_1_0_3_clk/Z (BUF_X4)
+-   0.04    5.65 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
++   0.06    5.46 ^ clkbuf_0_clk/Z (BUF_X4)
++   0.03    5.49 ^ delaybuf_91_clk/Z (BUF_X4)
++   0.03    5.52 ^ clkbuf_1_0_0_clk/Z (BUF_X4)
++   0.03    5.55 ^ clkbuf_1_0_1_clk/Z (BUF_X4)
++   0.03    5.59 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
++   0.03    5.62 ^ clkbuf_1_0_3_clk/Z (BUF_X4)
++   0.03    5.65 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
+    0.03    5.68 ^ clkbuf_2_0_0_clk/Z (BUF_X4)
+    0.03    5.72 ^ clkbuf_2_0_1_clk/Z (BUF_X4)
+    0.03    5.75 ^ clkbuf_2_0_2_clk/Z (BUF_X4)
+    0.03    5.79 ^ clkbuf_2_0_3_clk/Z (BUF_X4)
+-   0.04    5.83 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
+-   0.03    5.86 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
+-   0.03    5.89 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
+-   0.03    5.93 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
+-   0.04    5.97 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
+-   0.03    6.00 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
+-   0.03    6.04 ^ clkbuf_5_1_0_clk/Z (BUF_X4)
+-   0.05    6.08 ^ clkbuf_5_1_1_clk/Z (BUF_X4)
+-   0.04    6.12 ^ clkbuf_6_2_0_clk/Z (BUF_X4)
+-   0.02    6.15 ^ clkbuf_7_4_0_clk/Z (BUF_X4)
+-   0.02    6.16 ^ clkbuf_leaf_60_clk/Z (BUF_X4)
+-   0.00    6.16 ^ inst_2_1/clk (array_tile)
+-   0.00    6.16   clock reconvergence pessimism
+-  -0.05    6.11   library setup time
+-           6.11   data required time
++   0.03    5.82 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
++   0.02    5.84 ^ delaybuf_84_clk/Z (BUF_X4)
++   0.02    5.86 ^ delaybuf_85_clk/Z (BUF_X4)
++   0.02    5.88 ^ delaybuf_86_clk/Z (BUF_X4)
++   0.02    5.90 ^ delaybuf_87_clk/Z (BUF_X4)
++   0.03    5.93 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
++   0.03    5.96 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
++   0.03    6.00 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
++   0.03    6.03 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
++   0.03    6.06 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
++   0.03    6.10 ^ clkbuf_4_0_2_clk/Z (BUF_X4)
++   0.03    6.13 ^ clkbuf_5_0_0_clk/Z (BUF_X4)
++   0.03    6.16 ^ clkbuf_6_0_0_clk/Z (BUF_X4)
++   0.05    6.21 ^ clkbuf_6_0_1_clk/Z (BUF_X4)
++   0.05    6.25 ^ clkbuf_leaf_0_clk/Z (BUF_X4)
++   0.00    6.25 ^ inst_0_1/clk (array_tile)
++   0.00    6.25   clock reconvergence pessimism
++  -0.05    6.20   library setup time
++           6.20   data required time
+ ---------------------------------------------------------
+-           6.11   data required time
+-          -1.40   data arrival time
++           6.20   data required time
++          -1.46   data arrival time
+ ---------------------------------------------------------
+-           4.71   slack (MET)
++           4.74   slack (MET)
+ 
+ 
+ Startpoint: inst_2_1 (rising edge-triggered flip-flop clocked by clk)
+@@ -258,77 +264,89 @@ Path Type: max
+    0.00    0.00   clock source latency
+    0.00    0.00 ^ clk (in)
+    0.04    0.04 ^ wire8/Z (BUF_X8)
+-   0.04    0.08 ^ wire7/Z (BUF_X16)
++   0.04    0.09 ^ wire7/Z (BUF_X16)
+    0.07    0.15 ^ wire6/Z (BUF_X32)
+    0.06    0.21 ^ wire5/Z (BUF_X32)
+-   0.06    0.27 ^ wire4/Z (BUF_X32)
++   0.06    0.28 ^ wire4/Z (BUF_X32)
+    0.06    0.34 ^ wire3/Z (BUF_X32)
+    0.06    0.40 ^ wire2/Z (BUF_X32)
+-   0.07    0.46 ^ clkbuf_0_clk/Z (BUF_X4)
+-   0.04    0.50 ^ clkbuf_1_0_0_clk/Z (BUF_X4)
+-   0.04    0.54 ^ clkbuf_1_0_1_clk/Z (BUF_X4)
+-   0.04    0.58 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
+-   0.03    0.61 ^ clkbuf_1_0_3_clk/Z (BUF_X4)
+-   0.04    0.65 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
++   0.06    0.46 ^ clkbuf_0_clk/Z (BUF_X4)
++   0.03    0.49 ^ delaybuf_91_clk/Z (BUF_X4)
++   0.03    0.52 ^ clkbuf_1_0_0_clk/Z (BUF_X4)
++   0.03    0.55 ^ clkbuf_1_0_1_clk/Z (BUF_X4)
++   0.03    0.59 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
++   0.03    0.62 ^ clkbuf_1_0_3_clk/Z (BUF_X4)
++   0.03    0.65 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
+    0.03    0.68 ^ clkbuf_2_0_0_clk/Z (BUF_X4)
+    0.03    0.72 ^ clkbuf_2_0_1_clk/Z (BUF_X4)
+    0.03    0.75 ^ clkbuf_2_0_2_clk/Z (BUF_X4)
+    0.03    0.79 ^ clkbuf_2_0_3_clk/Z (BUF_X4)
+-   0.04    0.83 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
+-   0.03    0.86 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
+-   0.03    0.89 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
+-   0.03    0.93 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
+-   0.04    0.97 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
+-   0.03    1.00 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
+-   0.03    1.04 ^ clkbuf_5_1_0_clk/Z (BUF_X4)
+-   0.05    1.08 ^ clkbuf_5_1_1_clk/Z (BUF_X4)
+-   0.04    1.12 ^ clkbuf_6_2_0_clk/Z (BUF_X4)
+-   0.02    1.15 ^ clkbuf_7_4_0_clk/Z (BUF_X4)
+-   0.02    1.16 ^ clkbuf_leaf_60_clk/Z (BUF_X4)
+-   0.00    1.16 ^ inst_2_1/clk (array_tile)
+-   0.21    1.37 ^ inst_2_1/w_out (array_tile)
+-   0.00    1.37 ^ inst_1_1/e_in (array_tile)
+-           1.37   data arrival time
++   0.03    0.82 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
++   0.02    0.84 ^ delaybuf_84_clk/Z (BUF_X4)
++   0.02    0.86 ^ delaybuf_85_clk/Z (BUF_X4)
++   0.02    0.88 ^ delaybuf_86_clk/Z (BUF_X4)
++   0.02    0.90 ^ delaybuf_87_clk/Z (BUF_X4)
++   0.03    0.93 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
++   0.03    0.96 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
++   0.03    1.00 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
++   0.03    1.03 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
++   0.03    1.06 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
++   0.03    1.10 ^ clkbuf_4_0_2_clk/Z (BUF_X4)
++   0.02    1.12 ^ delaybuf_83_clk/Z (BUF_X4)
++   0.03    1.14 ^ clkbuf_5_1_0_clk/Z (BUF_X4)
++   0.03    1.18 ^ clkbuf_6_2_0_clk/Z (BUF_X4)
++   0.04    1.22 ^ clkbuf_6_2_1_clk/Z (BUF_X4)
++   0.04    1.26 ^ max_length11/Z (BUF_X8)
++   0.02    1.27 ^ clkbuf_leaf_222_clk/Z (BUF_X4)
++   0.00    1.27 ^ inst_2_1/clk (array_tile)
++   0.21    1.49 ^ inst_2_1/w_out (array_tile)
++   0.00    1.49 ^ inst_1_1/e_in (array_tile)
++           1.49   data arrival time
+ 
+    5.00    5.00   clock clk (rise edge)
+    0.00    5.00   clock source latency
+    0.00    5.00 ^ clk (in)
+    0.04    5.04 ^ wire8/Z (BUF_X8)
+-   0.04    5.08 ^ wire7/Z (BUF_X16)
++   0.04    5.09 ^ wire7/Z (BUF_X16)
+    0.07    5.15 ^ wire6/Z (BUF_X32)
+    0.06    5.21 ^ wire5/Z (BUF_X32)
+-   0.06    5.27 ^ wire4/Z (BUF_X32)
++   0.06    5.28 ^ wire4/Z (BUF_X32)
+    0.06    5.34 ^ wire3/Z (BUF_X32)
+    0.06    5.40 ^ wire2/Z (BUF_X32)
+-   0.07    5.46 ^ clkbuf_0_clk/Z (BUF_X4)
+-   0.04    5.50 ^ clkbuf_1_0_0_clk/Z (BUF_X4)
+-   0.04    5.54 ^ clkbuf_1_0_1_clk/Z (BUF_X4)
+-   0.04    5.58 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
+-   0.03    5.61 ^ clkbuf_1_0_3_clk/Z (BUF_X4)
+-   0.04    5.65 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
++   0.06    5.46 ^ clkbuf_0_clk/Z (BUF_X4)
++   0.03    5.49 ^ delaybuf_91_clk/Z (BUF_X4)
++   0.03    5.52 ^ clkbuf_1_0_0_clk/Z (BUF_X4)
++   0.03    5.55 ^ clkbuf_1_0_1_clk/Z (BUF_X4)
++   0.03    5.59 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
++   0.03    5.62 ^ clkbuf_1_0_3_clk/Z (BUF_X4)
++   0.03    5.65 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
+    0.03    5.68 ^ clkbuf_2_0_0_clk/Z (BUF_X4)
+    0.03    5.72 ^ clkbuf_2_0_1_clk/Z (BUF_X4)
+    0.03    5.75 ^ clkbuf_2_0_2_clk/Z (BUF_X4)
+    0.03    5.79 ^ clkbuf_2_0_3_clk/Z (BUF_X4)
+-   0.04    5.83 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
+-   0.03    5.86 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
+-   0.03    5.89 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
+-   0.03    5.93 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
+-   0.04    5.97 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
+-   0.03    6.00 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
+-   0.03    6.04 ^ clkbuf_5_0_0_clk/Z (BUF_X4)
+-   0.04    6.07 ^ clkbuf_5_0_1_clk/Z (BUF_X4)
+-   0.04    6.11 ^ clkbuf_6_0_0_clk/Z (BUF_X4)
+-   0.03    6.14 ^ clkbuf_7_1_0_clk/Z (BUF_X4)
+-   0.04    6.18 ^ clkbuf_leaf_0_clk/Z (BUF_X4)
+-   0.00    6.18 ^ inst_1_1/clk (array_tile)
+-   0.00    6.18   clock reconvergence pessimism
+-  -0.05    6.13   library setup time
+-           6.13   data required time
++   0.03    5.82 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
++   0.02    5.84 ^ delaybuf_84_clk/Z (BUF_X4)
++   0.02    5.86 ^ delaybuf_85_clk/Z (BUF_X4)
++   0.02    5.88 ^ delaybuf_86_clk/Z (BUF_X4)
++   0.02    5.90 ^ delaybuf_87_clk/Z (BUF_X4)
++   0.03    5.93 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
++   0.03    5.96 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
++   0.03    6.00 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
++   0.03    6.03 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
++   0.03    6.06 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
++   0.03    6.10 ^ clkbuf_4_0_2_clk/Z (BUF_X4)
++   0.03    6.13 ^ clkbuf_5_0_0_clk/Z (BUF_X4)
++   0.03    6.16 ^ clkbuf_6_0_0_clk/Z (BUF_X4)
++   0.05    6.21 ^ clkbuf_6_0_1_clk/Z (BUF_X4)
++   0.04    6.24 ^ clkbuf_leaf_1_clk/Z (BUF_X4)
++   0.00    6.24 ^ inst_1_1/clk (array_tile)
++   0.00    6.24   clock reconvergence pessimism
++  -0.05    6.19   library setup time
++           6.19   data required time
+ ---------------------------------------------------------
+-           6.13   data required time
+-          -1.37   data arrival time
++           6.19   data required time
++          -1.49   data arrival time
+ ---------------------------------------------------------
+-           4.76   slack (MET)
++           4.71   slack (MET)
+ 
+ 
+diff --git a/openroad/cts/test/array_ins_delay.ok b/openroad/cts/test/array_ins_delay.ok
+index 9ed8833962..83542a9b07 100644
+--- a/openroad/cts/test/array_ins_delay.ok
++++ b/openroad/cts/test/array_ins_delay.ok
+@@ -22,52 +22,47 @@
+ [INFO CTS-0201] 225 blockages from hard placement blockages and placed macros will be used.
+ [INFO CTS-0027] Generating H-Tree topology for net clk.
+ [INFO CTS-0028]  Total number of sinks: 225.
+-[INFO CTS-0029]  Macro  sinks will be clustered in groups of up to 4 and with maximum cluster diameter of 600.0 um.
++[INFO CTS-0029]  Macro  sinks will be clustered in groups of up to 4 and with maximum cluster diameter of 50.0 um.
+ [INFO CTS-0030]  Number of static layers: 0.
+ [INFO CTS-0020]  Wire segment unit: 14000  dbu (7 um).
+-[INFO CTS-0204] A clustering solution was found from clustering size of 4 and clustering diameter of 600.
++[INFO CTS-0204] A clustering solution was found from clustering size of 4 and clustering diameter of 50.
+ [INFO CTS-0205] Better solution may be possible if either -sink_clustering_size, -sink_clustering_max_diameter, or both options are omitted to enable automatic clustering.
+-[INFO CTS-0019]  Total number of sinks after clustering: 120.
+-[INFO CTS-0024]  Normalized sink region: [(1.09571, 44.4286), (661.096, 680.704)].
++[INFO CTS-0019]  Total number of sinks after clustering: 225.
++[INFO CTS-0024]  Normalized sink region: [(1.43857, 44.4286), (661.439, 704.429)].
+ [INFO CTS-0025]     Width:  660.0000.
+-[INFO CTS-0026]     Height: 636.2757.
++[INFO CTS-0026]     Height: 660.0000.
+  Level 1
+     Direction: Horizontal
+-    Sinks per sub-region: 60
+-    Sub-region size: 330.0000 X 636.2757
+-[INFO CTS-0034]     Segment length (rounded): 164.
++    Sinks per sub-region: 113
++    Sub-region size: 330.0000 X 660.0000
++[INFO CTS-0034]     Segment length (rounded): 166.
+  Level 2
+     Direction: Vertical
+-    Sinks per sub-region: 30
+-    Sub-region size: 330.0000 X 318.1379
+-[INFO CTS-0034]     Segment length (rounded): 160.
++    Sinks per sub-region: 57
++    Sub-region size: 330.0000 X 330.0000
++[INFO CTS-0034]     Segment length (rounded): 166.
+  Level 3
+     Direction: Horizontal
+-    Sinks per sub-region: 15
+-    Sub-region size: 165.0000 X 318.1379
++    Sinks per sub-region: 29
++    Sub-region size: 165.0000 X 330.0000
+ [INFO CTS-0034]     Segment length (rounded): 82.
+  Level 4
+     Direction: Vertical
+-    Sinks per sub-region: 8
+-    Sub-region size: 165.0000 X 159.0689
+-[INFO CTS-0034]     Segment length (rounded): 80.
++    Sinks per sub-region: 15
++    Sub-region size: 165.0000 X 165.0000
++[INFO CTS-0034]     Segment length (rounded): 82.
+  Level 5
+     Direction: Horizontal
+-    Sinks per sub-region: 4
+-    Sub-region size: 82.5000 X 159.0689
++    Sinks per sub-region: 8
++    Sub-region size: 82.5000 X 165.0000
+ [INFO CTS-0034]     Segment length (rounded): 42.
+  Level 6
+     Direction: Vertical
+-    Sinks per sub-region: 2
+-    Sub-region size: 82.5000 X 79.5345
+-[INFO CTS-0034]     Segment length (rounded): 40.
+- Level 7
+-    Direction: Horizontal
+-    Sinks per sub-region: 1
+-    Sub-region size: 41.2500 X 79.5345
+-[INFO CTS-0034]     Segment length (rounded): 20.
++    Sinks per sub-region: 4
++    Sub-region size: 82.5000 X 82.5000
++[INFO CTS-0034]     Segment length (rounded): 42.
+ [INFO CTS-0038]  Stop criterion found. Sink region hpwl is smaller than max wirelength (692.813 um) and max number of sinks is 15.
+-[INFO CTS-0035]  Number of sinks covered: 120.
++[INFO CTS-0035]  Number of sinks covered: 225.
+ [INFO CTS-0201] 225 blockages from hard placement blockages and placed macros will be used.
+ [INFO CTS-0027] Generating H-Tree topology for net clk_regs.
+ [INFO CTS-0028]  Total number of sinks: 2250.
+@@ -117,44 +112,45 @@
+ [INFO CTS-0034]     Segment length (rounded): 20.
+ [INFO CTS-0038]  Stop criterion found. Sink region hpwl is smaller than max wirelength (692.813 um) and max number of sinks is 15.
+ [INFO CTS-0035]  Number of sinks covered: 136.
+-[INFO CTS-0018]     Created 453 clock buffers.
++[INFO CTS-0018]     Created 488 clock buffers.
+ [INFO CTS-0012]     Minimum number of buffers in the clock path: 21.
+ [INFO CTS-0013]     Maximum number of buffers in the clock path: 21.
+-[INFO CTS-0015]     Created 453 clock nets.
+-[INFO CTS-0016]     Fanout distribution for the current clock = 1:131, 2:107..
+-[INFO CTS-0017]     Max level of the clock tree: 7.
+-[INFO CTS-0018]     Created 453 clock buffers.
++[INFO CTS-0015]     Created 488 clock nets.
++[INFO CTS-0016]     Fanout distribution for the current clock = 1:225, 2:4, 3:23, 4:37..
++[INFO CTS-0017]     Max level of the clock tree: 6.
++[INFO CTS-0018]     Created 451 clock buffers.
+ [INFO CTS-0012]     Minimum number of buffers in the clock path: 19.
+ [INFO CTS-0013]     Maximum number of buffers in the clock path: 19.
+-[INFO CTS-0015]     Created 453 clock nets.
+-[INFO CTS-0016]     Fanout distribution for the current clock = 1:93, 2:20, 3:1, 5:2, 10:44, 20:90..
++[INFO CTS-0015]     Created 451 clock nets.
++[INFO CTS-0016]     Fanout distribution for the current clock = 1:88, 2:24, 5:2, 10:44, 20:90..
+ [INFO CTS-0017]     Max level of the clock tree: 7.
+ [INFO CTS-0098] Clock net "clk"
+ [INFO CTS-0099]  Sinks 225
+-[INFO CTS-0100]  Leaf buffers 120
+-[INFO CTS-0101]  Average sink wire length 9627.53 um
++[INFO CTS-0100]  Leaf buffers 225
++[INFO CTS-0101]  Average sink wire length 9402.52 um
+ [INFO CTS-0102]  Path depth 21 - 21
+-[INFO CTS-0207]  Dummy loads inserted 12
++[INFO CTS-0207]  Dummy loads inserted 0
+ [INFO CTS-0098] Clock net "clk_regs"
+-[INFO CTS-0099]  Sinks 2290
++[INFO CTS-0099]  Sinks 2295
+ [INFO CTS-0100]  Leaf buffers 136
+-[INFO CTS-0101]  Average sink wire length 4227.48 um
++[INFO CTS-0101]  Average sink wire length 4274.45 um
+ [INFO CTS-0102]  Path depth 17 - 19
+-[INFO CTS-0207]  Dummy loads inserted 40
++[INFO CTS-0207]  Dummy loads inserted 45
+ [INFO CTS-0033] Balancing latency for clock clk
+-[INFO CTS-0036]  inserted 0 delay buffers
++[INFO CTS-0036]  inserted 92 delay buffers
++[INFO CTS-0037] Total number of delay buffers: 92
+ [INFO RSZ-0058] Using max wire length 693um.
+-[INFO RSZ-0047] Found 60 long wires.
+-[INFO RSZ-0048] Inserted 80 buffers in 60 nets.
++[INFO RSZ-0047] Found 75 long wires.
++[INFO RSZ-0048] Inserted 98 buffers in 75 nets.
+ Clock clk
+-   1.19 source latency inst_12_3/clk ^
+-  -1.29 target latency inst_13_3/clk ^
++   1.30 source latency inst_7_10/clk ^
++  -1.24 target latency inst_8_10/clk ^
+    0.00 CRPR
+ --------------
+-  -0.10 setup skew
++   0.06 setup skew
+ 
+ Startpoint: inst_1_1 (rising edge-triggered flip-flop clocked by clk)
+-Endpoint: inst_2_1 (rising edge-triggered flip-flop clocked by clk)
++Endpoint: inst_0_1 (rising edge-triggered flip-flop clocked by clk)
+ Path Group: clk
+ Path Type: max
+ 
+@@ -164,78 +160,88 @@ Path Type: max
+    0.00    0.00   clock source latency
+    0.00    0.00 ^ clk (in)
+    0.04    0.04 ^ wire8/Z (BUF_X8)
+-   0.04    0.08 ^ wire7/Z (BUF_X16)
++   0.04    0.09 ^ wire7/Z (BUF_X16)
+    0.07    0.15 ^ wire6/Z (BUF_X32)
+    0.06    0.21 ^ wire5/Z (BUF_X32)
+-   0.06    0.27 ^ wire4/Z (BUF_X32)
++   0.06    0.28 ^ wire4/Z (BUF_X32)
+    0.06    0.34 ^ wire3/Z (BUF_X32)
+    0.06    0.40 ^ wire2/Z (BUF_X32)
+-   0.07    0.46 ^ clkbuf_0_clk/Z (BUF_X4)
+-   0.04    0.50 ^ clkbuf_1_0_0_clk/Z (BUF_X4)
+-   0.04    0.54 ^ clkbuf_1_0_1_clk/Z (BUF_X4)
+-   0.04    0.58 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
+-   0.03    0.61 ^ clkbuf_1_0_3_clk/Z (BUF_X4)
+-   0.04    0.65 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
++   0.06    0.46 ^ clkbuf_0_clk/Z (BUF_X4)
++   0.03    0.49 ^ delaybuf_91_clk/Z (BUF_X4)
++   0.03    0.52 ^ clkbuf_1_0_0_clk/Z (BUF_X4)
++   0.03    0.55 ^ clkbuf_1_0_1_clk/Z (BUF_X4)
++   0.03    0.59 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
++   0.03    0.62 ^ clkbuf_1_0_3_clk/Z (BUF_X4)
++   0.03    0.65 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
+    0.03    0.68 ^ clkbuf_2_0_0_clk/Z (BUF_X4)
+    0.03    0.72 ^ clkbuf_2_0_1_clk/Z (BUF_X4)
+    0.03    0.75 ^ clkbuf_2_0_2_clk/Z (BUF_X4)
+    0.03    0.79 ^ clkbuf_2_0_3_clk/Z (BUF_X4)
+-   0.04    0.83 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
+-   0.03    0.86 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
+-   0.03    0.89 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
+-   0.03    0.93 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
+-   0.04    0.97 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
+-   0.03    1.00 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
+-   0.03    1.04 ^ clkbuf_5_0_0_clk/Z (BUF_X4)
+-   0.04    1.07 ^ clkbuf_5_0_1_clk/Z (BUF_X4)
+-   0.04    1.11 ^ clkbuf_6_0_0_clk/Z (BUF_X4)
+-   0.03    1.14 ^ clkbuf_7_1_0_clk/Z (BUF_X4)
+-   0.04    1.18 ^ clkbuf_leaf_0_clk/Z (BUF_X4)
+-   0.00    1.18 ^ inst_1_1/clk (array_tile)
+-   0.21    1.40 ^ inst_1_1/e_out (array_tile)
+-   0.00    1.40 ^ inst_2_1/w_in (array_tile)
+-           1.40   data arrival time
++   0.03    0.82 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
++   0.02    0.84 ^ delaybuf_84_clk/Z (BUF_X4)
++   0.02    0.86 ^ delaybuf_85_clk/Z (BUF_X4)
++   0.02    0.88 ^ delaybuf_86_clk/Z (BUF_X4)
++   0.02    0.90 ^ delaybuf_87_clk/Z (BUF_X4)
++   0.03    0.93 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
++   0.03    0.96 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
++   0.03    1.00 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
++   0.03    1.03 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
++   0.03    1.06 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
++   0.03    1.10 ^ clkbuf_4_0_2_clk/Z (BUF_X4)
++   0.03    1.13 ^ clkbuf_5_0_0_clk/Z (BUF_X4)
++   0.03    1.16 ^ clkbuf_6_0_0_clk/Z (BUF_X4)
++   0.05    1.21 ^ clkbuf_6_0_1_clk/Z (BUF_X4)
++   0.04    1.24 ^ clkbuf_leaf_1_clk/Z (BUF_X4)
++   0.00    1.24 ^ inst_1_1/clk (array_tile)
++   0.21    1.46 ^ inst_1_1/w_out (array_tile)
++   0.00    1.46 ^ inst_0_1/e_in (array_tile)
++           1.46   data arrival time
+ 
+    5.00    5.00   clock clk (rise edge)
+    0.00    5.00   clock source latency
+    0.00    5.00 ^ clk (in)
+    0.04    5.04 ^ wire8/Z (BUF_X8)
+-   0.04    5.08 ^ wire7/Z (BUF_X16)
++   0.04    5.09 ^ wire7/Z (BUF_X16)
+    0.07    5.15 ^ wire6/Z (BUF_X32)
+    0.06    5.21 ^ wire5/Z (BUF_X32)
+-   0.06    5.27 ^ wire4/Z (BUF_X32)
++   0.06    5.28 ^ wire4/Z (BUF_X32)
+    0.06    5.34 ^ wire3/Z (BUF_X32)
+    0.06    5.40 ^ wire2/Z (BUF_X32)
+-   0.07    5.46 ^ clkbuf_0_clk/Z (BUF_X4)
+-   0.04    5.50 ^ clkbuf_1_0_0_clk/Z (BUF_X4)
+-   0.04    5.54 ^ clkbuf_1_0_1_clk/Z (BUF_X4)
+-   0.04    5.58 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
+-   0.03    5.61 ^ clkbuf_1_0_3_clk/Z (BUF_X4)
+-   0.04    5.65 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
++   0.06    5.46 ^ clkbuf_0_clk/Z (BUF_X4)
++   0.03    5.49 ^ delaybuf_91_clk/Z (BUF_X4)
++   0.03    5.52 ^ clkbuf_1_0_0_clk/Z (BUF_X4)
++   0.03    5.55 ^ clkbuf_1_0_1_clk/Z (BUF_X4)
++   0.03    5.59 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
++   0.03    5.62 ^ clkbuf_1_0_3_clk/Z (BUF_X4)
++   0.03    5.65 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
+    0.03    5.68 ^ clkbuf_2_0_0_clk/Z (BUF_X4)
+    0.03    5.72 ^ clkbuf_2_0_1_clk/Z (BUF_X4)
+    0.03    5.75 ^ clkbuf_2_0_2_clk/Z (BUF_X4)
+    0.03    5.79 ^ clkbuf_2_0_3_clk/Z (BUF_X4)
+-   0.04    5.83 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
+-   0.03    5.86 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
+-   0.03    5.89 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
+-   0.03    5.93 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
+-   0.04    5.97 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
+-   0.03    6.00 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
+-   0.03    6.04 ^ clkbuf_5_1_0_clk/Z (BUF_X4)
+-   0.05    6.08 ^ clkbuf_5_1_1_clk/Z (BUF_X4)
+-   0.04    6.12 ^ clkbuf_6_2_0_clk/Z (BUF_X4)
+-   0.02    6.15 ^ clkbuf_7_4_0_clk/Z (BUF_X4)
+-   0.02    6.16 ^ clkbuf_leaf_60_clk/Z (BUF_X4)
+-   0.00    6.16 ^ inst_2_1/clk (array_tile)
+-   0.00    6.16   clock reconvergence pessimism
+-  -0.05    6.11   library setup time
+-           6.11   data required time
++   0.03    5.82 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
++   0.02    5.84 ^ delaybuf_84_clk/Z (BUF_X4)
++   0.02    5.86 ^ delaybuf_85_clk/Z (BUF_X4)
++   0.02    5.88 ^ delaybuf_86_clk/Z (BUF_X4)
++   0.02    5.90 ^ delaybuf_87_clk/Z (BUF_X4)
++   0.03    5.93 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
++   0.03    5.96 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
++   0.03    6.00 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
++   0.03    6.03 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
++   0.03    6.06 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
++   0.03    6.10 ^ clkbuf_4_0_2_clk/Z (BUF_X4)
++   0.03    6.13 ^ clkbuf_5_0_0_clk/Z (BUF_X4)
++   0.03    6.16 ^ clkbuf_6_0_0_clk/Z (BUF_X4)
++   0.05    6.21 ^ clkbuf_6_0_1_clk/Z (BUF_X4)
++   0.05    6.25 ^ clkbuf_leaf_0_clk/Z (BUF_X4)
++   0.00    6.25 ^ inst_0_1/clk (array_tile)
++   0.00    6.25   clock reconvergence pessimism
++  -0.05    6.20   library setup time
++           6.20   data required time
+ ---------------------------------------------------------
+-           6.11   data required time
+-          -1.40   data arrival time
++           6.20   data required time
++          -1.46   data arrival time
+ ---------------------------------------------------------
+-           4.71   slack (MET)
++           4.74   slack (MET)
+ 
+ 
+ Startpoint: inst_2_1 (rising edge-triggered flip-flop clocked by clk)
+@@ -249,77 +255,89 @@ Path Type: max
+    0.00    0.00   clock source latency
+    0.00    0.00 ^ clk (in)
+    0.04    0.04 ^ wire8/Z (BUF_X8)
+-   0.04    0.08 ^ wire7/Z (BUF_X16)
++   0.04    0.09 ^ wire7/Z (BUF_X16)
+    0.07    0.15 ^ wire6/Z (BUF_X32)
+    0.06    0.21 ^ wire5/Z (BUF_X32)
+-   0.06    0.27 ^ wire4/Z (BUF_X32)
++   0.06    0.28 ^ wire4/Z (BUF_X32)
+    0.06    0.34 ^ wire3/Z (BUF_X32)
+    0.06    0.40 ^ wire2/Z (BUF_X32)
+-   0.07    0.46 ^ clkbuf_0_clk/Z (BUF_X4)
+-   0.04    0.50 ^ clkbuf_1_0_0_clk/Z (BUF_X4)
+-   0.04    0.54 ^ clkbuf_1_0_1_clk/Z (BUF_X4)
+-   0.04    0.58 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
+-   0.03    0.61 ^ clkbuf_1_0_3_clk/Z (BUF_X4)
+-   0.04    0.65 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
++   0.06    0.46 ^ clkbuf_0_clk/Z (BUF_X4)
++   0.03    0.49 ^ delaybuf_91_clk/Z (BUF_X4)
++   0.03    0.52 ^ clkbuf_1_0_0_clk/Z (BUF_X4)
++   0.03    0.55 ^ clkbuf_1_0_1_clk/Z (BUF_X4)
++   0.03    0.59 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
++   0.03    0.62 ^ clkbuf_1_0_3_clk/Z (BUF_X4)
++   0.03    0.65 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
+    0.03    0.68 ^ clkbuf_2_0_0_clk/Z (BUF_X4)
+    0.03    0.72 ^ clkbuf_2_0_1_clk/Z (BUF_X4)
+    0.03    0.75 ^ clkbuf_2_0_2_clk/Z (BUF_X4)
+    0.03    0.79 ^ clkbuf_2_0_3_clk/Z (BUF_X4)
+-   0.04    0.83 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
+-   0.03    0.86 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
+-   0.03    0.89 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
+-   0.03    0.93 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
+-   0.04    0.97 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
+-   0.03    1.00 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
+-   0.03    1.04 ^ clkbuf_5_1_0_clk/Z (BUF_X4)
+-   0.05    1.08 ^ clkbuf_5_1_1_clk/Z (BUF_X4)
+-   0.04    1.12 ^ clkbuf_6_2_0_clk/Z (BUF_X4)
+-   0.02    1.15 ^ clkbuf_7_4_0_clk/Z (BUF_X4)
+-   0.02    1.16 ^ clkbuf_leaf_60_clk/Z (BUF_X4)
+-   0.00    1.16 ^ inst_2_1/clk (array_tile)
+-   0.21    1.37 ^ inst_2_1/w_out (array_tile)
+-   0.00    1.37 ^ inst_1_1/e_in (array_tile)
+-           1.37   data arrival time
++   0.03    0.82 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
++   0.02    0.84 ^ delaybuf_84_clk/Z (BUF_X4)
++   0.02    0.86 ^ delaybuf_85_clk/Z (BUF_X4)
++   0.02    0.88 ^ delaybuf_86_clk/Z (BUF_X4)
++   0.02    0.90 ^ delaybuf_87_clk/Z (BUF_X4)
++   0.03    0.93 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
++   0.03    0.96 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
++   0.03    1.00 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
++   0.03    1.03 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
++   0.03    1.06 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
++   0.03    1.10 ^ clkbuf_4_0_2_clk/Z (BUF_X4)
++   0.02    1.12 ^ delaybuf_83_clk/Z (BUF_X4)
++   0.03    1.14 ^ clkbuf_5_1_0_clk/Z (BUF_X4)
++   0.03    1.18 ^ clkbuf_6_2_0_clk/Z (BUF_X4)
++   0.04    1.22 ^ clkbuf_6_2_1_clk/Z (BUF_X4)
++   0.04    1.26 ^ max_length11/Z (BUF_X8)
++   0.02    1.27 ^ clkbuf_leaf_222_clk/Z (BUF_X4)
++   0.00    1.27 ^ inst_2_1/clk (array_tile)
++   0.21    1.49 ^ inst_2_1/w_out (array_tile)
++   0.00    1.49 ^ inst_1_1/e_in (array_tile)
++           1.49   data arrival time
+ 
+    5.00    5.00   clock clk (rise edge)
+    0.00    5.00   clock source latency
+    0.00    5.00 ^ clk (in)
+    0.04    5.04 ^ wire8/Z (BUF_X8)
+-   0.04    5.08 ^ wire7/Z (BUF_X16)
++   0.04    5.09 ^ wire7/Z (BUF_X16)
+    0.07    5.15 ^ wire6/Z (BUF_X32)
+    0.06    5.21 ^ wire5/Z (BUF_X32)
+-   0.06    5.27 ^ wire4/Z (BUF_X32)
++   0.06    5.28 ^ wire4/Z (BUF_X32)
+    0.06    5.34 ^ wire3/Z (BUF_X32)
+    0.06    5.40 ^ wire2/Z (BUF_X32)
+-   0.07    5.46 ^ clkbuf_0_clk/Z (BUF_X4)
+-   0.04    5.50 ^ clkbuf_1_0_0_clk/Z (BUF_X4)
+-   0.04    5.54 ^ clkbuf_1_0_1_clk/Z (BUF_X4)
+-   0.04    5.58 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
+-   0.03    5.61 ^ clkbuf_1_0_3_clk/Z (BUF_X4)
+-   0.04    5.65 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
++   0.06    5.46 ^ clkbuf_0_clk/Z (BUF_X4)
++   0.03    5.49 ^ delaybuf_91_clk/Z (BUF_X4)
++   0.03    5.52 ^ clkbuf_1_0_0_clk/Z (BUF_X4)
++   0.03    5.55 ^ clkbuf_1_0_1_clk/Z (BUF_X4)
++   0.03    5.59 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
++   0.03    5.62 ^ clkbuf_1_0_3_clk/Z (BUF_X4)
++   0.03    5.65 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
+    0.03    5.68 ^ clkbuf_2_0_0_clk/Z (BUF_X4)
+    0.03    5.72 ^ clkbuf_2_0_1_clk/Z (BUF_X4)
+    0.03    5.75 ^ clkbuf_2_0_2_clk/Z (BUF_X4)
+    0.03    5.79 ^ clkbuf_2_0_3_clk/Z (BUF_X4)
+-   0.04    5.83 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
+-   0.03    5.86 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
+-   0.03    5.89 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
+-   0.03    5.93 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
+-   0.04    5.97 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
+-   0.03    6.00 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
+-   0.03    6.04 ^ clkbuf_5_0_0_clk/Z (BUF_X4)
+-   0.04    6.07 ^ clkbuf_5_0_1_clk/Z (BUF_X4)
+-   0.04    6.11 ^ clkbuf_6_0_0_clk/Z (BUF_X4)
+-   0.03    6.14 ^ clkbuf_7_1_0_clk/Z (BUF_X4)
+-   0.04    6.18 ^ clkbuf_leaf_0_clk/Z (BUF_X4)
+-   0.00    6.18 ^ inst_1_1/clk (array_tile)
+-   0.00    6.18   clock reconvergence pessimism
+-  -0.05    6.13   library setup time
+-           6.13   data required time
++   0.03    5.82 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
++   0.02    5.84 ^ delaybuf_84_clk/Z (BUF_X4)
++   0.02    5.86 ^ delaybuf_85_clk/Z (BUF_X4)
++   0.02    5.88 ^ delaybuf_86_clk/Z (BUF_X4)
++   0.02    5.90 ^ delaybuf_87_clk/Z (BUF_X4)
++   0.03    5.93 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
++   0.03    5.96 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
++   0.03    6.00 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
++   0.03    6.03 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
++   0.03    6.06 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
++   0.03    6.10 ^ clkbuf_4_0_2_clk/Z (BUF_X4)
++   0.03    6.13 ^ clkbuf_5_0_0_clk/Z (BUF_X4)
++   0.03    6.16 ^ clkbuf_6_0_0_clk/Z (BUF_X4)
++   0.05    6.21 ^ clkbuf_6_0_1_clk/Z (BUF_X4)
++   0.04    6.24 ^ clkbuf_leaf_1_clk/Z (BUF_X4)
++   0.00    6.24 ^ inst_1_1/clk (array_tile)
++   0.00    6.24   clock reconvergence pessimism
++  -0.05    6.19   library setup time
++           6.19   data required time
+ ---------------------------------------------------------
+-           6.13   data required time
+-          -1.37   data arrival time
++           6.19   data required time
++          -1.49   data arrival time
+ ---------------------------------------------------------
+-           4.76   slack (MET)
++           4.71   slack (MET)
+ 
+ 
+diff --git a/openroad/cts/test/array_max_wl.ok b/openroad/cts/test/array_max_wl.ok
+index 74377674a5..5815ef60e8 100644
+--- a/openroad/cts/test/array_max_wl.ok
++++ b/openroad/cts/test/array_max_wl.ok
+@@ -153,19 +153,19 @@ TritonCTS forced slew degradation on these wires.
+ [INFO CTS-0201] 225 blockages from hard placement blockages and placed macros will be used.
+ [INFO CTS-0027] Generating H-Tree topology for net clk.
+ [INFO CTS-0028]  Total number of sinks: 225.
+-[INFO CTS-0029]  Macro  sinks will be clustered in groups of up to 4 and with maximum cluster diameter of 600.0 um.
++[INFO CTS-0029]  Macro  sinks will be clustered in groups of up to 4 and with maximum cluster diameter of 50.0 um.
+ [INFO CTS-0030]  Number of static layers: 0.
+ [INFO CTS-0020]  Wire segment unit: 14000  dbu (7 um).
+-[INFO CTS-0204] A clustering solution was found from clustering size of 4 and clustering diameter of 600.
++[INFO CTS-0204] A clustering solution was found from clustering size of 4 and clustering diameter of 50.
+ [INFO CTS-0205] Better solution may be possible if either -sink_clustering_size, -sink_clustering_max_diameter, or both options are omitted to enable automatic clustering.
+-[INFO CTS-0019]  Total number of sinks after clustering: 120.
+-[INFO CTS-0024]  Normalized sink region: [(1.09571, 44.4286), (661.096, 680.704)].
++[INFO CTS-0019]  Total number of sinks after clustering: 225.
++[INFO CTS-0024]  Normalized sink region: [(1.43857, 44.4286), (661.439, 704.429)].
+ [INFO CTS-0025]     Width:  660.0000.
+-[INFO CTS-0026]     Height: 636.2757.
++[INFO CTS-0026]     Height: 660.0000.
+  Level 1
+     Direction: Horizontal
+-    Sinks per sub-region: 60
+-    Sub-region size: 330.0000 X 636.2757
++    Sinks per sub-region: 113
++    Sub-region size: 330.0000 X 660.0000
+ [INFO CTS-0034]     Segment length (rounded): 164.
+ [DEBUG CTS-tech char] slew threshold = 4
+ [DEBUG CTS-tech char] wirelength threshold = 23
+@@ -222,9 +222,9 @@ TritonCTS forced slew degradation on these wires.
+ [DEBUG CTS-tech char]     Key: 0 inSlew: 1 inCap: 1 outSlew: 2 load: 1 length: 4 wl2fistyBuf: 4 lastWL: 4 delay: 0
+  Level 2
+     Direction: Vertical
+-    Sinks per sub-region: 30
+-    Sub-region size: 330.0000 X 318.1379
+-[INFO CTS-0034]     Segment length (rounded): 160.
++    Sinks per sub-region: 57
++    Sub-region size: 330.0000 X 330.0000
++[INFO CTS-0034]     Segment length (rounded): 164.
+ [DEBUG CTS-tech char] slew threshold = 4
+ [DEBUG CTS-tech char] wirelength threshold = 23
+ [DEBUG CTS-tech char] curr wl = 16
+@@ -277,15 +277,17 @@ TritonCTS forced slew degradation on these wires.
+ [DEBUG CTS-tech char]       location: 0.5 buffer: BUF_X4
+ [DEBUG CTS-tech char] curr wl = 4
+ [DEBUG CTS-tech char]     Key: 14 inSlew: 1 inCap: 1 outSlew: 2 load: 1 length: 8 wl2fistyBuf: 8 lastWL: 8 delay: 0
++[DEBUG CTS-tech char] curr wl = 12
++[DEBUG CTS-tech char]     Key: 0 inSlew: 1 inCap: 1 outSlew: 2 load: 1 length: 4 wl2fistyBuf: 4 lastWL: 4 delay: 0
+  Level 3
+     Direction: Horizontal
+-    Sinks per sub-region: 15
+-    Sub-region size: 165.0000 X 318.1379
++    Sinks per sub-region: 29
++    Sub-region size: 165.0000 X 330.0000
+ [INFO CTS-0034]     Segment length (rounded): 84.
+ [DEBUG CTS-tech char] slew threshold = 4
+ [DEBUG CTS-tech char] wirelength threshold = 23
+-[DEBUG CTS-tech char] curr wl = 12
+-[DEBUG CTS-tech char]     Key: 16 inSlew: 1 inCap: 1 outSlew: 1 load: 1 length: 8 wl2fistyBuf: 4 lastWL: 4 delay: 4
++[DEBUG CTS-tech char] curr wl = 16
++[DEBUG CTS-tech char]     Key: 19 inSlew: 2 inCap: 1 outSlew: 1 load: 1 length: 8 wl2fistyBuf: 4 lastWL: 4 delay: 7
+ [DEBUG CTS-tech char]       location: 0.5 buffer: BUF_X4
+ [DEBUG CTS-tech char] curr wl = 4
+ [DEBUG CTS-tech char]     Key: 14 inSlew: 1 inCap: 1 outSlew: 2 load: 1 length: 8 wl2fistyBuf: 8 lastWL: 8 delay: 0
+@@ -313,9 +315,9 @@ TritonCTS forced slew degradation on these wires.
+ [DEBUG CTS-tech char]     Key: 0 inSlew: 1 inCap: 1 outSlew: 2 load: 1 length: 4 wl2fistyBuf: 4 lastWL: 4 delay: 0
+  Level 4
+     Direction: Vertical
+-    Sinks per sub-region: 8
+-    Sub-region size: 165.0000 X 159.0689
+-[INFO CTS-0034]     Segment length (rounded): 80.
++    Sinks per sub-region: 15
++    Sub-region size: 165.0000 X 165.0000
++[INFO CTS-0034]     Segment length (rounded): 84.
+ [DEBUG CTS-tech char] slew threshold = 4
+ [DEBUG CTS-tech char] wirelength threshold = 23
+ [DEBUG CTS-tech char] curr wl = 16
+@@ -343,15 +345,17 @@ TritonCTS forced slew degradation on these wires.
+ [DEBUG CTS-tech char]       location: 0.5 buffer: BUF_X4
+ [DEBUG CTS-tech char] curr wl = 4
+ [DEBUG CTS-tech char]     Key: 14 inSlew: 1 inCap: 1 outSlew: 2 load: 1 length: 8 wl2fistyBuf: 8 lastWL: 8 delay: 0
++[DEBUG CTS-tech char] curr wl = 12
++[DEBUG CTS-tech char]     Key: 0 inSlew: 1 inCap: 1 outSlew: 2 load: 1 length: 4 wl2fistyBuf: 4 lastWL: 4 delay: 0
+  Level 5
+     Direction: Horizontal
+-    Sinks per sub-region: 4
+-    Sub-region size: 82.5000 X 159.0689
++    Sinks per sub-region: 8
++    Sub-region size: 82.5000 X 165.0000
+ [INFO CTS-0034]     Segment length (rounded): 40.
+ [DEBUG CTS-tech char] slew threshold = 4
+ [DEBUG CTS-tech char] wirelength threshold = 23
+-[DEBUG CTS-tech char] curr wl = 12
+-[DEBUG CTS-tech char]     Key: 16 inSlew: 1 inCap: 1 outSlew: 1 load: 1 length: 8 wl2fistyBuf: 4 lastWL: 4 delay: 4
++[DEBUG CTS-tech char] curr wl = 16
++[DEBUG CTS-tech char]     Key: 19 inSlew: 2 inCap: 1 outSlew: 1 load: 1 length: 8 wl2fistyBuf: 4 lastWL: 4 delay: 7
+ [DEBUG CTS-tech char]       location: 0.5 buffer: BUF_X4
+ [DEBUG CTS-tech char] curr wl = 4
+ [DEBUG CTS-tech char]     Key: 14 inSlew: 1 inCap: 1 outSlew: 2 load: 1 length: 8 wl2fistyBuf: 8 lastWL: 8 delay: 0
+@@ -365,8 +369,8 @@ TritonCTS forced slew degradation on these wires.
+ [DEBUG CTS-tech char]       location: 0.5 buffer: BUF_X4
+  Level 6
+     Direction: Vertical
+-    Sinks per sub-region: 2
+-    Sub-region size: 82.5000 X 79.5345
++    Sinks per sub-region: 4
++    Sub-region size: 82.5000 X 82.5000
+ [INFO CTS-0034]     Segment length (rounded): 40.
+ [DEBUG CTS-tech char] slew threshold = 4
+ [DEBUG CTS-tech char] wirelength threshold = 23
+@@ -382,22 +386,8 @@ TritonCTS forced slew degradation on these wires.
+ [DEBUG CTS-tech char]       location: 0.5 buffer: BUF_X4
+ [DEBUG CTS-tech char] curr wl = 4
+ [DEBUG CTS-tech char]     Key: 14 inSlew: 1 inCap: 1 outSlew: 2 load: 1 length: 8 wl2fistyBuf: 8 lastWL: 8 delay: 0
+- Level 7
+-    Direction: Horizontal
+-    Sinks per sub-region: 1
+-    Sub-region size: 41.2500 X 79.5345
+-[INFO CTS-0034]     Segment length (rounded): 20.
+-[DEBUG CTS-tech char] slew threshold = 4
+-[DEBUG CTS-tech char] wirelength threshold = 23
+-[DEBUG CTS-tech char] curr wl = 12
+-[DEBUG CTS-tech char]     Key: 16 inSlew: 1 inCap: 1 outSlew: 1 load: 1 length: 8 wl2fistyBuf: 4 lastWL: 4 delay: 4
+-[DEBUG CTS-tech char]       location: 0.5 buffer: BUF_X4
+-[DEBUG CTS-tech char] curr wl = 4
+-[DEBUG CTS-tech char]     Key: 14 inSlew: 1 inCap: 1 outSlew: 2 load: 1 length: 8 wl2fistyBuf: 8 lastWL: 8 delay: 0
+-[DEBUG CTS-tech char] curr wl = 12
+-[DEBUG CTS-tech char]     Key: 0 inSlew: 1 inCap: 1 outSlew: 2 load: 1 length: 4 wl2fistyBuf: 4 lastWL: 4 delay: 0
+ [INFO CTS-0038]  Stop criterion found. Sink region hpwl is smaller than max wirelength (692.813 um) and max number of sinks is 15.
+-[INFO CTS-0035]  Number of sinks covered: 120.
++[INFO CTS-0035]  Number of sinks covered: 225.
+ [INFO CTS-0201] 225 blockages from hard placement blockages and placed macros will be used.
+ [INFO CTS-0027] Generating H-Tree topology for net clk_regs.
+ [INFO CTS-0028]  Total number of sinks: 2250.
+@@ -625,41 +615,42 @@ TritonCTS forced slew degradation on these wires.
+ [DEBUG CTS-tech char]     Key: 0 inSlew: 1 inCap: 1 outSlew: 2 load: 1 length: 4 wl2fistyBuf: 4 lastWL: 4 delay: 0
+ [INFO CTS-0038]  Stop criterion found. Sink region hpwl is smaller than max wirelength (692.813 um) and max number of sinks is 15.
+ [INFO CTS-0035]  Number of sinks covered: 136.
+-[INFO CTS-0018]     Created 641 clock buffers.
+-[INFO CTS-0012]     Minimum number of buffers in the clock path: 37.
+-[INFO CTS-0013]     Maximum number of buffers in the clock path: 37.
+-[INFO CTS-0015]     Created 641 clock nets.
+-[INFO CTS-0016]     Fanout distribution for the current clock = 1:131, 2:107..
+-[INFO CTS-0017]     Max level of the clock tree: 7.
++[INFO CTS-0018]     Created 628 clock buffers.
++[INFO CTS-0012]     Minimum number of buffers in the clock path: 36.
++[INFO CTS-0013]     Maximum number of buffers in the clock path: 36.
++[INFO CTS-0015]     Created 628 clock nets.
++[INFO CTS-0016]     Fanout distribution for the current clock = 1:225, 2:6, 3:19, 4:39..
++[INFO CTS-0017]     Max level of the clock tree: 6.
+ [INFO CTS-0018]     Created 546 clock buffers.
+ [INFO CTS-0012]     Minimum number of buffers in the clock path: 32.
+ [INFO CTS-0013]     Maximum number of buffers in the clock path: 32.
+ [INFO CTS-0015]     Created 546 clock nets.
+-[INFO CTS-0016]     Fanout distribution for the current clock = 1:92, 2:20, 4:1, 5:2, 10:44, 20:90..
++[INFO CTS-0016]     Fanout distribution for the current clock = 1:90, 2:23, 5:2, 10:44, 20:90..
+ [INFO CTS-0017]     Max level of the clock tree: 7.
+ [INFO CTS-0098] Clock net "clk"
+ [INFO CTS-0099]  Sinks 225
+-[INFO CTS-0100]  Leaf buffers 120
+-[INFO CTS-0101]  Average sink wire length 10285.15 um
+-[INFO CTS-0102]  Path depth 37 - 37
+-[INFO CTS-0207]  Dummy loads inserted 2
++[INFO CTS-0100]  Leaf buffers 225
++[INFO CTS-0101]  Average sink wire length 9697.38 um
++[INFO CTS-0102]  Path depth 36 - 36
++[INFO CTS-0207]  Dummy loads inserted 0
+ [INFO CTS-0098] Clock net "clk_regs"
+-[INFO CTS-0099]  Sinks 2289
++[INFO CTS-0099]  Sinks 2296
+ [INFO CTS-0100]  Leaf buffers 136
+-[INFO CTS-0101]  Average sink wire length 4872.77 um
++[INFO CTS-0101]  Average sink wire length 4895.98 um
+ [INFO CTS-0102]  Path depth 30 - 32
+-[INFO CTS-0207]  Dummy loads inserted 39
++[INFO CTS-0207]  Dummy loads inserted 46
+ [INFO CTS-0033] Balancing latency for clock clk
+-[INFO CTS-0036]  inserted 0 delay buffers
++[INFO CTS-0036]  inserted 108 delay buffers
++[INFO CTS-0037] Total number of delay buffers: 108
+ [INFO RSZ-0058] Using max wire length 693um.
+-[INFO RSZ-0047] Found 56 long wires.
+-[INFO RSZ-0048] Inserted 73 buffers in 56 nets.
++[INFO RSZ-0047] Found 67 long wires.
++[INFO RSZ-0048] Inserted 92 buffers in 67 nets.
+ Clock clk
+-   1.46 source latency inst_12_2/clk ^
+-  -1.57 target latency inst_13_2/clk ^
++   1.45 source latency inst_3_1/clk ^
++  -1.54 target latency inst_5_1/clk ^
+    0.00 CRPR
+ --------------
+-  -0.11 setup skew
++  -0.08 setup skew
+ 
+ Startpoint: inst_1_1 (rising edge-triggered flip-flop clocked by clk)
+ Endpoint: inst_2_1 (rising edge-triggered flip-flop clocked by clk)
+@@ -672,110 +663,115 @@ Path Type: max
+    0.00    0.00   clock source latency
+    0.00    0.00 ^ clk (in)
+    0.04    0.04 ^ wire8/Z (BUF_X8)
+-   0.04    0.08 ^ wire7/Z (BUF_X16)
++   0.04    0.09 ^ wire7/Z (BUF_X16)
+    0.07    0.15 ^ wire6/Z (BUF_X32)
+    0.06    0.21 ^ wire5/Z (BUF_X32)
+-   0.06    0.27 ^ wire4/Z (BUF_X32)
++   0.06    0.28 ^ wire4/Z (BUF_X32)
+    0.06    0.34 ^ wire3/Z (BUF_X32)
+    0.06    0.40 ^ wire2/Z (BUF_X32)
+    0.06    0.46 ^ clkbuf_0_clk/Z (BUF_X4)
+    0.03    0.49 ^ clkbuf_1_0_0_clk/Z (BUF_X4)
+    0.03    0.52 ^ clkbuf_1_0_1_clk/Z (BUF_X4)
+-   0.02    0.54 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
++   0.03    0.54 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
+    0.03    0.57 ^ clkbuf_1_0_3_clk/Z (BUF_X4)
+-   0.03    0.59 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
+-   0.02    0.62 ^ clkbuf_1_0_5_clk/Z (BUF_X4)
+-   0.03    0.64 ^ clkbuf_1_0_6_clk/Z (BUF_X4)
++   0.03    0.60 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
++   0.03    0.62 ^ clkbuf_1_0_5_clk/Z (BUF_X4)
++   0.03    0.65 ^ clkbuf_1_0_6_clk/Z (BUF_X4)
+    0.02    0.67 ^ clkbuf_1_0_7_clk/Z (BUF_X4)
+-   0.03    0.70 ^ clkbuf_1_0_8_clk/Z (BUF_X4)
+-   0.04    0.74 ^ clkbuf_2_0_0_clk/Z (BUF_X4)
+-   0.03    0.77 ^ clkbuf_2_0_1_clk/Z (BUF_X4)
+-   0.03    0.80 ^ clkbuf_2_0_2_clk/Z (BUF_X4)
+-   0.03    0.83 ^ clkbuf_2_0_3_clk/Z (BUF_X4)
+-   0.03    0.85 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
+-   0.03    0.88 ^ clkbuf_2_0_5_clk/Z (BUF_X4)
+-   0.03    0.91 ^ clkbuf_2_0_6_clk/Z (BUF_X4)
+-   0.03    0.93 ^ clkbuf_2_0_7_clk/Z (BUF_X4)
+-   0.03    0.96 ^ clkbuf_2_0_8_clk/Z (BUF_X4)
+-   0.03    0.99 ^ clkbuf_2_0_9_clk/Z (BUF_X4)
+-   0.03    1.02 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
+-   0.03    1.05 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
+-   0.03    1.08 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
+-   0.02    1.10 ^ clkbuf_3_0_3_clk/Z (BUF_X4)
+-   0.03    1.13 ^ clkbuf_3_0_4_clk/Z (BUF_X4)
+-   0.03    1.17 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
+-   0.03    1.19 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
+-   0.03    1.22 ^ clkbuf_4_0_2_clk/Z (BUF_X4)
+-   0.03    1.25 ^ clkbuf_4_0_3_clk/Z (BUF_X4)
+-   0.03    1.27 ^ clkbuf_4_0_4_clk/Z (BUF_X4)
+-   0.03    1.30 ^ clkbuf_5_0_0_clk/Z (BUF_X4)
+-   0.03    1.33 ^ clkbuf_5_0_1_clk/Z (BUF_X4)
+-   0.02    1.35 ^ clkbuf_5_0_2_clk/Z (BUF_X4)
+-   0.03    1.38 ^ clkbuf_6_0_0_clk/Z (BUF_X4)
+-   0.03    1.40 ^ clkbuf_6_0_1_clk/Z (BUF_X4)
+-   0.03    1.44 ^ clkbuf_7_1_0_clk/Z (BUF_X4)
+-   0.04    1.48 ^ clkbuf_leaf_0_clk/Z (BUF_X4)
+-   0.00    1.48 ^ inst_1_1/clk (array_tile)
+-   0.21    1.69 ^ inst_1_1/e_out (array_tile)
+-   0.00    1.69 ^ inst_2_1/w_in (array_tile)
+-           1.69   data arrival time
++   0.02    0.69 ^ clkbuf_1_0_8_clk/Z (BUF_X4)
++   0.02    0.72 ^ clkbuf_2_0_0_clk/Z (BUF_X4)
++   0.03    0.75 ^ clkbuf_2_0_1_clk/Z (BUF_X4)
++   0.03    0.77 ^ clkbuf_2_0_2_clk/Z (BUF_X4)
++   0.03    0.80 ^ clkbuf_2_0_3_clk/Z (BUF_X4)
++   0.03    0.82 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
++   0.03    0.85 ^ clkbuf_2_0_5_clk/Z (BUF_X4)
++   0.03    0.88 ^ clkbuf_2_0_6_clk/Z (BUF_X4)
++   0.03    0.91 ^ clkbuf_2_0_7_clk/Z (BUF_X4)
++   0.03    0.93 ^ clkbuf_2_0_8_clk/Z (BUF_X4)
++   0.02    0.96 ^ clkbuf_2_0_9_clk/Z (BUF_X4)
++   0.02    0.98 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
++   0.03    1.01 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
++   0.03    1.03 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
++   0.03    1.06 ^ clkbuf_3_0_3_clk/Z (BUF_X4)
++   0.02    1.09 ^ clkbuf_3_0_4_clk/Z (BUF_X4)
++   0.02    1.11 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
++   0.03    1.14 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
++   0.03    1.16 ^ clkbuf_4_0_2_clk/Z (BUF_X4)
++   0.03    1.19 ^ clkbuf_4_0_3_clk/Z (BUF_X4)
++   0.03    1.21 ^ clkbuf_4_0_4_clk/Z (BUF_X4)
++   0.02    1.23 ^ delaybuf_91_clk/Z (BUF_X4)
++   0.02    1.25 ^ delaybuf_92_clk/Z (BUF_X4)
++   0.02    1.27 ^ delaybuf_93_clk/Z (BUF_X4)
++   0.02    1.29 ^ delaybuf_94_clk/Z (BUF_X4)
++   0.02    1.31 ^ clkbuf_5_0_0_clk/Z (BUF_X4)
++   0.03    1.34 ^ clkbuf_5_0_1_clk/Z (BUF_X4)
++   0.03    1.36 ^ clkbuf_5_0_2_clk/Z (BUF_X4)
++   0.03    1.39 ^ clkbuf_6_0_0_clk/Z (BUF_X4)
++   0.03    1.42 ^ clkbuf_6_0_1_clk/Z (BUF_X4)
++   0.03    1.46 ^ wire11/Z (BUF_X8)
++   0.04    1.50 ^ max_length10/Z (BUF_X8)
++   0.02    1.52 ^ clkbuf_leaf_1_clk/Z (BUF_X4)
++   0.00    1.52 ^ inst_1_1/clk (array_tile)
++   0.21    1.73 ^ inst_1_1/e_out (array_tile)
++   0.00    1.73 ^ inst_2_1/w_in (array_tile)
++           1.73   data arrival time
+ 
+    5.00    5.00   clock clk (rise edge)
+    0.00    5.00   clock source latency
+    0.00    5.00 ^ clk (in)
+    0.04    5.04 ^ wire8/Z (BUF_X8)
+-   0.04    5.08 ^ wire7/Z (BUF_X16)
++   0.04    5.09 ^ wire7/Z (BUF_X16)
+    0.07    5.15 ^ wire6/Z (BUF_X32)
+    0.06    5.21 ^ wire5/Z (BUF_X32)
+-   0.06    5.27 ^ wire4/Z (BUF_X32)
++   0.06    5.28 ^ wire4/Z (BUF_X32)
+    0.06    5.34 ^ wire3/Z (BUF_X32)
+    0.06    5.40 ^ wire2/Z (BUF_X32)
+    0.06    5.46 ^ clkbuf_0_clk/Z (BUF_X4)
+    0.03    5.49 ^ clkbuf_1_0_0_clk/Z (BUF_X4)
+    0.03    5.52 ^ clkbuf_1_0_1_clk/Z (BUF_X4)
+-   0.02    5.54 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
++   0.03    5.54 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
+    0.03    5.57 ^ clkbuf_1_0_3_clk/Z (BUF_X4)
+-   0.03    5.59 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
+-   0.02    5.62 ^ clkbuf_1_0_5_clk/Z (BUF_X4)
+-   0.03    5.64 ^ clkbuf_1_0_6_clk/Z (BUF_X4)
++   0.03    5.60 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
++   0.03    5.62 ^ clkbuf_1_0_5_clk/Z (BUF_X4)
++   0.03    5.65 ^ clkbuf_1_0_6_clk/Z (BUF_X4)
+    0.02    5.67 ^ clkbuf_1_0_7_clk/Z (BUF_X4)
+-   0.03    5.70 ^ clkbuf_1_0_8_clk/Z (BUF_X4)
+-   0.04    5.74 ^ clkbuf_2_0_0_clk/Z (BUF_X4)
+-   0.03    5.77 ^ clkbuf_2_0_1_clk/Z (BUF_X4)
+-   0.03    5.80 ^ clkbuf_2_0_2_clk/Z (BUF_X4)
+-   0.03    5.83 ^ clkbuf_2_0_3_clk/Z (BUF_X4)
+-   0.03    5.85 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
+-   0.03    5.88 ^ clkbuf_2_0_5_clk/Z (BUF_X4)
+-   0.03    5.91 ^ clkbuf_2_0_6_clk/Z (BUF_X4)
+-   0.03    5.93 ^ clkbuf_2_0_7_clk/Z (BUF_X4)
+-   0.03    5.96 ^ clkbuf_2_0_8_clk/Z (BUF_X4)
+-   0.03    5.99 ^ clkbuf_2_0_9_clk/Z (BUF_X4)
+-   0.03    6.02 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
+-   0.03    6.05 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
+-   0.03    6.08 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
+-   0.02    6.10 ^ clkbuf_3_0_3_clk/Z (BUF_X4)
+-   0.03    6.13 ^ clkbuf_3_0_4_clk/Z (BUF_X4)
+-   0.03    6.17 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
+-   0.03    6.19 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
+-   0.03    6.22 ^ clkbuf_4_0_2_clk/Z (BUF_X4)
+-   0.03    6.25 ^ clkbuf_4_0_3_clk/Z (BUF_X4)
+-   0.03    6.27 ^ clkbuf_4_0_4_clk/Z (BUF_X4)
+-   0.03    6.30 ^ clkbuf_5_1_0_clk/Z (BUF_X4)
+-   0.03    6.33 ^ clkbuf_5_1_1_clk/Z (BUF_X4)
+-   0.03    6.36 ^ clkbuf_5_1_2_clk/Z (BUF_X4)
+-   0.03    6.38 ^ clkbuf_6_2_0_clk/Z (BUF_X4)
+-   0.03    6.41 ^ clkbuf_6_2_1_clk/Z (BUF_X4)
+-   0.03    6.45 ^ clkbuf_7_4_0_clk/Z (BUF_X4)
+-   0.03    6.48 ^ clkbuf_leaf_60_clk/Z (BUF_X4)
+-   0.00    6.48 ^ inst_2_1/clk (array_tile)
+-   0.00    6.48   clock reconvergence pessimism
+-  -0.05    6.43   library setup time
+-           6.43   data required time
++   0.02    5.69 ^ clkbuf_1_0_8_clk/Z (BUF_X4)
++   0.02    5.72 ^ clkbuf_2_0_0_clk/Z (BUF_X4)
++   0.03    5.75 ^ clkbuf_2_0_1_clk/Z (BUF_X4)
++   0.03    5.77 ^ clkbuf_2_0_2_clk/Z (BUF_X4)
++   0.03    5.80 ^ clkbuf_2_0_3_clk/Z (BUF_X4)
++   0.03    5.82 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
++   0.03    5.85 ^ clkbuf_2_0_5_clk/Z (BUF_X4)
++   0.03    5.88 ^ clkbuf_2_0_6_clk/Z (BUF_X4)
++   0.03    5.91 ^ clkbuf_2_0_7_clk/Z (BUF_X4)
++   0.03    5.93 ^ clkbuf_2_0_8_clk/Z (BUF_X4)
++   0.02    5.96 ^ clkbuf_2_0_9_clk/Z (BUF_X4)
++   0.02    5.98 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
++   0.03    6.01 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
++   0.03    6.03 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
++   0.03    6.06 ^ clkbuf_3_0_3_clk/Z (BUF_X4)
++   0.02    6.09 ^ clkbuf_3_0_4_clk/Z (BUF_X4)
++   0.02    6.11 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
++   0.03    6.14 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
++   0.03    6.16 ^ clkbuf_4_0_2_clk/Z (BUF_X4)
++   0.03    6.19 ^ clkbuf_4_0_3_clk/Z (BUF_X4)
++   0.03    6.21 ^ clkbuf_4_0_4_clk/Z (BUF_X4)
++   0.03    6.24 ^ clkbuf_5_1_0_clk/Z (BUF_X4)
++   0.03    6.27 ^ clkbuf_5_1_1_clk/Z (BUF_X4)
++   0.03    6.29 ^ clkbuf_5_1_2_clk/Z (BUF_X4)
++   0.03    6.32 ^ clkbuf_6_2_0_clk/Z (BUF_X4)
++   0.04    6.36 ^ clkbuf_6_2_1_clk/Z (BUF_X4)
++   0.05    6.41 ^ wire13/Z (BUF_X16)
++   0.05    6.46 ^ clkbuf_leaf_222_clk/Z (BUF_X4)
++   0.00    6.46 ^ inst_2_1/clk (array_tile)
++   0.00    6.46   clock reconvergence pessimism
++  -0.05    6.41   library setup time
++           6.41   data required time
+ ---------------------------------------------------------
+-           6.43   data required time
+-          -1.69   data arrival time
++           6.41   data required time
++          -1.73   data arrival time
+ ---------------------------------------------------------
+-           4.73   slack (MET)
++           4.68   slack (MET)
+ 
+ 
+ Startpoint: inst_2_1 (rising edge-triggered flip-flop clocked by clk)
+@@ -789,110 +785,112 @@ Path Type: max
+    0.00    0.00   clock source latency
+    0.00    0.00 ^ clk (in)
+    0.04    0.04 ^ wire8/Z (BUF_X8)
+-   0.04    0.08 ^ wire7/Z (BUF_X16)
++   0.04    0.09 ^ wire7/Z (BUF_X16)
+    0.07    0.15 ^ wire6/Z (BUF_X32)
+    0.06    0.21 ^ wire5/Z (BUF_X32)
+-   0.06    0.27 ^ wire4/Z (BUF_X32)
++   0.06    0.28 ^ wire4/Z (BUF_X32)
+    0.06    0.34 ^ wire3/Z (BUF_X32)
+    0.06    0.40 ^ wire2/Z (BUF_X32)
+    0.06    0.46 ^ clkbuf_0_clk/Z (BUF_X4)
+    0.03    0.49 ^ clkbuf_1_0_0_clk/Z (BUF_X4)
+    0.03    0.52 ^ clkbuf_1_0_1_clk/Z (BUF_X4)
+-   0.02    0.54 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
++   0.03    0.54 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
+    0.03    0.57 ^ clkbuf_1_0_3_clk/Z (BUF_X4)
+-   0.03    0.59 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
+-   0.02    0.62 ^ clkbuf_1_0_5_clk/Z (BUF_X4)
+-   0.03    0.64 ^ clkbuf_1_0_6_clk/Z (BUF_X4)
++   0.03    0.60 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
++   0.03    0.62 ^ clkbuf_1_0_5_clk/Z (BUF_X4)
++   0.03    0.65 ^ clkbuf_1_0_6_clk/Z (BUF_X4)
+    0.02    0.67 ^ clkbuf_1_0_7_clk/Z (BUF_X4)
+-   0.03    0.70 ^ clkbuf_1_0_8_clk/Z (BUF_X4)
+-   0.04    0.74 ^ clkbuf_2_0_0_clk/Z (BUF_X4)
+-   0.03    0.77 ^ clkbuf_2_0_1_clk/Z (BUF_X4)
+-   0.03    0.80 ^ clkbuf_2_0_2_clk/Z (BUF_X4)
+-   0.03    0.83 ^ clkbuf_2_0_3_clk/Z (BUF_X4)
+-   0.03    0.85 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
+-   0.03    0.88 ^ clkbuf_2_0_5_clk/Z (BUF_X4)
+-   0.03    0.91 ^ clkbuf_2_0_6_clk/Z (BUF_X4)
+-   0.03    0.93 ^ clkbuf_2_0_7_clk/Z (BUF_X4)
+-   0.03    0.96 ^ clkbuf_2_0_8_clk/Z (BUF_X4)
+-   0.03    0.99 ^ clkbuf_2_0_9_clk/Z (BUF_X4)
+-   0.03    1.02 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
+-   0.03    1.05 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
+-   0.03    1.08 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
+-   0.02    1.10 ^ clkbuf_3_0_3_clk/Z (BUF_X4)
+-   0.03    1.13 ^ clkbuf_3_0_4_clk/Z (BUF_X4)
+-   0.03    1.17 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
+-   0.03    1.19 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
+-   0.03    1.22 ^ clkbuf_4_0_2_clk/Z (BUF_X4)
+-   0.03    1.25 ^ clkbuf_4_0_3_clk/Z (BUF_X4)
+-   0.03    1.27 ^ clkbuf_4_0_4_clk/Z (BUF_X4)
+-   0.03    1.30 ^ clkbuf_5_1_0_clk/Z (BUF_X4)
+-   0.03    1.33 ^ clkbuf_5_1_1_clk/Z (BUF_X4)
+-   0.03    1.36 ^ clkbuf_5_1_2_clk/Z (BUF_X4)
+-   0.03    1.38 ^ clkbuf_6_2_0_clk/Z (BUF_X4)
+-   0.03    1.41 ^ clkbuf_6_2_1_clk/Z (BUF_X4)
+-   0.03    1.45 ^ clkbuf_7_4_0_clk/Z (BUF_X4)
+-   0.03    1.48 ^ clkbuf_leaf_60_clk/Z (BUF_X4)
+-   0.00    1.48 ^ inst_2_1/clk (array_tile)
+-   0.21    1.69 ^ inst_2_1/e_out (array_tile)
+-   0.00    1.69 ^ inst_3_1/w_in (array_tile)
+-           1.69   data arrival time
++   0.02    0.69 ^ clkbuf_1_0_8_clk/Z (BUF_X4)
++   0.02    0.72 ^ clkbuf_2_0_0_clk/Z (BUF_X4)
++   0.03    0.75 ^ clkbuf_2_0_1_clk/Z (BUF_X4)
++   0.03    0.77 ^ clkbuf_2_0_2_clk/Z (BUF_X4)
++   0.03    0.80 ^ clkbuf_2_0_3_clk/Z (BUF_X4)
++   0.03    0.82 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
++   0.03    0.85 ^ clkbuf_2_0_5_clk/Z (BUF_X4)
++   0.03    0.88 ^ clkbuf_2_0_6_clk/Z (BUF_X4)
++   0.03    0.91 ^ clkbuf_2_0_7_clk/Z (BUF_X4)
++   0.03    0.93 ^ clkbuf_2_0_8_clk/Z (BUF_X4)
++   0.02    0.96 ^ clkbuf_2_0_9_clk/Z (BUF_X4)
++   0.02    0.98 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
++   0.03    1.01 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
++   0.03    1.03 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
++   0.03    1.06 ^ clkbuf_3_0_3_clk/Z (BUF_X4)
++   0.02    1.09 ^ clkbuf_3_0_4_clk/Z (BUF_X4)
++   0.02    1.11 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
++   0.03    1.14 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
++   0.03    1.16 ^ clkbuf_4_0_2_clk/Z (BUF_X4)
++   0.03    1.19 ^ clkbuf_4_0_3_clk/Z (BUF_X4)
++   0.03    1.21 ^ clkbuf_4_0_4_clk/Z (BUF_X4)
++   0.03    1.24 ^ clkbuf_5_1_0_clk/Z (BUF_X4)
++   0.03    1.27 ^ clkbuf_5_1_1_clk/Z (BUF_X4)
++   0.03    1.29 ^ clkbuf_5_1_2_clk/Z (BUF_X4)
++   0.03    1.32 ^ clkbuf_6_2_0_clk/Z (BUF_X4)
++   0.04    1.36 ^ clkbuf_6_2_1_clk/Z (BUF_X4)
++   0.05    1.41 ^ wire13/Z (BUF_X16)
++   0.05    1.46 ^ clkbuf_leaf_222_clk/Z (BUF_X4)
++   0.00    1.46 ^ inst_2_1/clk (array_tile)
++   0.21    1.67 ^ inst_2_1/e_out (array_tile)
++   0.00    1.67 ^ inst_3_1/w_in (array_tile)
++           1.67   data arrival time
+ 
+    5.00    5.00   clock clk (rise edge)
+    0.00    5.00   clock source latency
+    0.00    5.00 ^ clk (in)
+    0.04    5.04 ^ wire8/Z (BUF_X8)
+-   0.04    5.08 ^ wire7/Z (BUF_X16)
++   0.04    5.09 ^ wire7/Z (BUF_X16)
+    0.07    5.15 ^ wire6/Z (BUF_X32)
+    0.06    5.21 ^ wire5/Z (BUF_X32)
+-   0.06    5.27 ^ wire4/Z (BUF_X32)
++   0.06    5.28 ^ wire4/Z (BUF_X32)
+    0.06    5.34 ^ wire3/Z (BUF_X32)
+    0.06    5.40 ^ wire2/Z (BUF_X32)
+    0.06    5.46 ^ clkbuf_0_clk/Z (BUF_X4)
+    0.03    5.49 ^ clkbuf_1_0_0_clk/Z (BUF_X4)
+    0.03    5.52 ^ clkbuf_1_0_1_clk/Z (BUF_X4)
+-   0.02    5.54 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
++   0.03    5.54 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
+    0.03    5.57 ^ clkbuf_1_0_3_clk/Z (BUF_X4)
+-   0.03    5.59 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
+-   0.02    5.62 ^ clkbuf_1_0_5_clk/Z (BUF_X4)
+-   0.03    5.64 ^ clkbuf_1_0_6_clk/Z (BUF_X4)
++   0.03    5.60 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
++   0.03    5.62 ^ clkbuf_1_0_5_clk/Z (BUF_X4)
++   0.03    5.65 ^ clkbuf_1_0_6_clk/Z (BUF_X4)
+    0.02    5.67 ^ clkbuf_1_0_7_clk/Z (BUF_X4)
+-   0.03    5.70 ^ clkbuf_1_0_8_clk/Z (BUF_X4)
+-   0.04    5.74 ^ clkbuf_2_0_0_clk/Z (BUF_X4)
+-   0.03    5.77 ^ clkbuf_2_0_1_clk/Z (BUF_X4)
+-   0.03    5.80 ^ clkbuf_2_0_2_clk/Z (BUF_X4)
+-   0.03    5.83 ^ clkbuf_2_0_3_clk/Z (BUF_X4)
+-   0.03    5.85 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
+-   0.03    5.88 ^ clkbuf_2_0_5_clk/Z (BUF_X4)
+-   0.03    5.91 ^ clkbuf_2_0_6_clk/Z (BUF_X4)
+-   0.03    5.93 ^ clkbuf_2_0_7_clk/Z (BUF_X4)
+-   0.03    5.96 ^ clkbuf_2_0_8_clk/Z (BUF_X4)
+-   0.03    5.99 ^ clkbuf_2_0_9_clk/Z (BUF_X4)
+-   0.03    6.02 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
+-   0.03    6.05 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
+-   0.03    6.08 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
+-   0.02    6.10 ^ clkbuf_3_0_3_clk/Z (BUF_X4)
+-   0.03    6.13 ^ clkbuf_3_0_4_clk/Z (BUF_X4)
+-   0.03    6.17 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
+-   0.03    6.19 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
+-   0.03    6.22 ^ clkbuf_4_0_2_clk/Z (BUF_X4)
+-   0.03    6.25 ^ clkbuf_4_0_3_clk/Z (BUF_X4)
+-   0.03    6.27 ^ clkbuf_4_0_4_clk/Z (BUF_X4)
+-   0.03    6.30 ^ clkbuf_5_1_0_clk/Z (BUF_X4)
+-   0.03    6.33 ^ clkbuf_5_1_1_clk/Z (BUF_X4)
+-   0.03    6.36 ^ clkbuf_5_1_2_clk/Z (BUF_X4)
+-   0.03    6.38 ^ clkbuf_6_3_0_clk/Z (BUF_X4)
+-   0.02    6.41 ^ clkbuf_6_3_1_clk/Z (BUF_X4)
+-   0.03    6.44 ^ clkbuf_7_7_0_clk/Z (BUF_X4)
+-   0.04    6.48 ^ clkbuf_leaf_118_clk/Z (BUF_X4)
+-   0.00    6.48 ^ inst_3_1/clk (array_tile)
+-   0.00    6.48   clock reconvergence pessimism
+-  -0.05    6.43   library setup time
+-           6.43   data required time
++   0.02    5.69 ^ clkbuf_1_0_8_clk/Z (BUF_X4)
++   0.02    5.72 ^ clkbuf_2_0_0_clk/Z (BUF_X4)
++   0.03    5.75 ^ clkbuf_2_0_1_clk/Z (BUF_X4)
++   0.03    5.77 ^ clkbuf_2_0_2_clk/Z (BUF_X4)
++   0.03    5.80 ^ clkbuf_2_0_3_clk/Z (BUF_X4)
++   0.03    5.82 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
++   0.03    5.85 ^ clkbuf_2_0_5_clk/Z (BUF_X4)
++   0.03    5.88 ^ clkbuf_2_0_6_clk/Z (BUF_X4)
++   0.03    5.91 ^ clkbuf_2_0_7_clk/Z (BUF_X4)
++   0.03    5.93 ^ clkbuf_2_0_8_clk/Z (BUF_X4)
++   0.02    5.96 ^ clkbuf_2_0_9_clk/Z (BUF_X4)
++   0.02    5.98 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
++   0.03    6.01 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
++   0.03    6.03 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
++   0.03    6.06 ^ clkbuf_3_0_3_clk/Z (BUF_X4)
++   0.02    6.09 ^ clkbuf_3_0_4_clk/Z (BUF_X4)
++   0.02    6.11 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
++   0.03    6.14 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
++   0.03    6.16 ^ clkbuf_4_0_2_clk/Z (BUF_X4)
++   0.03    6.19 ^ clkbuf_4_0_3_clk/Z (BUF_X4)
++   0.03    6.21 ^ clkbuf_4_0_4_clk/Z (BUF_X4)
++   0.03    6.24 ^ clkbuf_5_1_0_clk/Z (BUF_X4)
++   0.03    6.27 ^ clkbuf_5_1_1_clk/Z (BUF_X4)
++   0.03    6.29 ^ clkbuf_5_1_2_clk/Z (BUF_X4)
++   0.03    6.32 ^ clkbuf_6_2_0_clk/Z (BUF_X4)
++   0.04    6.36 ^ clkbuf_6_2_1_clk/Z (BUF_X4)
++   0.05    6.41 ^ wire13/Z (BUF_X16)
++   0.04    6.45 ^ clkbuf_leaf_219_clk/Z (BUF_X4)
++   0.00    6.45 ^ inst_3_1/clk (array_tile)
++   0.00    6.45   clock reconvergence pessimism
++  -0.05    6.40   library setup time
++           6.40   data required time
+ ---------------------------------------------------------
+-           6.43   data required time
+-          -1.69   data arrival time
++           6.40   data required time
++          -1.67   data arrival time
+ ---------------------------------------------------------
+-           4.74   slack (MET)
++           4.73   slack (MET)
+ 
+ 
+-No differences found.
++Differences found at line 52304.
++COMPONENTS 3777 ;
++COMPONENTS 3896 ;
+diff --git a/openroad/cts/test/array_no_blockages.ok b/openroad/cts/test/array_no_blockages.ok
+index 9a90a6e754..1c4cd23eb8 100644
+--- a/openroad/cts/test/array_no_blockages.ok
++++ b/openroad/cts/test/array_no_blockages.ok
+@@ -21,52 +21,47 @@
+ [INFO CTS-0201] 225 blockages from hard placement blockages and placed macros will be used.
+ [INFO CTS-0027] Generating H-Tree topology for net clk.
+ [INFO CTS-0028]  Total number of sinks: 225.
+-[INFO CTS-0029]  Macro  sinks will be clustered in groups of up to 4 and with maximum cluster diameter of 600.0 um.
++[INFO CTS-0029]  Macro  sinks will be clustered in groups of up to 4 and with maximum cluster diameter of 50.0 um.
+ [INFO CTS-0030]  Number of static layers: 0.
+ [INFO CTS-0020]  Wire segment unit: 14000  dbu (7 um).
+-[INFO CTS-0204] A clustering solution was found from clustering size of 4 and clustering diameter of 600.
++[INFO CTS-0204] A clustering solution was found from clustering size of 4 and clustering diameter of 50.
+ [INFO CTS-0205] Better solution may be possible if either -sink_clustering_size, -sink_clustering_max_diameter, or both options are omitted to enable automatic clustering.
+-[INFO CTS-0019]  Total number of sinks after clustering: 120.
+-[INFO CTS-0024]  Normalized sink region: [(1.23857, 44.2857), (661.239, 680.704)].
++[INFO CTS-0019]  Total number of sinks after clustering: 225.
++[INFO CTS-0024]  Normalized sink region: [(1.43857, 44.2857), (661.439, 704.286)].
+ [INFO CTS-0025]     Width:  660.0000.
+-[INFO CTS-0026]     Height: 636.4186.
++[INFO CTS-0026]     Height: 660.0000.
+  Level 1
+     Direction: Horizontal
+-    Sinks per sub-region: 60
+-    Sub-region size: 330.0000 X 636.4186
++    Sinks per sub-region: 113
++    Sub-region size: 330.0000 X 660.0000
+ [INFO CTS-0034]     Segment length (rounded): 166.
+  Level 2
+     Direction: Vertical
+-    Sinks per sub-region: 30
+-    Sub-region size: 330.0000 X 318.2093
+-[INFO CTS-0034]     Segment length (rounded): 160.
++    Sinks per sub-region: 57
++    Sub-region size: 330.0000 X 330.0000
++[INFO CTS-0034]     Segment length (rounded): 164.
+  Level 3
+     Direction: Horizontal
+-    Sinks per sub-region: 15
+-    Sub-region size: 165.0000 X 318.2093
++    Sinks per sub-region: 29
++    Sub-region size: 165.0000 X 330.0000
+ [INFO CTS-0034]     Segment length (rounded): 82.
+  Level 4
+     Direction: Vertical
+-    Sinks per sub-region: 8
+-    Sub-region size: 165.0000 X 159.1046
+-[INFO CTS-0034]     Segment length (rounded): 80.
++    Sinks per sub-region: 15
++    Sub-region size: 165.0000 X 165.0000
++[INFO CTS-0034]     Segment length (rounded): 82.
+  Level 5
+     Direction: Horizontal
+-    Sinks per sub-region: 4
+-    Sub-region size: 82.5000 X 159.1046
++    Sinks per sub-region: 8
++    Sub-region size: 82.5000 X 165.0000
+ [INFO CTS-0034]     Segment length (rounded): 42.
+  Level 6
+     Direction: Vertical
+-    Sinks per sub-region: 2
+-    Sub-region size: 82.5000 X 79.5523
+-[INFO CTS-0034]     Segment length (rounded): 40.
+- Level 7
+-    Direction: Horizontal
+-    Sinks per sub-region: 1
+-    Sub-region size: 41.2500 X 79.5523
+-[INFO CTS-0034]     Segment length (rounded): 20.
++    Sinks per sub-region: 4
++    Sub-region size: 82.5000 X 82.5000
++[INFO CTS-0034]     Segment length (rounded): 42.
+ [INFO CTS-0038]  Stop criterion found. Sink region hpwl is smaller than max wirelength (692.813 um) and max number of sinks is 15.
+-[INFO CTS-0035]  Number of sinks covered: 120.
++[INFO CTS-0035]  Number of sinks covered: 225.
+ [INFO CTS-0201] 225 blockages from hard placement blockages and placed macros will be used.
+ [INFO CTS-0027] Generating H-Tree topology for net clk_regs.
+ [INFO CTS-0028]  Total number of sinks: 2250.
+@@ -116,39 +111,40 @@
+ [INFO CTS-0034]     Segment length (rounded): 20.
+ [INFO CTS-0038]  Stop criterion found. Sink region hpwl is smaller than max wirelength (692.813 um) and max number of sinks is 15.
+ [INFO CTS-0035]  Number of sinks covered: 136.
+-[INFO CTS-0018]     Created 453 clock buffers.
++[INFO CTS-0018]     Created 488 clock buffers.
+ [INFO CTS-0012]     Minimum number of buffers in the clock path: 21.
+ [INFO CTS-0013]     Maximum number of buffers in the clock path: 21.
+-[INFO CTS-0015]     Created 453 clock nets.
+-[INFO CTS-0016]     Fanout distribution for the current clock = 1:131, 2:107..
+-[INFO CTS-0017]     Max level of the clock tree: 7.
+-[INFO CTS-0018]     Created 453 clock buffers.
++[INFO CTS-0015]     Created 488 clock nets.
++[INFO CTS-0016]     Fanout distribution for the current clock = 1:226, 2:4, 3:20, 4:39..
++[INFO CTS-0017]     Max level of the clock tree: 6.
++[INFO CTS-0018]     Created 451 clock buffers.
+ [INFO CTS-0012]     Minimum number of buffers in the clock path: 19.
+ [INFO CTS-0013]     Maximum number of buffers in the clock path: 19.
+-[INFO CTS-0015]     Created 453 clock nets.
+-[INFO CTS-0016]     Fanout distribution for the current clock = 1:93, 2:20, 3:1, 5:2, 10:44, 20:90..
++[INFO CTS-0015]     Created 451 clock nets.
++[INFO CTS-0016]     Fanout distribution for the current clock = 1:88, 2:24, 5:2, 10:44, 20:90..
+ [INFO CTS-0017]     Max level of the clock tree: 7.
+ [INFO CTS-0098] Clock net "clk"
+ [INFO CTS-0099]  Sinks 225
+-[INFO CTS-0100]  Leaf buffers 120
+-[INFO CTS-0101]  Average sink wire length 9787.62 um
++[INFO CTS-0100]  Leaf buffers 225
++[INFO CTS-0101]  Average sink wire length 9411.80 um
+ [INFO CTS-0102]  Path depth 21 - 21
+-[INFO CTS-0207]  Dummy loads inserted 12
++[INFO CTS-0207]  Dummy loads inserted 0
+ [INFO CTS-0098] Clock net "clk_regs"
+-[INFO CTS-0099]  Sinks 2290
++[INFO CTS-0099]  Sinks 2295
+ [INFO CTS-0100]  Leaf buffers 136
+-[INFO CTS-0101]  Average sink wire length 4225.23 um
++[INFO CTS-0101]  Average sink wire length 4244.64 um
+ [INFO CTS-0102]  Path depth 17 - 19
+-[INFO CTS-0207]  Dummy loads inserted 40
++[INFO CTS-0207]  Dummy loads inserted 45
+ [INFO CTS-0033] Balancing latency for clock clk
+-[INFO CTS-0036]  inserted 0 delay buffers
++[INFO CTS-0036]  inserted 75 delay buffers
++[INFO CTS-0037] Total number of delay buffers: 75
+ [INFO RSZ-0058] Using max wire length 693um.
+-[INFO RSZ-0047] Found 58 long wires.
+-[INFO RSZ-0048] Inserted 78 buffers in 58 nets.
++[INFO RSZ-0047] Found 71 long wires.
++[INFO RSZ-0048] Inserted 96 buffers in 71 nets.
+ Clock clk
+-   1.18 source latency inst_12_11/clk ^
+-  -1.24 target latency inst_13_11/clk ^
++   1.28 source latency inst_3_7/clk ^
++  -1.21 target latency inst_5_7/clk ^
+    0.00 CRPR
+ --------------
+-  -0.06 setup skew
++   0.07 setup skew
+ 
+diff --git a/openroad/cts/test/array_repair_clock_nets.ok b/openroad/cts/test/array_repair_clock_nets.ok
+index 72754f3327..f40cb8852b 100644
+--- a/openroad/cts/test/array_repair_clock_nets.ok
++++ b/openroad/cts/test/array_repair_clock_nets.ok
+@@ -22,52 +22,47 @@
+ [INFO CTS-0201] 225 blockages from hard placement blockages and placed macros will be used.
+ [INFO CTS-0027] Generating H-Tree topology for net clk.
+ [INFO CTS-0028]  Total number of sinks: 225.
+-[INFO CTS-0029]  Macro  sinks will be clustered in groups of up to 4 and with maximum cluster diameter of 600.0 um.
++[INFO CTS-0029]  Macro  sinks will be clustered in groups of up to 4 and with maximum cluster diameter of 50.0 um.
+ [INFO CTS-0030]  Number of static layers: 0.
+ [INFO CTS-0020]  Wire segment unit: 14000  dbu (7 um).
+-[INFO CTS-0204] A clustering solution was found from clustering size of 4 and clustering diameter of 600.
++[INFO CTS-0204] A clustering solution was found from clustering size of 4 and clustering diameter of 50.
+ [INFO CTS-0205] Better solution may be possible if either -sink_clustering_size, -sink_clustering_max_diameter, or both options are omitted to enable automatic clustering.
+-[INFO CTS-0019]  Total number of sinks after clustering: 120.
+-[INFO CTS-0024]  Normalized sink region: [(1.09571, 44.4286), (661.096, 680.704)].
++[INFO CTS-0019]  Total number of sinks after clustering: 225.
++[INFO CTS-0024]  Normalized sink region: [(1.43857, 44.4286), (661.439, 704.429)].
+ [INFO CTS-0025]     Width:  660.0000.
+-[INFO CTS-0026]     Height: 636.2757.
++[INFO CTS-0026]     Height: 660.0000.
+  Level 1
+     Direction: Horizontal
+-    Sinks per sub-region: 60
+-    Sub-region size: 330.0000 X 636.2757
+-[INFO CTS-0034]     Segment length (rounded): 164.
++    Sinks per sub-region: 113
++    Sub-region size: 330.0000 X 660.0000
++[INFO CTS-0034]     Segment length (rounded): 166.
+  Level 2
+     Direction: Vertical
+-    Sinks per sub-region: 30
+-    Sub-region size: 330.0000 X 318.1379
+-[INFO CTS-0034]     Segment length (rounded): 160.
++    Sinks per sub-region: 57
++    Sub-region size: 330.0000 X 330.0000
++[INFO CTS-0034]     Segment length (rounded): 166.
+  Level 3
+     Direction: Horizontal
+-    Sinks per sub-region: 15
+-    Sub-region size: 165.0000 X 318.1379
++    Sinks per sub-region: 29
++    Sub-region size: 165.0000 X 330.0000
+ [INFO CTS-0034]     Segment length (rounded): 82.
+  Level 4
+     Direction: Vertical
+-    Sinks per sub-region: 8
+-    Sub-region size: 165.0000 X 159.0689
+-[INFO CTS-0034]     Segment length (rounded): 80.
++    Sinks per sub-region: 15
++    Sub-region size: 165.0000 X 165.0000
++[INFO CTS-0034]     Segment length (rounded): 82.
+  Level 5
+     Direction: Horizontal
+-    Sinks per sub-region: 4
+-    Sub-region size: 82.5000 X 159.0689
++    Sinks per sub-region: 8
++    Sub-region size: 82.5000 X 165.0000
+ [INFO CTS-0034]     Segment length (rounded): 42.
+  Level 6
+     Direction: Vertical
+-    Sinks per sub-region: 2
+-    Sub-region size: 82.5000 X 79.5345
+-[INFO CTS-0034]     Segment length (rounded): 40.
+- Level 7
+-    Direction: Horizontal
+-    Sinks per sub-region: 1
+-    Sub-region size: 41.2500 X 79.5345
+-[INFO CTS-0034]     Segment length (rounded): 20.
++    Sinks per sub-region: 4
++    Sub-region size: 82.5000 X 82.5000
++[INFO CTS-0034]     Segment length (rounded): 42.
+ [INFO CTS-0038]  Stop criterion found. Sink region hpwl is smaller than max wirelength (692.813 um) and max number of sinks is 15.
+-[INFO CTS-0035]  Number of sinks covered: 120.
++[INFO CTS-0035]  Number of sinks covered: 225.
+ [INFO CTS-0201] 225 blockages from hard placement blockages and placed macros will be used.
+ [INFO CTS-0027] Generating H-Tree topology for net clk_regs.
+ [INFO CTS-0028]  Total number of sinks: 2250.
+@@ -117,56 +112,57 @@
+ [INFO CTS-0034]     Segment length (rounded): 20.
+ [INFO CTS-0038]  Stop criterion found. Sink region hpwl is smaller than max wirelength (692.813 um) and max number of sinks is 15.
+ [INFO CTS-0035]  Number of sinks covered: 136.
+-[INFO CTS-0018]     Created 453 clock buffers.
++[INFO CTS-0018]     Created 488 clock buffers.
+ [INFO CTS-0012]     Minimum number of buffers in the clock path: 21.
+ [INFO CTS-0013]     Maximum number of buffers in the clock path: 21.
+-[INFO CTS-0015]     Created 453 clock nets.
+-[INFO CTS-0016]     Fanout distribution for the current clock = 1:131, 2:107..
+-[INFO CTS-0017]     Max level of the clock tree: 7.
+-[INFO CTS-0018]     Created 453 clock buffers.
++[INFO CTS-0015]     Created 488 clock nets.
++[INFO CTS-0016]     Fanout distribution for the current clock = 1:225, 2:4, 3:23, 4:37..
++[INFO CTS-0017]     Max level of the clock tree: 6.
++[INFO CTS-0018]     Created 451 clock buffers.
+ [INFO CTS-0012]     Minimum number of buffers in the clock path: 19.
+ [INFO CTS-0013]     Maximum number of buffers in the clock path: 19.
+-[INFO CTS-0015]     Created 453 clock nets.
+-[INFO CTS-0016]     Fanout distribution for the current clock = 1:93, 2:20, 3:1, 5:2, 10:44, 20:90..
++[INFO CTS-0015]     Created 451 clock nets.
++[INFO CTS-0016]     Fanout distribution for the current clock = 1:88, 2:24, 5:2, 10:44, 20:90..
+ [INFO CTS-0017]     Max level of the clock tree: 7.
+ [INFO CTS-0098] Clock net "clk"
+ [INFO CTS-0099]  Sinks 225
+-[INFO CTS-0100]  Leaf buffers 120
+-[INFO CTS-0101]  Average sink wire length 9627.53 um
++[INFO CTS-0100]  Leaf buffers 225
++[INFO CTS-0101]  Average sink wire length 9402.52 um
+ [INFO CTS-0102]  Path depth 21 - 21
+-[INFO CTS-0207]  Dummy loads inserted 12
++[INFO CTS-0207]  Dummy loads inserted 0
+ [INFO CTS-0098] Clock net "clk_regs"
+-[INFO CTS-0099]  Sinks 2290
++[INFO CTS-0099]  Sinks 2295
+ [INFO CTS-0100]  Leaf buffers 136
+-[INFO CTS-0101]  Average sink wire length 4227.48 um
++[INFO CTS-0101]  Average sink wire length 4274.45 um
+ [INFO CTS-0102]  Path depth 17 - 19
+-[INFO CTS-0207]  Dummy loads inserted 40
+-[INFO RSZ-0047] Found 60 long wires.
+-[INFO RSZ-0048] Inserted 80 buffers in 60 nets.
++[INFO CTS-0207]  Dummy loads inserted 45
++[INFO RSZ-0047] Found 81 long wires.
++[INFO RSZ-0048] Inserted 104 buffers in 81 nets.
+ [INFO CTS-0033] Balancing latency for clock clk
+-[INFO CTS-0036]  inserted 0 delay buffers
++[INFO CTS-0036]  inserted 128 delay buffers
++[INFO CTS-0037] Total number of delay buffers: 128
+ Total number of Clock Roots: 2.
+-Total number of Buffers Inserted: 906.
+-Total number of Clock Subnets: 906.
++Total number of Buffers Inserted: 939.
++Total number of Clock Subnets: 939.
+ Total number of Sinks: 2475.
+ Cells used:
+-  BUF_X16: 15
+-  BUF_X32: 7
+-  BUF_X4: 907
+-  BUF_X8: 58
++  BUF_X16: 14
++  BUF_X32: 8
++  BUF_X4: 1068
++  BUF_X8: 82
+ Dummys used:
+-  BUF_X4: 42
+-  INV_X8: 10
++  BUF_X4: 34
++  INV_X8: 11
+ [INFO RSZ-0058] Using max wire length 693um.
+ Clock clk
+-   1.19 source latency inst_12_3/clk ^
+-  -1.29 target latency inst_13_3/clk ^
++   1.25 source latency inst_3_1/clk ^
++  -1.20 target latency inst_5_1/clk ^
+    0.00 CRPR
+ --------------
+-  -0.10 setup skew
++   0.05 setup skew
+ 
+ Startpoint: inst_1_1 (rising edge-triggered flip-flop clocked by clk)
+-Endpoint: inst_2_1 (rising edge-triggered flip-flop clocked by clk)
++Endpoint: inst_0_1 (rising edge-triggered flip-flop clocked by clk)
+ Path Group: clk
+ Path Type: max
+ 
+@@ -176,78 +172,86 @@ Path Type: max
+    0.00    0.00   clock source latency
+    0.00    0.00 ^ clk (in)
+    0.04    0.04 ^ wire8/Z (BUF_X8)
+-   0.04    0.08 ^ wire7/Z (BUF_X16)
++   0.04    0.09 ^ wire7/Z (BUF_X16)
+    0.07    0.15 ^ wire6/Z (BUF_X32)
+    0.06    0.21 ^ wire5/Z (BUF_X32)
+-   0.06    0.27 ^ wire4/Z (BUF_X32)
++   0.06    0.28 ^ wire4/Z (BUF_X32)
+    0.06    0.34 ^ wire3/Z (BUF_X32)
+    0.06    0.40 ^ wire2/Z (BUF_X32)
+-   0.07    0.46 ^ clkbuf_0_clk/Z (BUF_X4)
+-   0.04    0.50 ^ clkbuf_1_0_0_clk/Z (BUF_X4)
+-   0.04    0.54 ^ clkbuf_1_0_1_clk/Z (BUF_X4)
+-   0.04    0.58 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
+-   0.03    0.61 ^ clkbuf_1_0_3_clk/Z (BUF_X4)
+-   0.04    0.65 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
+-   0.03    0.68 ^ clkbuf_2_0_0_clk/Z (BUF_X4)
+-   0.03    0.72 ^ clkbuf_2_0_1_clk/Z (BUF_X4)
+-   0.03    0.75 ^ clkbuf_2_0_2_clk/Z (BUF_X4)
+-   0.03    0.79 ^ clkbuf_2_0_3_clk/Z (BUF_X4)
+-   0.04    0.83 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
+-   0.03    0.86 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
+-   0.03    0.89 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
+-   0.03    0.93 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
+-   0.04    0.97 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
+-   0.03    1.00 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
+-   0.03    1.04 ^ clkbuf_5_0_0_clk/Z (BUF_X4)
+-   0.04    1.07 ^ clkbuf_5_0_1_clk/Z (BUF_X4)
+-   0.04    1.11 ^ clkbuf_6_0_0_clk/Z (BUF_X4)
+-   0.03    1.14 ^ clkbuf_7_1_0_clk/Z (BUF_X4)
+-   0.04    1.18 ^ clkbuf_leaf_0_clk/Z (BUF_X4)
+-   0.00    1.18 ^ inst_1_1/clk (array_tile)
+-   0.21    1.40 ^ inst_1_1/e_out (array_tile)
+-   0.00    1.40 ^ inst_2_1/w_in (array_tile)
+-           1.40   data arrival time
++   0.06    0.47 ^ clkbuf_0_clk/Z (BUF_X4)
++   0.03    0.50 ^ clkbuf_1_0_0_clk/Z (BUF_X4)
++   0.03    0.53 ^ clkbuf_1_0_1_clk/Z (BUF_X4)
++   0.03    0.57 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
++   0.03    0.60 ^ clkbuf_1_0_3_clk/Z (BUF_X4)
++   0.03    0.63 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
++   0.03    0.66 ^ clkbuf_2_0_0_clk/Z (BUF_X4)
++   0.03    0.70 ^ clkbuf_2_0_1_clk/Z (BUF_X4)
++   0.03    0.73 ^ clkbuf_2_0_2_clk/Z (BUF_X4)
++   0.03    0.77 ^ clkbuf_2_0_3_clk/Z (BUF_X4)
++   0.03    0.80 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
++   0.02    0.82 ^ delaybuf_123_clk/Z (BUF_X4)
++   0.02    0.84 ^ delaybuf_124_clk/Z (BUF_X4)
++   0.02    0.86 ^ delaybuf_125_clk/Z (BUF_X4)
++   0.03    0.89 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
++   0.03    0.93 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
++   0.03    0.96 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
++   0.03    0.99 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
++   0.03    1.03 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
++   0.03    1.06 ^ clkbuf_4_0_2_clk/Z (BUF_X4)
++   0.03    1.09 ^ clkbuf_5_0_0_clk/Z (BUF_X4)
++   0.03    1.12 ^ clkbuf_6_0_0_clk/Z (BUF_X4)
++   0.04    1.16 ^ clkbuf_6_0_1_clk/Z (BUF_X4)
++   0.04    1.20 ^ delaybuf_120_clk/Z (BUF_X4)
++   0.02    1.23 ^ clkbuf_leaf_1_clk/Z (BUF_X4)
++   0.00    1.23 ^ inst_1_1/clk (array_tile)
++   0.21    1.44 ^ inst_1_1/w_out (array_tile)
++   0.00    1.44 ^ inst_0_1/e_in (array_tile)
++           1.44   data arrival time
+ 
+    5.00    5.00   clock clk (rise edge)
+    0.00    5.00   clock source latency
+    0.00    5.00 ^ clk (in)
+    0.04    5.04 ^ wire8/Z (BUF_X8)
+-   0.04    5.08 ^ wire7/Z (BUF_X16)
++   0.04    5.09 ^ wire7/Z (BUF_X16)
+    0.07    5.15 ^ wire6/Z (BUF_X32)
+    0.06    5.21 ^ wire5/Z (BUF_X32)
+-   0.06    5.27 ^ wire4/Z (BUF_X32)
++   0.06    5.28 ^ wire4/Z (BUF_X32)
+    0.06    5.34 ^ wire3/Z (BUF_X32)
+    0.06    5.40 ^ wire2/Z (BUF_X32)
+-   0.07    5.46 ^ clkbuf_0_clk/Z (BUF_X4)
+-   0.04    5.50 ^ clkbuf_1_0_0_clk/Z (BUF_X4)
+-   0.04    5.54 ^ clkbuf_1_0_1_clk/Z (BUF_X4)
+-   0.04    5.58 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
+-   0.03    5.61 ^ clkbuf_1_0_3_clk/Z (BUF_X4)
+-   0.04    5.65 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
+-   0.03    5.68 ^ clkbuf_2_0_0_clk/Z (BUF_X4)
+-   0.03    5.72 ^ clkbuf_2_0_1_clk/Z (BUF_X4)
+-   0.03    5.75 ^ clkbuf_2_0_2_clk/Z (BUF_X4)
+-   0.03    5.79 ^ clkbuf_2_0_3_clk/Z (BUF_X4)
+-   0.04    5.83 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
+-   0.03    5.86 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
+-   0.03    5.89 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
+-   0.03    5.93 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
+-   0.04    5.97 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
+-   0.03    6.00 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
+-   0.03    6.04 ^ clkbuf_5_1_0_clk/Z (BUF_X4)
+-   0.05    6.08 ^ clkbuf_5_1_1_clk/Z (BUF_X4)
+-   0.04    6.12 ^ clkbuf_6_2_0_clk/Z (BUF_X4)
+-   0.02    6.15 ^ clkbuf_7_4_0_clk/Z (BUF_X4)
+-   0.02    6.16 ^ clkbuf_leaf_60_clk/Z (BUF_X4)
+-   0.00    6.16 ^ inst_2_1/clk (array_tile)
+-   0.00    6.16   clock reconvergence pessimism
+-  -0.05    6.11   library setup time
+-           6.11   data required time
++   0.06    5.47 ^ clkbuf_0_clk/Z (BUF_X4)
++   0.03    5.50 ^ clkbuf_1_0_0_clk/Z (BUF_X4)
++   0.03    5.53 ^ clkbuf_1_0_1_clk/Z (BUF_X4)
++   0.03    5.57 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
++   0.03    5.60 ^ clkbuf_1_0_3_clk/Z (BUF_X4)
++   0.03    5.63 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
++   0.03    5.66 ^ clkbuf_2_0_0_clk/Z (BUF_X4)
++   0.03    5.70 ^ clkbuf_2_0_1_clk/Z (BUF_X4)
++   0.03    5.73 ^ clkbuf_2_0_2_clk/Z (BUF_X4)
++   0.03    5.77 ^ clkbuf_2_0_3_clk/Z (BUF_X4)
++   0.03    5.80 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
++   0.02    5.82 ^ delaybuf_123_clk/Z (BUF_X4)
++   0.02    5.84 ^ delaybuf_124_clk/Z (BUF_X4)
++   0.02    5.86 ^ delaybuf_125_clk/Z (BUF_X4)
++   0.03    5.89 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
++   0.03    5.93 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
++   0.03    5.96 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
++   0.03    5.99 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
++   0.03    6.03 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
++   0.03    6.06 ^ clkbuf_4_0_2_clk/Z (BUF_X4)
++   0.03    6.09 ^ clkbuf_5_0_0_clk/Z (BUF_X4)
++   0.03    6.12 ^ clkbuf_6_0_0_clk/Z (BUF_X4)
++   0.04    6.16 ^ clkbuf_6_0_1_clk/Z (BUF_X4)
++   0.04    6.20 ^ delaybuf_120_clk/Z (BUF_X4)
++   0.03    6.23 ^ clkbuf_leaf_0_clk/Z (BUF_X4)
++   0.00    6.23 ^ inst_0_1/clk (array_tile)
++   0.00    6.23   clock reconvergence pessimism
++  -0.05    6.18   library setup time
++           6.18   data required time
+ ---------------------------------------------------------
+-           6.11   data required time
+-          -1.40   data arrival time
++           6.18   data required time
++          -1.44   data arrival time
+ ---------------------------------------------------------
+-           4.71   slack (MET)
++           4.74   slack (MET)
+ 
+ 
+ Startpoint: inst_2_1 (rising edge-triggered flip-flop clocked by clk)
+@@ -261,77 +265,87 @@ Path Type: max
+    0.00    0.00   clock source latency
+    0.00    0.00 ^ clk (in)
+    0.04    0.04 ^ wire8/Z (BUF_X8)
+-   0.04    0.08 ^ wire7/Z (BUF_X16)
++   0.04    0.09 ^ wire7/Z (BUF_X16)
+    0.07    0.15 ^ wire6/Z (BUF_X32)
+    0.06    0.21 ^ wire5/Z (BUF_X32)
+-   0.06    0.27 ^ wire4/Z (BUF_X32)
++   0.06    0.28 ^ wire4/Z (BUF_X32)
+    0.06    0.34 ^ wire3/Z (BUF_X32)
+    0.06    0.40 ^ wire2/Z (BUF_X32)
+-   0.07    0.46 ^ clkbuf_0_clk/Z (BUF_X4)
+-   0.04    0.50 ^ clkbuf_1_0_0_clk/Z (BUF_X4)
+-   0.04    0.54 ^ clkbuf_1_0_1_clk/Z (BUF_X4)
+-   0.04    0.58 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
+-   0.03    0.61 ^ clkbuf_1_0_3_clk/Z (BUF_X4)
+-   0.04    0.65 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
+-   0.03    0.68 ^ clkbuf_2_0_0_clk/Z (BUF_X4)
+-   0.03    0.72 ^ clkbuf_2_0_1_clk/Z (BUF_X4)
+-   0.03    0.75 ^ clkbuf_2_0_2_clk/Z (BUF_X4)
+-   0.03    0.79 ^ clkbuf_2_0_3_clk/Z (BUF_X4)
+-   0.04    0.83 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
+-   0.03    0.86 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
+-   0.03    0.89 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
+-   0.03    0.93 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
+-   0.04    0.97 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
+-   0.03    1.00 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
+-   0.03    1.04 ^ clkbuf_5_1_0_clk/Z (BUF_X4)
+-   0.05    1.08 ^ clkbuf_5_1_1_clk/Z (BUF_X4)
+-   0.04    1.12 ^ clkbuf_6_2_0_clk/Z (BUF_X4)
+-   0.02    1.15 ^ clkbuf_7_4_0_clk/Z (BUF_X4)
+-   0.02    1.16 ^ clkbuf_leaf_60_clk/Z (BUF_X4)
+-   0.00    1.16 ^ inst_2_1/clk (array_tile)
+-   0.21    1.37 ^ inst_2_1/w_out (array_tile)
+-   0.00    1.37 ^ inst_1_1/e_in (array_tile)
+-           1.37   data arrival time
++   0.06    0.47 ^ clkbuf_0_clk/Z (BUF_X4)
++   0.03    0.50 ^ clkbuf_1_0_0_clk/Z (BUF_X4)
++   0.03    0.53 ^ clkbuf_1_0_1_clk/Z (BUF_X4)
++   0.03    0.57 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
++   0.03    0.60 ^ clkbuf_1_0_3_clk/Z (BUF_X4)
++   0.03    0.63 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
++   0.03    0.66 ^ clkbuf_2_0_0_clk/Z (BUF_X4)
++   0.03    0.70 ^ clkbuf_2_0_1_clk/Z (BUF_X4)
++   0.03    0.73 ^ clkbuf_2_0_2_clk/Z (BUF_X4)
++   0.03    0.77 ^ clkbuf_2_0_3_clk/Z (BUF_X4)
++   0.03    0.80 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
++   0.02    0.82 ^ delaybuf_123_clk/Z (BUF_X4)
++   0.02    0.84 ^ delaybuf_124_clk/Z (BUF_X4)
++   0.02    0.86 ^ delaybuf_125_clk/Z (BUF_X4)
++   0.03    0.89 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
++   0.03    0.93 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
++   0.03    0.96 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
++   0.03    0.99 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
++   0.03    1.03 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
++   0.03    1.06 ^ clkbuf_4_0_2_clk/Z (BUF_X4)
++   0.02    1.08 ^ delaybuf_122_clk/Z (BUF_X4)
++   0.03    1.11 ^ clkbuf_5_1_0_clk/Z (BUF_X4)
++   0.03    1.14 ^ clkbuf_6_2_0_clk/Z (BUF_X4)
++   0.04    1.17 ^ clkbuf_6_2_1_clk/Z (BUF_X4)
++   0.03    1.21 ^ max_length11/Z (BUF_X8)
++   0.02    1.23 ^ delaybuf_115_clk/Z (BUF_X4)
++   0.02    1.24 ^ clkbuf_leaf_222_clk/Z (BUF_X4)
++   0.00    1.24 ^ inst_2_1/clk (array_tile)
++   0.21    1.46 ^ inst_2_1/w_out (array_tile)
++   0.00    1.46 ^ inst_1_1/e_in (array_tile)
++           1.46   data arrival time
+ 
+    5.00    5.00   clock clk (rise edge)
+    0.00    5.00   clock source latency
+    0.00    5.00 ^ clk (in)
+    0.04    5.04 ^ wire8/Z (BUF_X8)
+-   0.04    5.08 ^ wire7/Z (BUF_X16)
++   0.04    5.09 ^ wire7/Z (BUF_X16)
+    0.07    5.15 ^ wire6/Z (BUF_X32)
+    0.06    5.21 ^ wire5/Z (BUF_X32)
+-   0.06    5.27 ^ wire4/Z (BUF_X32)
++   0.06    5.28 ^ wire4/Z (BUF_X32)
+    0.06    5.34 ^ wire3/Z (BUF_X32)
+    0.06    5.40 ^ wire2/Z (BUF_X32)
+-   0.07    5.46 ^ clkbuf_0_clk/Z (BUF_X4)
+-   0.04    5.50 ^ clkbuf_1_0_0_clk/Z (BUF_X4)
+-   0.04    5.54 ^ clkbuf_1_0_1_clk/Z (BUF_X4)
+-   0.04    5.58 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
+-   0.03    5.61 ^ clkbuf_1_0_3_clk/Z (BUF_X4)
+-   0.04    5.65 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
+-   0.03    5.68 ^ clkbuf_2_0_0_clk/Z (BUF_X4)
+-   0.03    5.72 ^ clkbuf_2_0_1_clk/Z (BUF_X4)
+-   0.03    5.75 ^ clkbuf_2_0_2_clk/Z (BUF_X4)
+-   0.03    5.79 ^ clkbuf_2_0_3_clk/Z (BUF_X4)
+-   0.04    5.83 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
+-   0.03    5.86 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
+-   0.03    5.89 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
+-   0.03    5.93 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
+-   0.04    5.97 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
+-   0.03    6.00 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
+-   0.03    6.04 ^ clkbuf_5_0_0_clk/Z (BUF_X4)
+-   0.04    6.07 ^ clkbuf_5_0_1_clk/Z (BUF_X4)
+-   0.04    6.11 ^ clkbuf_6_0_0_clk/Z (BUF_X4)
+-   0.03    6.14 ^ clkbuf_7_1_0_clk/Z (BUF_X4)
+-   0.04    6.18 ^ clkbuf_leaf_0_clk/Z (BUF_X4)
+-   0.00    6.18 ^ inst_1_1/clk (array_tile)
+-   0.00    6.18   clock reconvergence pessimism
+-  -0.05    6.13   library setup time
+-           6.13   data required time
++   0.06    5.47 ^ clkbuf_0_clk/Z (BUF_X4)
++   0.03    5.50 ^ clkbuf_1_0_0_clk/Z (BUF_X4)
++   0.03    5.53 ^ clkbuf_1_0_1_clk/Z (BUF_X4)
++   0.03    5.57 ^ clkbuf_1_0_2_clk/Z (BUF_X4)
++   0.03    5.60 ^ clkbuf_1_0_3_clk/Z (BUF_X4)
++   0.03    5.63 ^ clkbuf_1_0_4_clk/Z (BUF_X4)
++   0.03    5.66 ^ clkbuf_2_0_0_clk/Z (BUF_X4)
++   0.03    5.70 ^ clkbuf_2_0_1_clk/Z (BUF_X4)
++   0.03    5.73 ^ clkbuf_2_0_2_clk/Z (BUF_X4)
++   0.03    5.77 ^ clkbuf_2_0_3_clk/Z (BUF_X4)
++   0.03    5.80 ^ clkbuf_2_0_4_clk/Z (BUF_X4)
++   0.02    5.82 ^ delaybuf_123_clk/Z (BUF_X4)
++   0.02    5.84 ^ delaybuf_124_clk/Z (BUF_X4)
++   0.02    5.86 ^ delaybuf_125_clk/Z (BUF_X4)
++   0.03    5.89 ^ clkbuf_3_0_0_clk/Z (BUF_X4)
++   0.03    5.93 ^ clkbuf_3_0_1_clk/Z (BUF_X4)
++   0.03    5.96 ^ clkbuf_3_0_2_clk/Z (BUF_X4)
++   0.03    5.99 ^ clkbuf_4_0_0_clk/Z (BUF_X4)
++   0.03    6.03 ^ clkbuf_4_0_1_clk/Z (BUF_X4)
++   0.03    6.06 ^ clkbuf_4_0_2_clk/Z (BUF_X4)
++   0.03    6.09 ^ clkbuf_5_0_0_clk/Z (BUF_X4)
++   0.03    6.12 ^ clkbuf_6_0_0_clk/Z (BUF_X4)
++   0.04    6.16 ^ clkbuf_6_0_1_clk/Z (BUF_X4)
++   0.04    6.20 ^ delaybuf_120_clk/Z (BUF_X4)
++   0.02    6.23 ^ clkbuf_leaf_1_clk/Z (BUF_X4)
++   0.00    6.23 ^ inst_1_1/clk (array_tile)
++   0.00    6.23   clock reconvergence pessimism
++  -0.05    6.18   library setup time
++           6.18   data required time
+ ---------------------------------------------------------
+-           6.13   data required time
+-          -1.37   data arrival time
++           6.18   data required time
++          -1.46   data arrival time
+ ---------------------------------------------------------
+-           4.76   slack (MET)
++           4.72   slack (MET)
+ 
+ 
+diff --git a/openroad/cts/test/gated_clock5.ok b/openroad/cts/test/gated_clock5.ok
+index 77f25dacbd..775ba0a36d 100644
+--- a/openroad/cts/test/gated_clock5.ok
++++ b/openroad/cts/test/gated_clock5.ok
+@@ -91,6 +91,8 @@
+ [INFO CTS-0102]  Path depth 2 - 2
+ [INFO CTS-0207]  Dummy loads inserted 15
+ [INFO CTS-0033] Balancing latency for clock clk
++[DEBUG CTS-insertion delay] at node clkbuf_1_0__f_clk
++[DEBUG CTS-insertion delay] at node clkbuf_0_clk
+ [DEBUG CTS-insertion delay] at node clk
+ [DEBUG CTS-insertion delay] new delay buffer delaybuf_0_clk inserted at (81190 170213)
+ [DEBUG CTS-insertion delay] new delay buffer delaybuf_1_clk inserted at (62380 140566)
+diff --git a/openroad/cts/test/macro_skew.def b/openroad/cts/test/macro_skew.def
+new file mode 100644
+index 0000000000..7369067bf1
+--- /dev/null
++++ b/openroad/cts/test/macro_skew.def
+@@ -0,0 +1,125 @@
++VERSION 5.8 ;
++DIVIDERCHAR "/" ;
++BUSBITCHARS "[]" ;
++DESIGN macro_skew ;
++UNITS DISTANCE MICRONS 2000 ;
++DIEAREA ( 0 0 ) ( 1200000 1200000 ) ;
++COMPONENTS 109 ;
++- inst_0 array_tile + FIXED ( 120000 120000 ) N ;
++- ff_0_0 DFF_X1 + PLACED ( 144000 120000 ) N ;
++- ff_0_1 DFF_X1 + PLACED ( 152000 120000 ) N ;
++- ff_0_2 DFF_X1 + PLACED ( 160000 120000 ) N ;
++- ff_0_3 DFF_X1 + PLACED ( 168000 120000 ) N ;
++- ff_0_4 DFF_X1 + PLACED ( 144000 125600 ) N ;
++- ff_0_5 DFF_X1 + PLACED ( 152000 125600 ) N ;
++- ff_0_6 DFF_X1 + PLACED ( 160000 125600 ) N ;
++- ff_0_7 DFF_X1 + PLACED ( 168000 125600 ) N ;
++- inst_1 array_tile + FIXED ( 420000 120000 ) N ;
++- ff_1_0 DFF_X1 + PLACED ( 444000 120000 ) N ;
++- ff_1_1 DFF_X1 + PLACED ( 452000 120000 ) N ;
++- ff_1_2 DFF_X1 + PLACED ( 460000 120000 ) N ;
++- ff_1_3 DFF_X1 + PLACED ( 468000 120000 ) N ;
++- ff_1_4 DFF_X1 + PLACED ( 444000 125600 ) N ;
++- ff_1_5 DFF_X1 + PLACED ( 452000 125600 ) N ;
++- ff_1_6 DFF_X1 + PLACED ( 460000 125600 ) N ;
++- ff_1_7 DFF_X1 + PLACED ( 468000 125600 ) N ;
++- inst_2 array_tile + FIXED ( 720000 120000 ) N ;
++- ff_2_0 DFF_X1 + PLACED ( 744000 120000 ) N ;
++- ff_2_1 DFF_X1 + PLACED ( 752000 120000 ) N ;
++- ff_2_2 DFF_X1 + PLACED ( 760000 120000 ) N ;
++- ff_2_3 DFF_X1 + PLACED ( 768000 120000 ) N ;
++- ff_2_4 DFF_X1 + PLACED ( 744000 125600 ) N ;
++- ff_2_5 DFF_X1 + PLACED ( 752000 125600 ) N ;
++- ff_2_6 DFF_X1 + PLACED ( 760000 125600 ) N ;
++- ff_2_7 DFF_X1 + PLACED ( 768000 125600 ) N ;
++- inst_3 array_tile + FIXED ( 1020000 120000 ) N ;
++- ff_3_0 DFF_X1 + PLACED ( 1044000 120000 ) N ;
++- ff_3_1 DFF_X1 + PLACED ( 1052000 120000 ) N ;
++- ff_3_2 DFF_X1 + PLACED ( 1060000 120000 ) N ;
++- ff_3_3 DFF_X1 + PLACED ( 1068000 120000 ) N ;
++- ff_3_4 DFF_X1 + PLACED ( 1044000 125600 ) N ;
++- ff_3_5 DFF_X1 + PLACED ( 1052000 125600 ) N ;
++- ff_3_6 DFF_X1 + PLACED ( 1060000 125600 ) N ;
++- ff_3_7 DFF_X1 + PLACED ( 1068000 125600 ) N ;
++- inst_4 array_tile + FIXED ( 120000 520000 ) N ;
++- ff_4_0 DFF_X1 + PLACED ( 144000 520000 ) N ;
++- ff_4_1 DFF_X1 + PLACED ( 152000 520000 ) N ;
++- ff_4_2 DFF_X1 + PLACED ( 160000 520000 ) N ;
++- ff_4_3 DFF_X1 + PLACED ( 168000 520000 ) N ;
++- ff_4_4 DFF_X1 + PLACED ( 144000 525600 ) N ;
++- ff_4_5 DFF_X1 + PLACED ( 152000 525600 ) N ;
++- ff_4_6 DFF_X1 + PLACED ( 160000 525600 ) N ;
++- ff_4_7 DFF_X1 + PLACED ( 168000 525600 ) N ;
++- inst_5 array_tile + FIXED ( 420000 520000 ) N ;
++- ff_5_0 DFF_X1 + PLACED ( 444000 520000 ) N ;
++- ff_5_1 DFF_X1 + PLACED ( 452000 520000 ) N ;
++- ff_5_2 DFF_X1 + PLACED ( 460000 520000 ) N ;
++- ff_5_3 DFF_X1 + PLACED ( 468000 520000 ) N ;
++- ff_5_4 DFF_X1 + PLACED ( 444000 525600 ) N ;
++- ff_5_5 DFF_X1 + PLACED ( 452000 525600 ) N ;
++- ff_5_6 DFF_X1 + PLACED ( 460000 525600 ) N ;
++- ff_5_7 DFF_X1 + PLACED ( 468000 525600 ) N ;
++- inst_6 array_tile + FIXED ( 720000 520000 ) N ;
++- ff_6_0 DFF_X1 + PLACED ( 744000 520000 ) N ;
++- ff_6_1 DFF_X1 + PLACED ( 752000 520000 ) N ;
++- ff_6_2 DFF_X1 + PLACED ( 760000 520000 ) N ;
++- ff_6_3 DFF_X1 + PLACED ( 768000 520000 ) N ;
++- ff_6_4 DFF_X1 + PLACED ( 744000 525600 ) N ;
++- ff_6_5 DFF_X1 + PLACED ( 752000 525600 ) N ;
++- ff_6_6 DFF_X1 + PLACED ( 760000 525600 ) N ;
++- ff_6_7 DFF_X1 + PLACED ( 768000 525600 ) N ;
++- inst_7 array_tile + FIXED ( 1020000 520000 ) N ;
++- ff_7_0 DFF_X1 + PLACED ( 1044000 520000 ) N ;
++- ff_7_1 DFF_X1 + PLACED ( 1052000 520000 ) N ;
++- ff_7_2 DFF_X1 + PLACED ( 1060000 520000 ) N ;
++- ff_7_3 DFF_X1 + PLACED ( 1068000 520000 ) N ;
++- ff_7_4 DFF_X1 + PLACED ( 1044000 525600 ) N ;
++- ff_7_5 DFF_X1 + PLACED ( 1052000 525600 ) N ;
++- ff_7_6 DFF_X1 + PLACED ( 1060000 525600 ) N ;
++- ff_7_7 DFF_X1 + PLACED ( 1068000 525600 ) N ;
++- inst_8 array_tile + FIXED ( 120000 920000 ) N ;
++- ff_8_0 DFF_X1 + PLACED ( 144000 920000 ) N ;
++- ff_8_1 DFF_X1 + PLACED ( 152000 920000 ) N ;
++- ff_8_2 DFF_X1 + PLACED ( 160000 920000 ) N ;
++- ff_8_3 DFF_X1 + PLACED ( 168000 920000 ) N ;
++- ff_8_4 DFF_X1 + PLACED ( 144000 925600 ) N ;
++- ff_8_5 DFF_X1 + PLACED ( 152000 925600 ) N ;
++- ff_8_6 DFF_X1 + PLACED ( 160000 925600 ) N ;
++- ff_8_7 DFF_X1 + PLACED ( 168000 925600 ) N ;
++- inst_9 array_tile + FIXED ( 420000 920000 ) N ;
++- ff_9_0 DFF_X1 + PLACED ( 444000 920000 ) N ;
++- ff_9_1 DFF_X1 + PLACED ( 452000 920000 ) N ;
++- ff_9_2 DFF_X1 + PLACED ( 460000 920000 ) N ;
++- ff_9_3 DFF_X1 + PLACED ( 468000 920000 ) N ;
++- ff_9_4 DFF_X1 + PLACED ( 444000 925600 ) N ;
++- ff_9_5 DFF_X1 + PLACED ( 452000 925600 ) N ;
++- ff_9_6 DFF_X1 + PLACED ( 460000 925600 ) N ;
++- ff_9_7 DFF_X1 + PLACED ( 468000 925600 ) N ;
++- inst_10 array_tile + FIXED ( 720000 920000 ) N ;
++- ff_10_0 DFF_X1 + PLACED ( 744000 920000 ) N ;
++- ff_10_1 DFF_X1 + PLACED ( 752000 920000 ) N ;
++- ff_10_2 DFF_X1 + PLACED ( 760000 920000 ) N ;
++- ff_10_3 DFF_X1 + PLACED ( 768000 920000 ) N ;
++- ff_10_4 DFF_X1 + PLACED ( 744000 925600 ) N ;
++- ff_10_5 DFF_X1 + PLACED ( 752000 925600 ) N ;
++- ff_10_6 DFF_X1 + PLACED ( 760000 925600 ) N ;
++- ff_10_7 DFF_X1 + PLACED ( 768000 925600 ) N ;
++- inst_11 array_tile + FIXED ( 1020000 920000 ) N ;
++- ff_11_0 DFF_X1 + PLACED ( 1044000 920000 ) N ;
++- ff_11_1 DFF_X1 + PLACED ( 1052000 920000 ) N ;
++- ff_11_2 DFF_X1 + PLACED ( 1060000 920000 ) N ;
++- ff_11_3 DFF_X1 + PLACED ( 1068000 920000 ) N ;
++- ff_11_4 DFF_X1 + PLACED ( 1044000 925600 ) N ;
++- ff_11_5 DFF_X1 + PLACED ( 1052000 925600 ) N ;
++- ff_11_6 DFF_X1 + PLACED ( 1060000 925600 ) N ;
++- ff_11_7 DFF_X1 + PLACED ( 1068000 925600 ) N ;
++- big macro_skew_big + FIXED ( 480000 200000 ) N ;
++END COMPONENTS
++PINS 1 ;
++- clk + NET clk + DIRECTION INPUT + USE SIGNAL
++  + LAYER metal6 ( -140 -140 ) ( 140 140 ) + PLACED ( 600000 0 ) N ;
++END PINS
++NETS 1 ;
++- clk ( PIN clk ) ( inst_0 clk ) ( ff_0_0 CK ) ( ff_0_1 CK ) ( ff_0_2 CK ) ( ff_0_3 CK ) ( ff_0_4 CK ) ( ff_0_5 CK ) ( ff_0_6 CK ) ( ff_0_7 CK ) ( inst_1 clk ) ( ff_1_0 CK ) ( ff_1_1 CK ) ( ff_1_2 CK ) ( ff_1_3 CK ) ( ff_1_4 CK ) ( ff_1_5 CK ) ( ff_1_6 CK ) ( ff_1_7 CK ) ( inst_2 clk ) ( ff_2_0 CK ) ( ff_2_1 CK ) ( ff_2_2 CK ) ( ff_2_3 CK ) ( ff_2_4 CK ) ( ff_2_5 CK ) ( ff_2_6 CK ) ( ff_2_7 CK ) ( inst_3 clk ) ( ff_3_0 CK ) ( ff_3_1 CK ) ( ff_3_2 CK ) ( ff_3_3 CK ) ( ff_3_4 CK ) ( ff_3_5 CK ) ( ff_3_6 CK ) ( ff_3_7 CK ) ( inst_4 clk ) ( ff_4_0 CK ) ( ff_4_1 CK ) ( ff_4_2 CK ) ( ff_4_3 CK ) ( ff_4_4 CK ) ( ff_4_5 CK ) ( ff_4_6 CK ) ( ff_4_7 CK ) ( inst_5 clk ) ( ff_5_0 CK ) ( ff_5_1 CK ) ( ff_5_2 CK ) ( ff_5_3 CK ) ( ff_5_4 CK ) ( ff_5_5 CK ) ( ff_5_6 CK ) ( ff_5_7 CK ) ( inst_6 clk ) ( ff_6_0 CK ) ( ff_6_1 CK ) ( ff_6_2 CK ) ( ff_6_3 CK ) ( ff_6_4 CK ) ( ff_6_5 CK ) ( ff_6_6 CK ) ( ff_6_7 CK ) ( inst_7 clk ) ( ff_7_0 CK ) ( ff_7_1 CK ) ( ff_7_2 CK ) ( ff_7_3 CK ) ( ff_7_4 CK ) ( ff_7_5 CK ) ( ff_7_6 CK ) ( ff_7_7 CK ) ( inst_8 clk ) ( ff_8_0 CK ) ( ff_8_1 CK ) ( ff_8_2 CK ) ( ff_8_3 CK ) ( ff_8_4 CK ) ( ff_8_5 CK ) ( ff_8_6 CK ) ( ff_8_7 CK ) ( inst_9 clk ) ( ff_9_0 CK ) ( ff_9_1 CK ) ( ff_9_2 CK ) ( ff_9_3 CK ) ( ff_9_4 CK ) ( ff_9_5 CK ) ( ff_9_6 CK ) ( ff_9_7 CK ) ( inst_10 clk ) ( ff_10_0 CK ) ( ff_10_1 CK ) ( ff_10_2 CK ) ( ff_10_3 CK ) ( ff_10_4 CK ) ( ff_10_5 CK ) ( ff_10_6 CK ) ( ff_10_7 CK ) ( inst_11 clk ) ( ff_11_0 CK ) ( ff_11_1 CK ) ( ff_11_2 CK ) ( ff_11_3 CK ) ( ff_11_4 CK ) ( ff_11_5 CK ) ( ff_11_6 CK ) ( ff_11_7 CK ) + USE CLOCK ;
++END NETS
++END DESIGN
+diff --git a/openroad/cts/test/macro_skew.ok b/openroad/cts/test/macro_skew.ok
+new file mode 100644
+index 0000000000..2e2125ada9
+--- /dev/null
++++ b/openroad/cts/test/macro_skew.ok
+@@ -0,0 +1,91 @@
++[INFO ODB-0227] LEF file: Nangate45/Nangate45.lef, created 22 layers, 27 vias, 135 library cells
++[INFO ODB-0227] LEF file: array_tile_ins_delay.lef, created 1 library cells
++[INFO ODB-0227] LEF file: macro_skew_big.lef, created 1 library cells
++[INFO ODB-0128] Design: macro_skew
++[INFO ODB-0130]     Created 1 pins.
++[INFO ODB-0131]     Created 109 components and 636 component-terminals.
++[INFO ODB-0133]     Created 1 nets and 108 connections.
++[INFO CTS-0050] Root buffer is CLKBUF_X3.
++[INFO CTS-0051] Sink buffer is CLKBUF_X3.
++[INFO CTS-0052] The following clock buffers will be used for CTS:
++                    CLKBUF_X3
++[INFO CTS-0049] Characterization buffer is CLKBUF_X3.
++[INFO CTS-0007] Net "clk" found for clock "core".
++[INFO CTS-0011]  Clock net "clk" for macros has 12 sinks.
++[INFO CTS-0011]  Clock net "clk_regs" for registers has 96 sinks.
++[INFO CTS-0008] TritonCTS found 2 clock nets.
++[INFO CTS-0097] Characterization used 1 buffer(s) types.
++[INFO CTS-0201] 13 blockages from hard placement blockages and placed macros will be used.
++[INFO CTS-0027] Generating H-Tree topology for net clk.
++[INFO CTS-0028]  Total number of sinks: 12.
++[INFO CTS-0029]  Macro  sinks will be clustered in groups of up to 4 and with maximum cluster diameter of 50.0 um.
++[INFO CTS-0030]  Number of static layers: 0.
++[INFO CTS-0020]  Wire segment unit: 14000  dbu (7 um).
++[INFO CTS-0204] A clustering solution was found from clustering size of 4 and clustering diameter of 50.
++[INFO CTS-0205] Better solution may be possible if either -sink_clustering_size, -sink_clustering_max_diameter, or both options are omitted to enable automatic clustering.
++[INFO CTS-0019]  Total number of sinks after clustering: 12.
++[INFO CTS-0024]  Normalized sink region: [(8.5715, 9.99993), (72.8572, 67.1428)].
++[INFO CTS-0025]     Width:  64.2857.
++[INFO CTS-0026]     Height: 57.1429.
++ Level 1
++    Direction: Horizontal
++    Sinks per sub-region: 6
++    Sub-region size: 32.1429 X 57.1429
++[INFO CTS-0034]     Segment length (rounded): 16.
++[INFO CTS-0038]  Stop criterion found. Sink region hpwl is smaller than max wirelength (692.813 um) and max number of sinks is 15.
++[INFO CTS-0035]  Number of sinks covered: 12.
++[INFO CTS-0201] 13 blockages from hard placement blockages and placed macros will be used.
++[INFO CTS-0027] Generating H-Tree topology for net clk_regs.
++[INFO CTS-0028]  Total number of sinks: 96.
++[INFO CTS-0090]  Sinks will be clustered based on buffer max cap.
++[INFO CTS-0030]  Number of static layers: 0.
++[INFO CTS-0020]  Wire segment unit: 14000  dbu (7 um).
++[INFO CTS-0023]  Original sink region: [(147230, 121230), (1071230, 926830)].
++[INFO CTS-0024]  Normalized sink region: [(10.5164, 8.65929), (76.5164, 66.2021)].
++[INFO CTS-0025]     Width:  66.0000.
++[INFO CTS-0026]     Height: 57.5429.
++ Level 1
++    Direction: Horizontal
++    Sinks per sub-region: 48
++    Sub-region size: 33.0000 X 57.5429
++[INFO CTS-0034]     Segment length (rounded): 16.
++ Level 2
++    Direction: Vertical
++    Sinks per sub-region: 24
++    Sub-region size: 33.0000 X 28.7714
++[INFO CTS-0034]     Segment length (rounded): 14.
++ Level 3
++    Direction: Horizontal
++    Sinks per sub-region: 12
++    Sub-region size: 16.5000 X 28.7714
++[INFO CTS-0034]     Segment length (rounded): 8.
++[INFO CTS-0038]  Stop criterion found. Sink region hpwl is smaller than max wirelength (692.813 um) and max number of sinks is 15.
++[INFO CTS-0035]  Number of sinks covered: 96.
++[INFO CTS-0018]     Created 15 clock buffers.
++[INFO CTS-0012]     Minimum number of buffers in the clock path: 3.
++[INFO CTS-0013]     Maximum number of buffers in the clock path: 3.
++[INFO CTS-0015]     Created 15 clock nets.
++[INFO CTS-0016]     Fanout distribution for the current clock = 1:12, 6:2..
++[INFO CTS-0017]     Max level of the clock tree: 1.
++[INFO CTS-0018]     Created 13 clock buffers.
++[INFO CTS-0012]     Minimum number of buffers in the clock path: 3.
++[INFO CTS-0013]     Maximum number of buffers in the clock path: 3.
++[INFO CTS-0015]     Created 13 clock nets.
++[INFO CTS-0016]     Fanout distribution for the current clock = 12:8..
++[INFO CTS-0017]     Max level of the clock tree: 3.
++[INFO CTS-0098] Clock net "clk"
++[INFO CTS-0099]  Sinks 12
++[INFO CTS-0100]  Leaf buffers 12
++[INFO CTS-0101]  Average sink wire length 607.08 um
++[INFO CTS-0102]  Path depth 3 - 3
++[INFO CTS-0207]  Dummy loads inserted 0
++[INFO CTS-0098] Clock net "clk_regs"
++[INFO CTS-0099]  Sinks 96
++[INFO CTS-0100]  Leaf buffers 0
++[INFO CTS-0101]  Average sink wire length 409.40 um
++[INFO CTS-0102]  Path depth 3 - 3
++[INFO CTS-0207]  Dummy loads inserted 0
++[INFO CTS-0033] Balancing latency for clock core
++[INFO CTS-0036]  inserted 1 delay buffers
++[INFO CTS-0037] Total number of delay buffers: 1
++No clock net drives two macros: 1
+diff --git a/openroad/cts/test/macro_skew.tcl b/openroad/cts/test/macro_skew.tcl
+new file mode 100644
+index 0000000000..2c77f8701d
+--- /dev/null
++++ b/openroad/cts/test/macro_skew.tcl
+@@ -0,0 +1,46 @@
++# Twelve small macros 150 um apart, each beside registers of its own, and
++# one 120 um block with no clock. The block once set the macro clustering
++# diameter to twice its side, 240 um, so one leaf buffer drove up to four
++# macros across the die over a net nothing balances. Clustered within
++# the 50 um default, no clock net drives two macros. The result is
++# printed as booleans so the golden survives STA changes.
++source "helpers.tcl"
++
++source Nangate45/Nangate45.vars
++read_liberty Nangate45/Nangate45_typ.lib
++read_liberty array_tile_ins_delay.lib
++read_lef Nangate45/Nangate45.lef
++read_lef array_tile_ins_delay.lef
++read_lef macro_skew_big.lef
++read_def macro_skew.def
++
++source Nangate45/Nangate45.rc
++source $layer_rc_file
++set_wire_rc -signal -layer $wire_rc_layer
++set_wire_rc -clock -layer $wire_rc_layer_clk
++
++create_clock -name core -period 5 clk
++
++set_cts_config -root_buf CLKBUF_X3 -buf_list CLKBUF_X3
++
++clock_tree_synthesis -sink_clustering_enable
++
++set_propagated_clock [all_clocks]
++estimate_parasitics -placement
++
++set shared 0
++foreach inst [[ord::get_db_block] getInsts] {
++  if { [[$inst getMaster] getName] ne "array_tile" } {
++    continue
++  }
++  set macros 0
++  foreach iterm [[[$inst findITerm clk] getNet] getITerms] {
++    if { [[[$iterm getInst] getMaster] isBlock] } {
++      incr macros
++    }
++  }
++  if { $macros > 1 } {
++    incr shared
++  }
++}
++puts "No clock net drives two macros: [expr { $shared == 0 }]"
+diff --git a/openroad/cts/test/macro_skew_big.lef b/openroad/cts/test/macro_skew_big.lef
+new file mode 100644
+index 0000000000..7f569f307d
+--- /dev/null
++++ b/openroad/cts/test/macro_skew_big.lef
+@@ -0,0 +1,11 @@
++VERSION 5.8 ;
++BUSBITCHARS "[]" ;
++DIVIDERCHAR "/" ;
++
++MACRO macro_skew_big
++  CLASS BLOCK ;
++  ORIGIN 0 0 ;
++  SIZE 120 BY 120 ;
++END macro_skew_big
++
++END LIBRARY
+-- 
+2.53.0
+

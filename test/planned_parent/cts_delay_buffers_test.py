@@ -10,11 +10,13 @@ miniature showed the same at its own scale, 7 delay buffers.
 
 With the blocks abstracted at cts the abstract's clock pin is one buffer
 input and its insertion delay is a real tree's, and balancing to it
-costs at most one buffer: the macro tree arrives about 11 ps after the
-register tree, less than one buffer's delay. Whether CTS pads that
-residual with one buffer or leaves it is a rounding decision that
-differs between machines on the same placement, so the test allows
-either. -no_insertion_delay is now a choice rather than a bypass. The
+costs a buffer or two per block: each block is balanced on its own
+(OpenROAD patch 0263), its residual against the registers padded on its
+own branch, 8 delay buffers for the five macro sinks, which land within
+-1.5 to +16 ps of the registers' median. How many buffers a residual
+takes is a rounding decision that differs between machines on the same
+placement, so the test allows two a block; what it rules out is padding
+the registers. -no_insertion_delay is now a choice rather than a bypass. The
 numbers are printed so the ratio is on record when the parent's are read.
 """
 
@@ -56,13 +58,12 @@ class DelayBuffersTest(unittest.TestCase):
             "the four blocks and FileM, the generated macro the plan does not"
             " name, are the macro clock's sinks",
         )
-        # 1 on the first plan; 2 on the gcell-aligned one, whose blocks'
-        # trees differ more (51 to 68 ps of insertion delay)
+        # each block balanced on its own: 8 for the five macro sinks
         self.assertLessEqual(
             base["delay_buffers"],
-            2,
+            2 * base["macro_sinks"],
             "the blocks' insertion delay is a buffered tree's: a buffer or"
-            " two of residual to pad",
+            " two of residual to pad per block",
         )
         self.assertIn("-no_insertion_delay", nid["cts_args"])
         self.assertEqual(

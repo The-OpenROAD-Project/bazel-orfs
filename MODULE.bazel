@@ -287,6 +287,14 @@ archive_override(
         # cts_latency_offset_test. Not upstreamed; retires at a //:bump
         # onto an OpenROAD with a per-sink latency target in CTS.
         "//patches:0240-openroad-cts-latency-offset.patch",
+        # 0263: CTS clusters macros within the macro clustering diameter
+        # (50 um unless set), not twice the largest macro's side, and the
+        # latency balancer balances each macro on its own, never a macro
+        # tree's average. A flat tile with one large block had its SRAMs
+        # clustered across the die and clocked tens to hundreds of ps from
+        # the registers they talk to. test/cts_macro_skew. Not upstreamed;
+        # retires at a //:bump onto an OpenROAD that has it.
+        "//patches:0263-openroad-cts-macro-skew.patch",
         # 0242: global_placement -clusters_file: named groups of cells
         # (instance-name prefixes) pulled toward their centroid or an
         # anchor, weight x the mean wirelength gradient at one RMS radius,

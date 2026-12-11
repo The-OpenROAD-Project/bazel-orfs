@@ -1,0 +1,75 @@
+# Where CTS clocks an SRAM against the registers it talks to: sixteen
+# small FakeRAMs and one large one spread over a 500 um die
+# (cts_macro_skew.v, macro_place.tcl), clocked together by CTS
+# (macro_skew_test.py).
+load("@rules_python//python:defs.bzl", "py_test")
+load("//:openroad.bzl", "orfs_flow", "orfs_run")
+
+FAKERAMS = [
+    "fakeram7_256x34",
+    "fakeram7_2048x39",
+]
+
+ARGUMENTS = {
+    "CORE_AREA": "2 2 498 498",
+    "DIE_AREA": "0 0 500 500",
+    "FILL_CELLS": "",
+    "GLOBAL_PLACEMENT_ARGS": "-overflow 0.2",
+    "GND_NETS_VOLTAGES": "",
+    "GPL_ROUTABILITY_DRIVEN": "0",
+    "GPL_TIMING_DRIVEN": "0",
+    # spread the registers over the die, as in a flat tile, rather
+    # than packed into one corner of it
+    "PLACE_DENSITY": "0.10",
+    "PWR_NETS_VOLTAGES": "",
+    "SKIP_CTS_REPAIR_TIMING": "1",
+    "SKIP_FLOORPLAN_REPAIR_TIMING": "1",
+    "SKIP_INCREMENTAL_REPAIR": "1",
+    "SKIP_REPORT_METRICS": "1",
+    "TAPCELL_TCL": "",
+}
+
+SOURCES = {
+    "ADDITIONAL_LEFS": ["@orfs//flow:platforms/asap7/lef/%s.lef" % m for m in FAKERAMS],
+    "ADDITIONAL_LIBS": ["@orfs//flow:platforms/asap7/lib/NLDM/%s.lib" % m for m in FAKERAMS],
+    "MACRO_PLACEMENT_TCL": [":macro_place.tcl"],
+    "SDC_FILE": [":constraints.sdc"],
+}
+
+orfs_flow(
+    name = "cts_macro_skew",
+    arguments = ARGUMENTS,
+    last_stage = "cts",
+    sources = SOURCES,
+    tags = ["manual"],
+    verilog_files = [
+        "cts_macro_skew.v",
+        "fakeram_blackbox.v",
+    ],
+)
+
+# Each macro's clock pin arrival after CTS, the registers' mean and the
+# hold violations at macro inputs (macro_clocks.tcl).
+orfs_run(
+    name = "macro_clocks",
+    src = ":cts_macro_skew_cts",
+    outs = ["macro_clocks.json"],
+    arguments = ARGUMENTS,
+    script = ":macro_clocks.tcl",
+    sources = SOURCES,
+    tags = ["manual"],
+    user_arguments = {
+        "OUTPUT_JSON": "$(location macro_clocks.json)",
+    },
+)
+
+py_test(
+    name = "macro_skew_test",
+    size = "small",
+    srcs = ["macro_skew_test.py"],
+    args = ["$(rootpath :macro_clocks.json)"],
+    data = [":macro_clocks.json"],
+    main = "macro_skew_test.py",
+    tags = ["manual"],
+    visibility = ["//test:__pkg__"],
+)
