@@ -887,6 +887,51 @@ http_archive(
     urls = ["https://github.com/YosysHQ/picorv32/archive/87c89acc18994c8cf9a2311e871818e87d304568.tar.gz"],
 )
 
+# CVA6 (//test/cva6), from upstream openhwfoundation/cva6 at 742dc82, the
+# last commit of the old master branch, and the submodules that commit
+# records: cv-hpdcache at core/cache_subsystem/hpdcache and cvfpu at
+# core/cvfpu, with cvfpu's own fpu_div_sqrt_mvp at src/fpu_div_sqrt_mvp.
+# GitHub's archives leave submodules empty, so each is its own archive at
+# the recorded commit. Licences at these commits: CVA6 Solderpad 0.51
+# (LICENSE; files carry SHL-0.51 or SHL-2.0 headers), cv-hpdcache
+# Solderpad 2.1, cvfpu Solderpad 0.51 (its T-Head divider vendor trees
+# Apache 2.0, README.license.md), fpu_div_sqrt_mvp Solderpad 0.51.
+http_archive(
+    name = "cva6",
+    build_file = "//test/cva6:cva6.BUILD.bazel",
+    dev_dependency = True,
+    sha256 = "b1b95f86ca26cc870c1cd18fe198b914223e3b0d9bf634142527015a208024cd",
+    strip_prefix = "cva6-742dc82a0c706e0a3bfb98b709fd3ee06d50d12a",
+    urls = ["https://github.com/openhwfoundation/cva6/archive/742dc82a0c706e0a3bfb98b709fd3ee06d50d12a.tar.gz"],
+)
+
+http_archive(
+    name = "cv_hpdcache",
+    build_file = "//test/cva6:cv_hpdcache.BUILD.bazel",
+    dev_dependency = True,
+    sha256 = "8ca2bd8813369e978191e8c3d9b8dfc69bb667c8c07081c1305d80bffc17a27f",
+    strip_prefix = "cv-hpdcache-e8f072e117ed3282950d4d1e975f462b173f0de0",
+    urls = ["https://github.com/openhwgroup/cv-hpdcache/archive/e8f072e117ed3282950d4d1e975f462b173f0de0.tar.gz"],
+)
+
+http_archive(
+    name = "cvfpu",
+    build_file = "//test/cva6:cvfpu.BUILD.bazel",
+    dev_dependency = True,
+    sha256 = "77758277604baca1feac62014e2d2df3772025180b3a817a5b1a89c78b7710a5",
+    strip_prefix = "cvfpu-3eb6afeab2cb33f7d8689222955d0171aeb3a801",
+    urls = ["https://github.com/openhwgroup/cvfpu/archive/3eb6afeab2cb33f7d8689222955d0171aeb3a801.tar.gz"],
+)
+
+http_archive(
+    name = "fpu_div_sqrt_mvp",
+    build_file = "//test/cva6:fpu_div_sqrt_mvp.BUILD.bazel",
+    dev_dependency = True,
+    sha256 = "2647be453d3dbb7315d7018235ab64b9178ed387c3ff0d2f48d106bac6ab2ece",
+    strip_prefix = "fpu_div_sqrt_mvp-86e1f558b3c95e91577c41b2fc452c86b04e85ac",
+    urls = ["https://github.com/pulp-platform/fpu_div_sqrt_mvp/archive/86e1f558b3c95e91577c41b2fc452c86b04e85ac.tar.gz"],
+)
+
 # The study's own designs (//test/coremark_joule/designs): a third
 # orfs_designs() instance, so the three cores get the same generated flow
 # targets and the same auto_floorplan derivation that every ORFS design

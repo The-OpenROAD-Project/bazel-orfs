@@ -1,0 +1,125 @@
+{
+  "version": 1,
+  "platform": "asap7",
+  "memories": [
+    {
+      "name": "hpdcache_sram_1rw",
+      "rows": 64,
+      "bits": 28,
+      "addr_w": 6,
+      "read_ports": 0,
+      "write_ports": 0,
+      "rw_ports": 1,
+      "mask_lanes": 0,
+      "pins": [
+        {
+          "name": "clk",
+          "direction": "input",
+          "width": 1,
+          "port_id": "RW0",
+          "function": "clk"
+        },
+        {
+          "name": "cs",
+          "direction": "input",
+          "width": 1,
+          "port_id": "RW0",
+          "function": "en"
+        },
+        {
+          "name": "we",
+          "direction": "input",
+          "width": 1,
+          "port_id": "RW0",
+          "function": "wmode"
+        },
+        {
+          "name": "addr",
+          "direction": "input",
+          "width": 6,
+          "port_id": "RW0",
+          "function": "addr"
+        },
+        {
+          "name": "wdata",
+          "direction": "input",
+          "width": 28,
+          "port_id": "RW0",
+          "function": "data_in"
+        },
+        {
+          "name": "rdata",
+          "direction": "output",
+          "width": 28,
+          "port_id": "RW0",
+          "function": "data_out"
+        }
+      ],
+      "idiomatic": true,
+      "reason": "the D-cache directory: cv-hpdcache's behavioural single-port RAM (macros/behav), one read-write port; its rst_n is not read"
+    },
+    {
+      "name": "hpdcache_sram_wbyteenable_1rw",
+      "rows": 128,
+      "bits": 64,
+      "addr_w": 7,
+      "read_ports": 0,
+      "write_ports": 0,
+      "rw_ports": 1,
+      "mask_lanes": 8,
+      "pins": [
+        {
+          "name": "clk",
+          "direction": "input",
+          "width": 1,
+          "port_id": "RW0",
+          "function": "clk"
+        },
+        {
+          "name": "cs",
+          "direction": "input",
+          "width": 1,
+          "port_id": "RW0",
+          "function": "en"
+        },
+        {
+          "name": "we",
+          "direction": "input",
+          "width": 1,
+          "port_id": "RW0",
+          "function": "wmode"
+        },
+        {
+          "name": "addr",
+          "direction": "input",
+          "width": 7,
+          "port_id": "RW0",
+          "function": "addr"
+        },
+        {
+          "name": "wdata",
+          "direction": "input",
+          "width": 64,
+          "port_id": "RW0",
+          "function": "data_in"
+        },
+        {
+          "name": "wbyteenable",
+          "direction": "input",
+          "width": 8,
+          "port_id": "RW0",
+          "function": "mask"
+        },
+        {
+          "name": "rdata",
+          "direction": "output",
+          "width": 64,
+          "port_id": "RW0",
+          "function": "data_out"
+        }
+      ],
+      "idiomatic": true,
+      "reason": "the D-cache data: cv-hpdcache's behavioural single-port RAM with byte enables (macros/behav), one read-write port; its rst_n is not read"
+    }
+  ]
+}

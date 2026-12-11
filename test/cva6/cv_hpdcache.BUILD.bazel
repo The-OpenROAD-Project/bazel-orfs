@@ -1,0 +1,11 @@
+# Overlay for @cv_hpdcache: upstream openhwgroup/cv-hpdcache at the
+# commit CVA6 records for core/cache_subsystem/hpdcache, unmodified.
+package(default_visibility = ["//visibility:public"])
+
+exports_files(glob(["rtl/**/*.sv"]) + ["rtl/hpdcache.Flist"])
+
+# Included, never compiled: staged for VERILOG_INCLUDE_DIRS.
+filegroup(
+    name = "headers",
+    srcs = glob(["rtl/**/*.svh"]),
+)

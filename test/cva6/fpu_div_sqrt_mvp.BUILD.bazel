@@ -1,0 +1,5 @@
+# Overlay for @fpu_div_sqrt_mvp: upstream pulp-platform/fpu_div_sqrt_mvp
+# at the commit cvfpu records for src/fpu_div_sqrt_mvp, unmodified.
+package(default_visibility = ["//visibility:public"])
+
+exports_files(glob(["hdl/*.sv"]))

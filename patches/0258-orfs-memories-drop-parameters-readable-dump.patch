@@ -1,0 +1,67 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=C3=98yvind=20Harboe?= <oyvind.harboe@zylin.com>
+Date: Fri, 11 Dec 2026 12:00:00 +0100
+Subject: [PATCH] memories: read a black box's parameters from the readable
+ dump
+
+auto_memories_drop_parameters found the parameters of a blackboxed memory
+module's instances by matching `parameter \<name>` in yosys's dump.
+dump's default form is now replayable RTLIL, which names an interned
+identifier by its handle (`parameter $pub@15444 7`), so nothing matched,
+nothing was dropped, and OpenROAD's Verilog reader stopped on the
+parameterized instance in 1_2_yosys.v (STA-0171), two steps after the
+cause. cv-hpdcache's RAMs (hpdcache_sram_1rw #(ADDR_SIZE, DATA_SIZE,
+NDATA)) hit it.
+
+Read the names from `dump -readable`, and stop where the problem is made
+when any parameter line is left on an instance.
+---
+ flow/scripts/memories/drop_parameters.tcl | 29 +++++++++++++++++------
+ 1 file changed, 22 insertions(+), 7 deletions(-)
+
+diff --git a/flow/scripts/memories/drop_parameters.tcl b/flow/scripts/memories/drop_parameters.tcl
+index 1dbe2c81b..14c3a522a 100644
+--- a/flow/scripts/memories/drop_parameters.tcl
++++ b/flow/scripts/memories/drop_parameters.tcl
+@@ -5,16 +5,31 @@
+ # macro (STA-0171). The macro is the module at the widths detection
+ # sized it: drop the parameters from its instances. Run after the
+ # sources are read; `names` is the blackboxes.txt list.
++#
++# `dump -readable`: dump's default form is replayable RTLIL, which names
++# an interned identifier by its handle (`parameter $pub@15444 7`), so the
++# names are read from the readable form.
++proc auto_memories_cell_parameters { m } {
++  set dump [tee -q -s result.string dump -readable t:$m]
++  set params {}
++  foreach {- name} [regexp -all -inline -- {parameter \\(\S+)} $dump] {
++    lappend params $name
++  }
++  # once per name: dump lists it once per instance
++  return [lsort -unique $params]
++}
++
+ proc auto_memories_drop_parameters { names } {
+   foreach m $names {
+-    set dump [tee -q -s result.string dump t:$m]
+-    set params {}
+-    foreach {- name} [regexp -all -inline -- {parameter \\(\S+)} $dump] {
+-      lappend params $name
+-    }
+-    # once per name: dump lists it once per instance
+-    foreach name [lsort -unique $params] {
++    foreach name [auto_memories_cell_parameters $m] {
+       setparam -unset $name t:$m
+     }
++    # Any parameter line left, whatever form its name takes: a dump
++    # the regexp above does not read would otherwise drop nothing, and
++    # the netlist would stop OpenROAD's reader two steps later.
++    set dump [tee -q -s result.string dump t:$m]
++    if { [regexp -line -- {^\s*parameter } $dump] } {
++      error "AUTO_MEMORIES: instances of $m keep their parameters"
++    }
+   }
+ }
+-- 
+2.53.0
+

@@ -1,0 +1,8 @@
+# Overlay for @cvfpu: upstream openhwgroup/cvfpu at the commit CVA6
+# records for core/cvfpu, unmodified.
+package(default_visibility = ["//visibility:public"])
+
+exports_files(glob([
+    "src/**/*.sv",
+    "vendor/**/*.v",
+]))

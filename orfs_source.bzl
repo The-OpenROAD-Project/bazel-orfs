@@ -179,6 +179,14 @@ ORFS_PATCHES = [
     # boundary groups; hold after. test/reg2reg_first. Not upstreamed;
     # retires at a bump onto an ORFS that carries it.
     Label("//patches:0255-orfs-setup-repair-reg2reg-first.patch"),
+    # 0258: AUTO_MEMORIES dropped no parameters from a blackboxed memory
+    # module's instances: yosys's dump now names an interned identifier
+    # by its handle, so the parameter names are read from `dump
+    # -readable`, and a parameter left on an instance stops canonicalize
+    # (it stopped OpenROAD's Verilog reader, STA-0171, two steps later;
+    # cv-hpdcache's RAMs, test/cva6). Not upstreamed; retires at a bump
+    # onto an ORFS that carries it.
+    Label("//patches:0258-orfs-memories-drop-parameters-readable-dump.patch"),
 ]
 
 # Generate the BUILD file for any design directory that has a config.mk

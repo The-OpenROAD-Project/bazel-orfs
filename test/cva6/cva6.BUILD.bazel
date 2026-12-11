@@ -1,0 +1,27 @@
+# Overlay for @cva6: upstream openhwfoundation/cva6, unmodified.
+#
+# Only what the core needs is exposed: core/, common/ and the vendored
+# pulp-platform trees. The order the flow reads the files in is
+# upstream's own synthesis order (//test/cva6:flist.bzl), so nothing
+# here orders anything.
+package(default_visibility = ["//visibility:public"])
+
+DIRS = [
+    "common/",
+    "core/",
+    "vendor/pulp-platform/",
+]
+
+exports_files(glob(
+    [d + "**/*.sv" for d in DIRS] + [d + "**/*.v" for d in DIRS],
+    allow_empty = True,
+) + [
+    "core/Flist.cva6",
+    "pd/synth/Makefile",
+ ])
+
+# Included, never compiled: staged for VERILOG_INCLUDE_DIRS.
+filegroup(
+    name = "headers",
+    srcs = glob([d + "**/*.svh" for d in DIRS]),
+)

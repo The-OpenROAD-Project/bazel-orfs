@@ -1,0 +1,95 @@
+# CVA6 cv32a60x on ASAP7, from upstream at a pinned commit.
+#
+# The RTL is upstream's (MODULE.bazel: @cva6, @cv_hpdcache, @cvfpu,
+# @fpu_div_sqrt_mvp), read in the order upstream's own synthesis recipe
+# reads it (flist.bzl).
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_python//python:defs.bzl", "py_binary", "py_library", "py_test")
+load("//:openroad.bzl", "orfs_flow")
+load(":flist.bzl", "CVA6_VERILOG_FILES")
+
+package(default_visibility = ["//visibility:private"])
+
+# Where VERILOG_INCLUDE_DIRS points: the +incdir+ lines of Flist.cva6 and
+# hpdcache.Flist, as sandbox paths of the archives. An include directory
+# inside an archive has no package to name by label; CVA6_HEADERS stages
+# the files.
+INCLUDE_DIRS = [
+    "external/+http_archive+cva6/core/include",
+    "external/+http_archive+cva6/vendor/pulp-platform/common_cells/include",
+    "external/+http_archive+cva6/vendor/pulp-platform/common_cells/src",
+    "external/+http_archive+cva6/vendor/pulp-platform/axi/include",
+    "external/+http_archive+cva6/common/local/util",
+    "external/+http_archive+cv_hpdcache/rtl/src/utils/ecc",
+    "external/+http_archive+cv_hpdcache/rtl/include",
+]
+
+orfs_flow(
+    name = "cva6",
+    arguments = {
+        # ASAP7's typical corner (the platform's TC: TT libraries, 0.70 V)
+        # and its regular threshold voltage alone.
+        "CORNER": "TC",
+        "ASAP7_USE_VT": "RVT",
+        # Upstream's synthesis recipe reads every file with this define.
+        "VERILOG_DEFINES": "-D HPDCACHE_ASSERT_OFF",
+        "VERILOG_INCLUDE_DIRS": " ".join(INCLUDE_DIRS),
+        # The caches' RAMs become FakeRAM macros, made from the RAM models
+        # the RTL instantiates.
+        "AUTO_MEMORIES": "1",
+        "CORE_UTILIZATION": "54",
+    },
+    sources = {
+        # AUTO_MEMORIES converts a memory that is a module and nothing
+        # else; cv-hpdcache's RAM models register their read data under
+        # the chip select, so they are named here with their pins.
+        "ADDITIONAL_MEMORIES": [":cva6.memories"],
+        "SDC_FILE": [":constraints.sdc"],
+    },
+    tags = ["manual"],
+    user_sources = {
+        "CVA6_HEADERS": [
+            "@cva6//:headers",
+            "@cv_hpdcache//:headers",
+        ],
+    },
+    verilog_files = CVA6_VERILOG_FILES,
+)
+
+py_library(
+    name = "flist_lib",
+    srcs = ["flist.py"],
+    imports = ["."],
+)
+
+py_binary(
+    name = "flist",
+    srcs = ["flist.py"],
+    deps = [":flist_lib"],
+)
+
+write_file(
+    name = "flist_bzl_txt",
+    out = "flist_bzl.txt",
+    content = CVA6_VERILOG_FILES,
+)
+
+py_test(
+    name = "flist_test",
+    size = "small",
+    srcs = ["flist_test.py"],
+    args = [
+        "$(rlocationpath @cva6//:core/Flist.cva6)",
+        "$(rlocationpath @cv_hpdcache//:rtl/hpdcache.Flist)",
+        "$(rlocationpath :flist_bzl_txt)",
+    ],
+    data = [
+        ":flist_bzl_txt",
+        "@cv_hpdcache//:rtl/hpdcache.Flist",
+        "@cva6//:core/Flist.cva6",
+    ],
+    deps = [
+        ":flist_lib",
+        "@rules_python//python/runfiles",
+    ],
+)
