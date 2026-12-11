@@ -1,0 +1,664 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=C3=98yvind=20Harboe?= <oyvind.harboe@zylin.com>
+Date: Fri, 11 Dec 2026 16:07:39 +0100
+Subject: [PATCH] dpl: diamond search in constant time a point, same sites
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The diamond search pops grid points nearest first, ties in push order,
+and pushes every in-bounds neighbor of a popped point it has not pushed
+before, whether or not the cell fits there. It kept the pushed points in
+an unordered_set and the queue in a binary heap: a hash and a heap
+operation for each of the thousands of points a cell displaced a few
+microns into a full region tries.
+
+When the center is in bounds, a point nearer than the one being popped
+was popped before it, so:
+
+- the pushed points of each row form one interval about the center's
+  column, and the rows with any form one range about the center's row:
+  an interval a row (DiamondVisited) answers what the set did;
+- a point is pushed at its popped neighbor's distance plus one step (a
+  site width across, a row height up or down), so the points pushed with
+  one step size arrive in (distance, sequence) order: a FIFO per step
+  size, popped by the least head (DiamondQueue), gives the heap's order.
+
+A center out of bounds (a group cell placed outside its group) keeps the
+set and the heap. checkPixels also reads the pixels before the region
+tree and the cell's site: nearly every site the search tries in a full
+region fails on its first pixel.
+
+The search visits the same points in the same order and returns the same
+site, so placements do not change. diamond_search_test checks the pop
+order against the set and the heap over 200 random boxes and centers,
+rows of two heights.
+
+Not upstreamed. Carried in bazel-orfs; retires at a //:bump onto an
+OpenROAD that has it.
+
+Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
+---
+ openroad/dpl/BUILD                       |   2 +
+ openroad/dpl/src/DiamondSearch.cpp       | 100 ++++++++++++++
+ openroad/dpl/src/DiamondSearch.h         |  91 +++++++++++++
+ openroad/dpl/src/LegalSiteFinder.cpp     | 140 +++++++++++++-------
+ openroad/dpl/test/BUILD                  |  11 ++
+ openroad/dpl/test/diamond_search_test.cc | 160 +++++++++++++++++++++++
+ 6 files changed, 454 insertions(+), 50 deletions(-)
+ create mode 100644 openroad/dpl/src/DiamondSearch.cpp
+ create mode 100644 openroad/dpl/src/DiamondSearch.h
+ create mode 100644 openroad/dpl/test/diamond_search_test.cc
+
+diff --git a/openroad/dpl/BUILD b/openroad/dpl/BUILD
+index 2d1d9b7130..5778417b19 100644
+--- a/openroad/dpl/BUILD
++++ b/openroad/dpl/BUILD
+@@ -17,6 +17,7 @@ cc_library(
+     srcs = [
+         "src/CheckPlacement.cpp",
+         "src/DecapPlacement.cpp",
++        "src/DiamondSearch.cpp",
+         "src/FillerPlacement.cpp",
+         "src/LegalSiteFinder.cpp",
+         "src/LegalSiteFinder.h",
+@@ -77,6 +78,7 @@ cc_library(
+     hdrs = [
+         "include/dpl/Opendp.h",
+         "include/dpl/OptMirror.h",
++        "src/DiamondSearch.h",
+         "src/graphics/DplObserver.h",
+         "src/infrastructure/Coordinates.h",
+         "src/infrastructure/Grid.h",
+diff --git a/openroad/dpl/src/DiamondSearch.cpp b/openroad/dpl/src/DiamondSearch.cpp
+new file mode 100644
+index 0000000000..e7b54ed5ef
+--- /dev/null
++++ b/openroad/dpl/src/DiamondSearch.cpp
+@@ -0,0 +1,100 @@
++// SPDX-License-Identifier: BSD-3-Clause
++// Copyright (c) 2026, The OpenROAD Authors
++
++#include "DiamondSearch.h"
++
++#include <algorithm>
++#include <cstddef>
++#include <tuple>
++#include <vector>
++
++#include "infrastructure/Coordinates.h"
++
++namespace dpl {
++
++DiamondVisited::DiamondVisited(const GridPt center) : center_(center)
++{
++  insert(center);
++}
++
++std::vector<DiamondVisited::Interval>& DiamondVisited::rows(const GridY y,
++                                                            size_t& index)
++{
++  const int offset = y.v - center_.y.v;
++  if (offset >= 0) {
++    index = offset;
++    return up_;
++  }
++  index = -offset - 1;
++  return down_;
++}
++
++const DiamondVisited::Interval* DiamondVisited::findRow(const GridY y) const
++{
++  const int offset = y.v - center_.y.v;
++  const std::vector<Interval>& rows = offset >= 0 ? up_ : down_;
++  const size_t index = offset >= 0 ? offset : -offset - 1;
++  return index < rows.size() ? &rows[index] : nullptr;
++}
++
++bool DiamondVisited::contains(const GridPt& p) const
++{
++  const Interval* row = findRow(p.y);
++  return row != nullptr && p.x >= row->lo && p.x <= row->hi;
++}
++
++void DiamondVisited::insert(const GridPt& p)
++{
++  size_t index;
++  std::vector<Interval>& rows = this->rows(p.y, index);
++  if (index == rows.size()) {
++    // The next row out.
++    rows.push_back({p.x, p.x});
++    return;
++  }
++  Interval& row = rows[index];
++  // A neighbor of the interval, on one side or the other.
++  if (p.x == row.lo - 1) {
++    row.lo = p.x;
++  } else {
++    row.hi = p.x;
++  }
++}
++
++void DiamondQueue::push(const int distance, const int sequence, const GridPt& p)
++{
++  const int step = distance - last_distance_;
++  auto fifo = std::ranges::find(fifos_, step, &Fifo::step);
++  if (fifo == fifos_.end()) {
++    fifos_.push_back({.step = step});
++    fifo = fifos_.end() - 1;
++  }
++  fifo->entries.push_back({.distance = distance, .sequence = sequence, .p = p});
++  size_++;
++}
++
++GridPt DiamondQueue::pop()
++{
++  Fifo* least = nullptr;
++  for (Fifo& fifo : fifos_) {
++    if (fifo.head == fifo.entries.size()) {
++      continue;
++    }
++    const Entry& head = fifo.entries[fifo.head];
++    if (least == nullptr) {
++      least = &fifo;
++      continue;
++    }
++    const Entry& least_head = least->entries[least->head];
++    if (std::tie(head.distance, head.sequence)
++        < std::tie(least_head.distance, least_head.sequence)) {
++      least = &fifo;
++    }
++  }
++  const Entry& entry = least->entries[least->head++];
++  last_distance_ = entry.distance;
++  size_--;
++  return entry.p;
++}
++
++}  // namespace dpl
+diff --git a/openroad/dpl/src/DiamondSearch.h b/openroad/dpl/src/DiamondSearch.h
+new file mode 100644
+index 0000000000..9186c301a3
+--- /dev/null
++++ b/openroad/dpl/src/DiamondSearch.h
+@@ -0,0 +1,91 @@
++// SPDX-License-Identifier: BSD-3-Clause
++// Copyright (c) 2026, The OpenROAD Authors
++
++#pragma once
++
++#include <cstddef>
++#include <vector>
++
++#include "infrastructure/Coordinates.h"
++
++namespace dpl {
++
++// The two containers of LegalSiteFinder::diamondSearch. The search pops
++// grid points in order of their distance from the center, ties in the
++// order they were pushed, and pushes every in-bounds neighbor of a popped
++// point that was never pushed, whether or not the cell fits there. So
++// when the center is in bounds, a point at a smaller distance than the
++// one being popped was popped before it (a monotone staircase from the
++// center reaches it through nearer points, all in bounds), and a pushed
++// neighbor is always farther than the point that pushed it.
++
++// The points pushed so far. With the center in bounds, the pushed points
++// of each row form one interval containing the center's column (the
++// popped points of a row are the nearer ones, an interval about the
++// center, and the pushed ones add a point at either end and the popped
++// intervals of the rows above and below), and the rows with any form one
++// range containing the center's row. One interval a row then answers
++// exactly what a set of the points does, in constant time. Only for a
++// center in bounds; LegalSiteFinder::diamondSearch keeps a set and a
++// binary heap for a group cell placed outside its group.
++class DiamondVisited
++{
++ public:
++  explicit DiamondVisited(GridPt center);
++
++  bool contains(const GridPt& p) const;
++  // p must not be contained.
++  void insert(const GridPt& p);
++
++ private:
++  struct Interval
++  {
++    GridX lo;
++    GridX hi;
++  };
++
++  // Rows center.y, center.y + 1, ... in up_; center.y - 1, center.y - 2,
++  // ... in down_.
++  std::vector<Interval>& rows(GridY y, size_t& index);
++  const Interval* findRow(GridY y) const;
++
++  const GridPt center_;
++  std::vector<Interval> up_;
++  std::vector<Interval> down_;
++};
++
++// The points pushed and not yet popped, popped by (distance, sequence).
++// A point is pushed right after its neighbor was popped, at that
++// neighbor's distance plus one step: a site width across, a row height up
++// or down. Points pop in distance order, so the points pushed with one
++// step size arrive in (distance, sequence) order already, and a FIFO per
++// step size, the pop taking the least of their heads, gives the binary
++// heap's order in constant time. A grid has a site width and one row
++// height, or a few for mixed-height rows.
++class DiamondQueue
++{
++ public:
++  void push(int distance, int sequence, const GridPt& p);
++  bool empty() const { return size_ == 0; }
++  GridPt pop();
++
++ private:
++  struct Entry
++  {
++    int distance;
++    int sequence;
++    GridPt p;
++  };
++  struct Fifo
++  {
++    int step;
++    std::vector<Entry> entries;
++    size_t head = 0;
++  };
++
++  std::vector<Fifo> fifos_;
++  int last_distance_ = 0;
++  size_t size_ = 0;
++};
++
++}  // namespace dpl
+diff --git a/openroad/dpl/src/LegalSiteFinder.cpp b/openroad/dpl/src/LegalSiteFinder.cpp
+index 6cab8c6ccb..05b3d3a1a3 100644
+--- a/openroad/dpl/src/LegalSiteFinder.cpp
++++ b/openroad/dpl/src/LegalSiteFinder.cpp
+@@ -12,6 +12,7 @@
+ #include <unordered_set>
+ #include <vector>
+ 
++#include "DiamondSearch.h"
+ #include "PlacementDRC.h"
+ #include "boost/geometry/geometry.hpp"
+ #include "boost/geometry/index/predicates.hpp"
+@@ -50,6 +51,41 @@ LegalSiteFinder::LegalSiteFinder(utl::Logger* logger,
+ {
+ }
+ 
++namespace {
++
++// Points by (distance, sequence) in a binary heap, for any push order.
++class HeapQueue
++{
++ public:
++  void push(const int distance, const int sequence, const GridPt& p)
++  {
++    heap_.push({.manhattan_distance = distance, .p = p, .sequence = sequence});
++  }
++  bool empty() const { return heap_.empty(); }
++  GridPt pop()
++  {
++    const GridPt p = heap_.top().p;
++    heap_.pop();
++    return p;
++  }
++
++ private:
++  struct Entry
++  {
++    int manhattan_distance;
++    GridPt p;
++    int sequence;
++    bool operator>(const Entry& other) const
++    {
++      return std::tie(manhattan_distance, sequence)
++             > std::tie(other.manhattan_distance, other.sequence);
++    }
++  };
++  std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> heap_;
++};
++
++}  // namespace
++
+ PixelPt LegalSiteFinder::diamondSearch(const Node* cell,
+                                        const GridX x,
+                                        const GridY y) const
+@@ -95,63 +131,58 @@ PixelPt LegalSiteFinder::diamondSearch(const Node* cell,
+              y_min,
+              y_max - 1);
+ 
+-  struct PQ_entry
+-  {
+-    int manhattan_distance;
+-    GridPt p;
+-    int sequence;
+-    bool operator>(const PQ_entry& other) const
+-    {
+-      return std::tie(manhattan_distance, sequence)
+-             > std::tie(other.manhattan_distance, other.sequence);
+-    }
+-  };
+-  std::priority_queue<PQ_entry, std::vector<PQ_entry>, std::greater<PQ_entry>>
+-      positionsHeap;
+-  std::unordered_set<GridPt> visited;
+-  int sequence = 0;
+   const GridPt center{x, y};
+-  positionsHeap.push(
+-      {.manhattan_distance = 0, .p = center, .sequence = sequence++});
+-  visited.insert(center);
+-
+   const std::vector<GridPt> neighbors = {
+       {GridX(-1), GridY(0)},
+       {GridX(1), GridY(0)},
+       {GridX(0), GridY(-1)},
+       {GridX(0), GridY(1)},
+   };
+-  while (!positionsHeap.empty()) {
+-    const GridPt nearest = positionsHeap.top().p;
+-    positionsHeap.pop();
+-
+-    if (canBePlaced(cell, nearest.x, nearest.y)) {
+-      return PixelPt(
+-          grid_->gridPixel(nearest.x, nearest.y), nearest.x, nearest.y);
+-    }
+-
+-    // Put neighbors in the queue
+-    for (const GridPt& offset : neighbors) {
+-      const GridPt neighbor = {nearest.x + offset.x, nearest.y + offset.y};
+-      // Check if it was already put in the queue
+-      if (visited.contains(neighbor)) {
+-        continue;
+-      }
+-      // Check limits
+-      if (neighbor.x < x_min || neighbor.x > x_max || neighbor.y < y_min
+-          || neighbor.y > y_max) {
+-        continue;
++  // Pops the nearest point first, ties in push order; pushes every
++  // in-bounds neighbor of a popped point not pushed before.
++  auto search = [&](auto& visited, auto& queue) {
++    int sequence = 0;
++    queue.push(0, sequence++, center);
++    while (!queue.empty()) {
++      const GridPt nearest = queue.pop();
++
++      if (canBePlaced(cell, nearest.x, nearest.y)) {
++        return PixelPt(
++            grid_->gridPixel(nearest.x, nearest.y), nearest.x, nearest.y);
+       }
+ 
+-      visited.insert(neighbor);
+-      positionsHeap.push({
+-          .manhattan_distance = calcDist(center, neighbor),
+-          .p = neighbor,
+-          .sequence = sequence++,
+-      });
++      // Put neighbors in the queue
++      for (const GridPt& offset : neighbors) {
++        const GridPt neighbor = {nearest.x + offset.x, nearest.y + offset.y};
++        // Check if it was already put in the queue
++        if (visited.contains(neighbor)) {
++          continue;
++        }
++        // Check limits
++        if (neighbor.x < x_min || neighbor.x > x_max || neighbor.y < y_min
++            || neighbor.y > y_max) {
++          continue;
++        }
++
++        visited.insert(neighbor);
++        queue.push(calcDist(center, neighbor), sequence++, neighbor);
++      }
+     }
++    return PixelPt();
++  };
++
++  if (center.x >= x_min && center.x <= x_max && center.y >= y_min
++      && center.y <= y_max) {
++    DiamondVisited visited(center);
++    DiamondQueue queue;
++    return search(visited, queue);
+   }
+-  return PixelPt();
++  // A group cell placed outside its group: the points are not reached
++  // nearest first, which DiamondVisited and DiamondQueue rely on.
++  HeapQueue queue;
++  std::unordered_set<GridPt> visited;
++  visited.insert(center);
++  return search(visited, queue);
+ }
+ 
+ int LegalSiteFinder::calcDist(const GridPt p0, const GridPt p1) const
+@@ -239,11 +270,11 @@ bool LegalSiteFinder::checkPixels(const Node* cell,
+   if (x_end > grid_->getRowSiteCount()) {
+     return false;
+   }
+-  if (!checkRegionOverlap(cell, x, y, x_end, y_end)) {
+-    return false;
+-  }
+ 
+-  odb::dbSite* site = cell->getSite();
++  // The pixels before the region tree and the cell's site: in a full
++  // region nearly every site the diamond search tries fails on its first
++  // pixel.
++  odb::dbSite* site = nullptr;
+   for (GridY y1 = y; y1 < y_end; y1++) {
+     const bool first_row = (y1 == y);
+     for (GridX x1 = x; x1 < x_end; x1++) {
+@@ -251,6 +282,9 @@ bool LegalSiteFinder::checkPixels(const Node* cell,
+       if (pixel == nullptr || pixel->cell || !pixel->is_valid) {
+         return false;
+       }
++      if (site == nullptr) {
++        site = cell->getSite();
++      }
+       const Group* pixel_group = grid_->pixelGroup(pixel);
+       if ((cell->inGroup() && pixel_group != cell->getGroup())
+           || (!cell->inGroup() && pixel_group != nullptr)
+@@ -259,6 +293,12 @@ bool LegalSiteFinder::checkPixels(const Node* cell,
+       }
+     }
+   }
++  if (!checkRegionOverlap(cell, x, y, x_end, y_end)) {
++    return false;
++  }
++  if (site == nullptr) {
++    site = cell->getSite();
++  }
+ 
+   if (limits_.disallow_one_site_gaps) {
+     // here we need to check for abutting first, if there is an abutting
+diff --git a/openroad/dpl/test/BUILD b/openroad/dpl/test/BUILD
+index 1bc9f3bfcc..ce00fa7bdf 100644
+--- a/openroad/dpl/test/BUILD
++++ b/openroad/dpl/test/BUILD
+@@ -378,6 +378,17 @@ cc_test(
+     ],
+ )
+ 
++cc_test(
++    name = "diamond_search_test",
++    srcs = ["diamond_search_test.cc"],
++    visibility = ["//visibility:public"],
++    deps = [
++        "//openroad/dpl:dpl_impl",
++        "@googletest//:gtest",
++        "@googletest//:gtest_main",
++    ],
++)
++
+ man_tcl_check_test(
+     name = "dpl_man_tcl_check",
+     module = "dpl",
+diff --git a/openroad/dpl/test/diamond_search_test.cc b/openroad/dpl/test/diamond_search_test.cc
+new file mode 100644
+index 0000000000..f18a5cf4ec
+--- /dev/null
++++ b/openroad/dpl/test/diamond_search_test.cc
+@@ -0,0 +1,160 @@
++// SPDX-License-Identifier: BSD-3-Clause
++// Copyright (c) 2026, The OpenROAD Authors
++
++// DiamondVisited and DiamondQueue against the set and binary heap they
++// replace in LegalSiteFinder::diamondSearch: every point, in the same
++// order, for centers anywhere in a box, rows of two heights.
++
++#include <cstdlib>
++#include <functional>
++#include <queue>
++#include <random>
++#include <tuple>
++#include <unordered_set>
++#include <vector>
++
++#include "DiamondSearch.h"
++#include "gtest/gtest.h"
++#include "infrastructure/Coordinates.h"
++
++namespace dpl {
++namespace {
++
++struct Box
++{
++  GridX x_min;
++  GridX x_max;
++  GridY y_min;
++  GridY y_max;
++};
++
++// The search loop with no site ever legal: every point of the box, in
++// pop order.
++template <typename Visited, typename Queue>
++std::vector<GridPt> popOrder(Visited& visited,
++                             Queue& queue,
++                             const GridPt center,
++                             const Box& box,
++                             const std::function<int(GridPt)>& dist)
++{
++  const std::vector<GridPt> neighbors = {
++      {GridX(-1), GridY(0)},
++      {GridX(1), GridY(0)},
++      {GridX(0), GridY(-1)},
++      {GridX(0), GridY(1)},
++  };
++  std::vector<GridPt> order;
++  int sequence = 0;
++  queue.push(0, sequence++, center);
++  while (!queue.empty()) {
++    const GridPt nearest = queue.pop();
++    order.push_back(nearest);
++    for (const GridPt& offset : neighbors) {
++      const GridPt neighbor = {nearest.x + offset.x, nearest.y + offset.y};
++      if (visited.contains(neighbor)) {
++        continue;
++      }
++      if (neighbor.x < box.x_min || neighbor.x > box.x_max
++          || neighbor.y < box.y_min || neighbor.y > box.y_max) {
++        continue;
++      }
++      visited.insert(neighbor);
++      queue.push(dist(neighbor), sequence++, neighbor);
++    }
++  }
++  return order;
++}
++
++class SetVisited
++{
++ public:
++  explicit SetVisited(const GridPt center) { points_.insert(center); }
++  bool contains(const GridPt& p) const { return points_.contains(p); }
++  void insert(const GridPt& p) { points_.insert(p); }
++
++ private:
++  std::unordered_set<GridPt> points_;
++};
++
++class HeapQueue
++{
++ public:
++  void push(const int distance, const int sequence, const GridPt& p)
++  {
++    heap_.push({distance, sequence, p});
++  }
++  bool empty() const { return heap_.empty(); }
++  GridPt pop()
++  {
++    const GridPt p = heap_.top().p;
++    heap_.pop();
++    return p;
++  }
++
++ private:
++  struct Entry
++  {
++    int distance;
++    int sequence;
++    GridPt p;
++    bool operator>(const Entry& other) const
++    {
++      return std::tie(distance, sequence)
++             > std::tie(other.distance, other.sequence);
++    }
++  };
++  std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> heap_;
++};
++
++TEST(DiamondSearch, SameOrderAsSetAndHeap)
++{
++  constexpr int kSiteWidth = 54;
++  constexpr int kRowCount = 40;
++  // Rows of two heights, as in a hybrid-row design.
++  std::vector<int> row_y(kRowCount + 2);
++  for (int row = 1; row < row_y.size(); row++) {
++    row_y[row] = row_y[row - 1] + ((row % 3 == 0) ? 405 : 270);
++  }
++  std::mt19937 rng(42);
++  for (int trial = 0; trial < 200; trial++) {
++    std::uniform_int_distribution<int> x_dist(0, 60);
++    std::uniform_int_distribution<int> y_dist(0, kRowCount);
++    int x0 = x_dist(rng);
++    int x1 = x_dist(rng);
++    int y0 = y_dist(rng);
++    int y1 = y_dist(rng);
++    const Box box{GridX(std::min(x0, x1)),
++                  GridX(std::max(x0, x1)),
++                  GridY(std::min(y0, y1)),
++                  GridY(std::max(y0, y1))};
++    const GridPt center{GridX(std::uniform_int_distribution<int>(
++                            box.x_min.v, box.x_max.v)(rng)),
++                        GridY(std::uniform_int_distribution<int>(
++                            box.y_min.v, box.y_max.v)(rng))};
++    auto dist = [&](const GridPt p) {
++      return std::abs(p.x.v - center.x.v) * kSiteWidth
++             + std::abs(row_y[p.y.v] - row_y[center.y.v]);
++    };
++
++    SetVisited set_visited(center);
++    HeapQueue heap;
++    const std::vector<GridPt> expected
++        = popOrder(set_visited, heap, center, box, dist);
++
++    DiamondVisited visited(center);
++    DiamondQueue queue;
++    const std::vector<GridPt> order
++        = popOrder(visited, queue, center, box, dist);
++
++    ASSERT_EQ(order.size(), expected.size());
++    EXPECT_EQ(
++        order.size(),
++        (box.x_max.v - box.x_min.v + 1) * (box.y_max.v - box.y_min.v + 1));
++    for (size_t i = 0; i < order.size(); i++) {
++      ASSERT_EQ(order[i], expected[i]) << "trial " << trial << " pop " << i;
++    }
++  }
++}
++
++}  // namespace
++}  // namespace dpl
+-- 
+2.53.0
+
