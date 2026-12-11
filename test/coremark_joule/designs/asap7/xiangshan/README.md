@@ -677,7 +677,7 @@ cache's L0 SRAM read into an L0 entry register. Global placement ran
 routability-driven (2,596 iterations) and timing-driven, the latter only
 twice. CTS took 11.7 h: hold repair, where each repaired hold endpoint
 asks for the setup worst slack, which re-runs the arrival search over
-the whole tile, and 3.9 h of legalization after it (the section on
+the whole tile, and 3.6 h of legalization after it (the section on
 `XSTile_flat_c75` below has the rest).
 
 `XSTile_flat_kit`, the same macro positions uncompacted on the planned
@@ -864,16 +864,34 @@ violating endpoint 12,089 s (3.4 h, half the stage), the four other
 groups 865 s together, the `vt_swap`/reroute pass 999 s over the five
 groups. Every step reads the SDC again: the nine reads the log shows
 between macro placement and global route took 223 to 241 s each, 35
-minutes together (CTS's is not in the printed log).
+minutes together, and CTS's another 223 s.
 
-Inside CTS: the two legalizations took 889 s and 13,963 s (3.9 h), the
-second after hold repair inserted 262,650 hold buffers
-(`4_1_cts.json`). Three stack samples taken while the stage ran were
-all in hold repair, `RepairHold::repairEndHold` asking `Sta::worstSlack`
-for the setup worst slack, which was running `Search::findAllArrivals`
-over the tile. The split of the remaining 7.6 h between the clock tree,
-setup repair and hold repair was not measured: the stage's log is
-larger than Bazel prints.
+Inside CTS, from its `4_1_cts.log` (each command's "Took" line, the
+tools' runtime messages in brackets; `kpi.json`, `cts_phases`):
+
+| step | wall-clock | what it did |
+|---|---:|---|
+| `read_sdc` | 223 s | |
+| `clock_tree_synthesis` | 2,309 s (CTS-0500) | the tree, 877 latency-balancing delay buffers |
+| `detailed_placement` | 895 s (DPL-0500 889 s) | 8,439,412 cells, 1,046,441 moves, displacement 1,044,640.5 um total, 235.9 um max, utilization 78.2 % |
+| `estimate_parasitics` | 58 s | |
+| `repair_timing`, setup | 1,092 s (RSZ-0505) | 171 buffers inserted, 32 removed, 7,559 instances resized; worst setup slack -5,537 to -5,382 ps, 198,015 to 180,695 violating endpoints; not every violation repaired (RSZ-0062) |
+| `repair_timing`, hold | 22,899 s, 6.4 h (RSZ-0506) | 94,624 endpoints with hold violations at the start (RSZ-0046); worst hold slack -1,089.5 to -1,016.5 ps, hold TNS -18.2 to -4.9 million ps; 262,650 hold buffers, 828 instances resized; not every violation repaired (RSZ-0066) |
+| `detailed_placement` | 13,137 s, 3.6 h (DPL-0500 13,074 s) | 8,702,201 cells, 391,331 moves, displacement 2,855,825.2 um total, 166.5 um max, utilization 79.0 % |
+| `check_placement` | 146 s | |
+| `estimate_parasitics` | 610 s | |
+| `read_db`, `write_sdc`, `write_db` | 30 s | |
+| the rest, untimed (start-up, reading the libraries) | 658 s | |
+| **total** | **42,057 s, 11:40:57** | 98.6 GB peak |
+
+Hold repair and the legalization of its buffers take 10.0 h of the
+11.7 h. The hold violations at the start of hold repair, about 1 ns, are
+far larger than any data path's own hold problem and match the clock
+tree's 1,046 ps spread of insertion delay over the sinks (the clock tree
+at global route, below): they come from clock skew. Three stack samples
+taken while the stage ran were all in hold repair,
+`RepairHold::repairEndHold` asking `Sta::worstSlack` for the setup worst
+slack, which was running `Search::findAllArrivals` over the tile.
 
 ### Placement, clock tree and route
 
@@ -1064,7 +1082,7 @@ not the design, set the result or the time:
   tile on the other dies and the flat synthesis. All three stack
   samples were hold repair asking for the setup worst slack and the
   timer finding all arrivals again; the legalization after it took
-  3.9 h for 262,650 buffers.
+  3.6 h for 262,650 buffers.
 - **rtl_macro_placer returns success on an illegal placement**
   (OpenROAD#12680): at 0.60 with one level of physical hierarchy and no
   minimum channel, 5 macros 6 nm past the core and two SRAMs overlapping
@@ -1435,7 +1453,6 @@ more. The tools named are that server's.
 | Where global route's first-pass overflow sits when density cannot explain it, and what global placement's routability estimate said there: `XSTile_flat` overflows by 103,766 with 10.1 % of the routing resource used, `XSTile_flat_kit` by 155,675 at 18.3 %; final routability congestion is recorded for `XSTile_flat_c75` only | every flat run but `XSTile_flat_c75` (its congestion map is above) | load the grt ODB, `tcl` with `gui::dump_heatmap Routing` to a CSV, and plot it; `gpl__routability__congestion` from the place stage's metrics |
 | Pictures: the clock tree, the worst path | every flat run; `save_image -web` ignores its display options, so it cannot single out a net or a path | load the ODB, `gui` for the web viewer's link, and look; `bazelisk run ...:XSTile_flat_c75_grt -- gui_grt` |
 | The register files' `.lib` read arcs, clock to read data | the nine register files | `bazelisk build //test/coremark_joule/designs/asap7/xiangshan:<RegFile>_generate_abstract`, then the `timing()` groups from `clock` to the read data pins in `results/asap7/<RegFile>/base/<RegFile>_typ.lib` |
-| The split of CTS's 11.7 h between the tree, setup repair and hold repair | `XSTile_flat_c75` | `bazelisk run //:dirty -- start //test/coremark_joule/designs/asap7/xiangshan:XSTile_flat_c75 cts`, `make do-cts`, and the whole `4_1_cts.log` |
 | Why the flat synthesis routes 395 ps slower | `XSTile_flat_c75_flatten` | load both ODBs, `worst_paths` and `floor_wire` on each |
 | The netlist after global route as Verilog; parasitics as SPEF | every flat run | load the ODB, `tcl` with `write_verilog`; no SPEF without an extraction, which no flow here runs |
 | Equivalence of the synthesised or placed tile with the RTL | every run | nothing here: no LEC of the whole tile has been run (`test/lec` holds the kepler-formal rule, used at module size) |
