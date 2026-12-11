@@ -306,6 +306,16 @@ archive_override(
         # (gui_<stage>, the odb-debug daemon). Not upstreamed; retires at
         # a //:bump onto an OpenROAD whose Bazel build makes Qt optional.
         "//patches:0251-openroad-no-qt.patch",
+        # 0264: the diamond search kept the points it had queued in a hash
+        # set and the queue in a binary heap; it now keeps an interval a
+        # row and a FIFO per step size, which give the same points in the
+        # same order (the search pops nearest first), so placements do not
+        # change. Legalizing hold-repair buffers 6 um deep into a full
+        # region, as XSTile's second CTS legalization does (3.6 h): 35 s
+        # to 10 s on cmj_ibex. checkPixels also reads the pixels before
+        # the region tree. test/dpl_diamond_search. Not upstreamed;
+        # retires at a //:bump onto an OpenROAD that has it.
+        "//patches:0264-openroad-dpl-diamond-search-fifo.patch",
         # 0265: repair_timing -verbose printed a hold repair row every 10
         # endpoints, and each row's worst hold slack rebuilt OpenSTA's
         # worst-slack queue from every endpoint once hold repair (worst

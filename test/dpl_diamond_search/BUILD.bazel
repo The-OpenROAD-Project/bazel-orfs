@@ -1,0 +1,9 @@
+# Carried patch 0264's own test, from OpenROAD's tree: the diamond
+# search's interval-a-row visited set and FIFO-per-step queue pop every
+# point in the order the hash set and binary heap they replace did, over
+# random boxes, centers and rows of two heights. Fails when the order
+# differs, which would move placements.
+test_suite(
+    name = "dpl_diamond_search",
+    tests = ["@openroad//openroad/dpl/test:diamond_search_test"],
+)
