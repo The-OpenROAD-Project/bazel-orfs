@@ -210,10 +210,15 @@ install_tree() {
     # The flow's python wrapper (pythonwrapper/python.py) drops
     # RUNFILES_DIR before it runs a tool, so a python that OpenROAD
     # starts (ORFS's erase_non_stage_variables) finds its runfiles beside
-    # its stub, as in a Bazel .runfiles tree: the tree's root.
-    if [ -e "$dst/_main/pythonwrapper/python3" ]; then
-        ln -sfn ../.. "$dst/_main/pythonwrapper/python3.runfiles"
-    fi
+    # its stub, as in a Bazel .runfiles tree: the tree's root. The stub
+    # is in bazel-orfs's repository: _main here, bazel-orfs+ in a
+    # workspace that depends on bazel-orfs.
+    local py
+    for py in "$dst"/*/pythonwrapper/python3; do
+        if [ -e "$py" ]; then
+            ln -sfn ../.. "$py.runfiles"
+        fi
+    done
     # The manifest's make wrapper runs the stage; ours records the run.
     mv -f "$dst/make" "$dst/make.stage"
     cat >"$dst/make" <<'EOF'
