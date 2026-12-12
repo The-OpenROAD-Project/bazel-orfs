@@ -136,6 +136,15 @@ check "another repository's file is installed from the output base" \
 check "the python wrapper finds its runfiles at the tree's root without RUNFILES_DIR" \
     '[ "$(readlink "$WS/tmp/test/lb2/_main/pythonwrapper/python3.runfiles")" = ../.. ]'
 
+# a workspace that depends on bazel-orfs: the wrapper is in bazel-orfs+
+mkdir -p "$R/execroot/bazel-out/bin/external/bazel-orfs+/pythonwrapper"
+printf '#!/bin/sh\n' >"$R/execroot/bazel-out/bin/external/bazel-orfs+/pythonwrapper/python3"
+printf 'bazel-out/bin/make\tmake\ttool\nbazel-out/bin/external/bazel-orfs+/pythonwrapper/python3\tbazel-orfs+/pythonwrapper/python3\ttool\n' \
+    >"$R/execroot/bazel-out/bin/lb_deps_manifest.txt"
+STUB_ROOT="$R" run start //test:lb4 place
+check "the python wrapper of a workspace that depends on bazel-orfs finds its runfiles" \
+    '[ "$(readlink "$WS/tmp/test/lb4/bazel-orfs+/pythonwrapper/python3.runfiles")" = ../.. ]'
+
 # next after a stage run by hand: its log is in the tree but not in Bazel's
 # output tree, as Bazel never ran that stage; next keeps the tree's copy and
 # does not ask Bazel to build the stages before it
