@@ -151,9 +151,18 @@ if { $crossings == 0 } {
   # -to only: a -from makes OpenSTA search every arrival again, filtered,
   # on one thread, for each of the many periods the headroom tools ask
   # for. The worst path to a crossing endpoint is the crossing path or a
-  # worse one, so the period can only read high.
+  # worse one, so the period can only read high. hr_r2r scopes the
+  # measurements' worst ends, hr_r2r_slacks the period.
   proc hr_r2r {} {
     return [list -to $::hr_scope_to]
+  }
+  proc hr_r2r_slacks {} {
+    set slacks {}
+    foreach pe [find_timing_paths {*}[hr_r2r] -endpoint_path_count 1 \
+        -group_path_count [sta::endpoint_count] -unique_paths_to_endpoint] {
+      lappend slacks [get_property $pe slack]
+    }
+    return $slacks
   }
   set t0 [clock seconds]
   set pd [hr_period]

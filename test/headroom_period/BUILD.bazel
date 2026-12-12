@@ -1,0 +1,34 @@
+# hr_period (tools/odb_debug/headroom.tcl) finds the register-to-register
+# slacks without a -from of every register, which made OpenSTA search
+# every arrival a second time; it must answer what that search answered,
+# also where an input port's path hides a register's.
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+LEFS = [
+    "@orfs//flow:platforms/asap7/lef/asap7_tech_1x_201209.lef",
+    "@orfs//flow:platforms/asap7/lef/asap7sc7p5t_28_R_1x_220121a.lef",
+]
+
+LIBS = [
+    "@orfs//flow:platforms/asap7/lib/NLDM/asap7sc7p5t_SEQ_RVT_TT_nldm_220123.lib",
+    "@orfs//flow:platforms/asap7/lib/NLDM/asap7sc7p5t_SIMPLE_RVT_TT_nldm_211120.lib.gz",
+]
+
+sh_test(
+    name = "headroom_period_test",
+    size = "small",
+    srcs = ["headroom_period_test.sh"],
+    args = [
+        "$(rootpath //test:openroad_exec)",
+        "$(rootpath //tools/odb_debug:headroom.tcl)",
+        "$(rootpath period.tcl)",
+        "$(rootpath top.v)",
+        str(len(LEFS)),
+    ] + ["$(rootpath %s)" % f for f in LEFS + LIBS],
+    data = [
+        "period.tcl",
+        "top.v",
+        "//test:openroad_exec",
+        "//tools/odb_debug:headroom.tcl",
+    ] + LEFS + LIBS,
+)
