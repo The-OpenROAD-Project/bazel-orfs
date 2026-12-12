@@ -17,9 +17,73 @@
 # Tcl dict.
 
 # Register to register: every flop's clock pin to every flop's data pin.
-# The SDC's IO constraints are not part of the question.
+# The SDC's IO constraints are not part of the question. hr_period finds
+# the same paths without the -from (hr_r2r_slacks).
 proc hr_r2r {} {
   return [list -from [all_registers -clock_pins] -to [all_registers -data_pins]]
+}
+
+# Each register data pin's worst register-to-register slack, one per
+# endpoint: hr_r2r's paths, found without its -from. A -from of every
+# register's clock pin makes OpenSTA search every arrival again, filtered,
+# and hold those beside the design's own while the search lasts: on a
+# 364k-instance block (test/array_toys cam_512x128 at cts, 2.4 GB timed)
+# floor_wire peaked 859 MB above the timed design with it, 191 MB
+# without it, and on XiangShan's XSTile (8.9M instances) floor_wire was
+# killed past 150 GB.
+#
+# hr_r2r_unfiltered asks for every data pin's worst path in each path group,
+# with no -from. Where those all start at registers, the pin's reg2reg
+# slack is the worst of them. Where one starts at anything else (an input
+# port with an input delay, a macro's output), it may hide a register's
+# path behind it in its group; only those pins are searched again with the
+# filter, and -from only the registers in their fanin, so the filtered
+# search covers their cones and not the design. The same answer as the
+# filtered search over every register, which test/headroom_period checks,
+# also where a port's path hides a register's.
+proc hr_r2r_slacks {} {
+  lassign [hr_r2r_unfiltered] best hidden
+  if { [llength $hidden] } {
+    set from {}
+    foreach pin [get_fanin -to $hidden -flat -startpoints_only -trace_arcs all] {
+      if { [get_property $pin is_register_clock] } { lappend from $pin }
+    }
+    if { [llength $from] } {
+      foreach pe [find_timing_paths -from $from -to $hidden -endpoint_path_count 1 \
+          -group_path_count [llength $hidden] -unique_paths_to_endpoint] {
+        hr_keep_worst best [get_property $pe endpoint] [get_property $pe slack]
+      }
+    }
+  }
+  return [dict values $best]
+}
+
+# Every register data pin's worst path per path group, unfiltered: a dict
+# of each pin's worst slack over the paths that start at a register, and
+# the pins with a worst path that starts at anything else. Each search
+# frees the path ends of the one before it: read before the next.
+proc hr_r2r_unfiltered {} {
+  set launch [dict create]
+  foreach pin [all_registers -output_pins] { dict set launch $pin 1 }
+  set best [dict create]
+  set hidden [dict create]
+  foreach pe [find_timing_paths -to [all_registers -data_pins] -endpoint_path_count 1 \
+      -group_path_count [sta::endpoint_count] -unique_paths_to_endpoint] {
+    set end [get_property $pe endpoint]
+    if { [dict exists $launch [get_property $pe startpoint]] } {
+      hr_keep_worst best $end [get_property $pe slack]
+    } else {
+      dict set hidden $end 1
+    }
+  }
+  return [list $best [dict keys $hidden]]
+}
+
+proc hr_keep_worst { var key slack } {
+  upvar 1 $var d
+  if { ![dict exists $d $key] || $slack < [dict get $d $key] } {
+    dict set d $key $slack
+  }
 }
 
 proc hr_clock_period {} {
@@ -45,10 +109,8 @@ proc hr_period {} {
   set over 0
   set excess 0.0
   set p [hr_clock_period]
-  set ends [find_timing_paths {*}[hr_r2r] -endpoint_path_count 1 \
-    -group_path_count [sta::endpoint_count] -unique_paths_to_endpoint]
-  foreach pe $ends {
-    set s [get_property $pe slack]
+  set slacks [hr_r2r_slacks]
+  foreach s $slacks {
     if { $worst eq "" || $s < $worst } { set worst $s }
     if { $s < 0 } {
       incr viol
@@ -63,7 +125,7 @@ proc hr_period {} {
     error "no reg2reg paths: is the clock defined and propagated to registers?"
   }
   set d [dict create period [expr { $p - $worst }] \
-    clock_period $p endpoints [llength $ends] violating $viol tns $tns]
+    clock_period $p endpoints [llength $slacks] violating $viol tns $tns]
   if { $::hr_target > 0 } {
     dict set d target $::hr_target
     dict set d over_target $over
