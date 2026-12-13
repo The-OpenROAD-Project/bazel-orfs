@@ -32,6 +32,18 @@ runtime. CTS-0204/0205 "Better solution may be possible": you set
   legalisation. Fix: abstract blocks at cts, so the clock pin is a buffer
   (bazel-orfs #1080); then the parent's CTS balances the block trees
   (3,860 -> 2,976 ps, #1150).
+- **Macros: one cluster diameter for all of them, balanced on the
+  mean.** The macro clustering diameter defaults to 2x the largest macro
+  (CTS-0029: 1,119.6 um on XSTile_flat_c75), so far-apart macros share
+  a tree, and the macro tree is balanced to the register tree on its
+  mean arrival only. OpenROAD #12711 (open) clusters macros within
+  50 um and balances each on its own: a small reproducer's macro spread
+  103 -> 8 ps; on XSTile_flat_c75 (338 macros, same placement) a
+  modest gain, period 1,897.9 -> 1,893.0 ps, hold WNS at grt -404.1 ->
+  -325.6 ps, worst setup-pair skew 807.1 -> 711.3 ps, hold buffers in
+  CTS 262,650 -> 251,881. ~85 % of CTS's ~94,600 hold violators there
+  are flop to flop, not macro inputs: the rest of the skew is the
+  register tree's.
 
 ## Futile, or nothing there
 

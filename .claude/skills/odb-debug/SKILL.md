@@ -138,6 +138,12 @@ From a tree deployed by `bazelisk run @bazel-orfs//:dirty -- start <flow> <stage
     ODB_DEBUG_DIR=$PWD/tmp/odb-debug GUI_TIMING=0 &
 ```
 
+An ODB whose stage is no longer cached (a kept copy, another machine's,
+a cache that evicted it) loads on the stage's environment without
+rebuilding anything: `bazelisk run @bazel-orfs//:dirty -- gui <flow>
+<stage> <file.odb>`, its `.sdc` beside it under the same ORFS name; the
+MCP `open` tool does the same with `odb`.
+
 Wait for `tmp/odb-debug/daemon.json`. It carries the port, the ODB path,
 the workspace and its git commit: **check the commit against the tree you
 are studying** before trusting a number — a daemon from an earlier session
@@ -182,6 +188,14 @@ display or a click: the web viewer in the flow's own binary
 does the pausing, and the client continues. The same holds for any tool
 with a debug renderer — through `tcl`, every pause is continued and its
 log returned.
+
+**Heat maps.** `image` (`save_image -web`, carried 0257, OpenROAD
+#12710) draws the renderers its display options turn on: control
+paths such as `Heat Maps/Placement Density` or `Heat Maps/Estimated
+Congestion (RUDY)`; cells under 5 px need
+`Misc/Detailed view`. For numbers rather than a picture,
+`gui::dump_heatmap` through `tcl` writes a heat map as CSV; its bins are
+not uniform, so plot each bin on its own edges, not on a regular grid.
 
 ## 4. Placement forensics, the common case
 
@@ -277,8 +291,12 @@ foreach b {BlockA BlockB} {
 set. On 4.1 M instances and 3.7 M nets that was 900 s to load and 52 GB
 resident, most of it in `sta::find_timing`; a smaller design is seconds.
 Budget the memory before launching and ask everything in one session:
-the daemon stays, so the load is paid once. Geometry questions want `GUI_TIMING=0` instead and load in
-seconds.
+the daemon stays, so the load is paid once. The headroom tools
+(`repair-headroom`) cost far more than the load on XSTile at global
+route: `skew_headroom` peaked at ~215 GB with swap; `floor_wire` was
+killed past 150 GB until it stopped timing a `-from` of every register
+(bazel-orfs #1752); it fits now. Run them alone, on a machine with swap.
+Geometry questions want `GUI_TIMING=0` instead and load in seconds.
 
 ### Outliers or a mass: the histogram and the false-path peel
 

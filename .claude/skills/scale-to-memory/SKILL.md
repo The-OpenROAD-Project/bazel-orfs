@@ -82,6 +82,23 @@ systemd-run --user --scope -q -p MemoryMax=<budget>G -p MemorySwapMax=64G \
 - A dirty-lane run (`dirty-lane` skill) is outside the scheduler: it
   holds memory the budget does not see. Lower `--budget` while one runs.
 
+## One long stage on a shared machine
+
+Other jobs on the same machine can take most of its RAM, and tens of GB
+of disk an hour. Before an hours-long XSTile stage (CTS ~12 h, ~100 GB;
+a grt ODB alone ~12 GB):
+
+- Check free RAM, swap and disk (`free -g`, `df -h .`), and other Bazel
+  servers holding memory (`ps -C java -o pid,rss,args`).
+- Run it as a systemd unit, not a scope, so it outlives the shell that
+  started it: `systemd-run --user --unit=<name> -p MemoryMax=<budget>G
+  -p MemorySwapMax=64G ...`, with swap as the backstop.
+- Chain stages behind a free-disk check that stops the chain, not
+  behind the previous stage's exit status alone: a full disk fails the
+  next `write_db` hours in.
+- A runtime A/B needs a quiet machine; an arm that ran beside other
+  builds or in swap has a QoR result, not a runtime.
+
 ## In the dirty lane
 
 To hack one stage across several units, let the schedule lay out the

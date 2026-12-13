@@ -20,7 +20,26 @@ fixes are carried here (`patches/yosys-*`).
   `SKIP_EXTRACT_FA` (carried 0074) for turnaround.
 - A `-c fastbuild` yosys is ~15x slower: time with `-c opt`.
 
+## Where the memory goes
+
+- **ABC parsing large macro timing models**: every macro's liberty
+  reaches technology mapping. A 2 GB model on a padded aes-block:
+  4.2 -> 0.6 GiB with the macro models kept out of mapping (ORFS #4976,
+  `SYNTH_MACRO_LIBS`, open).
+
+## Noise: comparing two yosys or ABC versions
+
+- **ABC's result depends on input order alone**: single runs of the
+  same netlist swing several % of the clock period. One A/B run of a
+  yosys/abc version is mostly noise. Compare in % of the period, with
+  4-10 shuffled-order runs per arm.
+
 ## Silent wrong answers
+
+- **`dfflibmap` ranks non-inverting flops first since yosys 0.69**:
+  asap7 gets `DFFHQx4` where it got `DFFHQNx1` + `INV`, larger flops
+  everywhere (YosysHQ/yosys#6653 open; ORFS #4963 carries a yosys
+  patch for it, open).
 
 - **`abc -dff` is nondeterministic with more than one thread** (yosys
   #6170): `YOSYS_MAX_THREADS=1`, `SYNTH_REPEATABLE_BUILD=1`.

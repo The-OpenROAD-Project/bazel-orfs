@@ -48,6 +48,18 @@ OpenROAD #11387, printing `-verbose` rows (88 % of a coralnpu floorplan).**
   84 min and 83 -> 102 GB (bazel-orfs #1212).
 - OpenSTA exception `-to` lookups were 17-22 % of `repair_timing` on one
   design (OpenROAD #11933; carried 0145).
+- **Hold repair's cost is OpenSTA's incremental re-timing per inserted
+  buffer**, not a full arrival search: ~5 ms a buffer on ibex, linear in
+  the buffers. Hold violations of ~1 ns after CTS are clock skew, not
+  data-path hold: on XSTile_flat_c75 CTS's hold repair inserts ~250 k
+  buffers over ~6 h and still leaves -1 ns unrepaired (RSZ-0066), and
+  the legalisation of those buffers takes hours more ([dpl.md](dpl.md)).
+- **`-verbose` rows forced full worst-slack rebuilds in hold repair.**
+  Each row asks for the worst hold slack; OpenSTA keeps the worst
+  endpoints in a short queue, and hold repair, working worst first,
+  drains it every few rows, so nearly every row re-read every endpoint.
+  Rows spaced by the endpoint count: swerv_wrapper 181 -> 77 s, the
+  same repaired design (carried 0265, OpenROAD #12718).
 - `repair_design` on a flat 8 M-cell core did not return in 6.5 h; per
   block it takes minutes. Hierarchy is a runtime lever
   (`ideas/xiangshan-timing.md` entry 4).

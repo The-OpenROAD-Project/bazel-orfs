@@ -43,6 +43,13 @@ drops cells into channels.
 - **No legalisation exists in the window** used to mean 82 min to 2+ h of
   diamond search before failing. Carried 0004 checks Hall's condition and
   fails in seconds (OpenROAD #12122 open).
+- **The legalisation after hold repair is the diamond search's per-site
+  cost**: a hash-set insert and a heap operation for each of the
+  thousands of sites a cell tries in a full region. An interval per row
+  and a FIFO per step size give the same sites in the same order:
+  identical placements, ~3.5x faster on a cmj_ibex vehicle (35 -> 10 s;
+  carried 0264, OpenROAD #12715). On XSTile_flat_c75 that legalisation
+  takes 3.6 h for 262,650 hold buffers (measured without 0264).
 - `initialSnap` grinds on cells far from rows: gpl stranded them, see
   [gpl.md](gpl.md) (carried 0086).
 - **A register file's own flow** (ORFS 0172) places generate_ram's array
