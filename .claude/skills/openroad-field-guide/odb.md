@@ -49,3 +49,7 @@ Final stage only, and only when the platform sets `RCX_RULES`.
 Single-threaded. Writes RC into odb, then `write_spef`, then `read_spef`:
 memory holds both. Final RCX used more memory than detailed route
 (OpenROAD #11365, the Tcl retention above).
+
+- **`diff_spef` flaky**: objects fresh from rcx's `AthPool` were read
+  uninitialized (OpenROAD #12716). valgrind found it; ASan does not
+  report reads of uninitialized memory.

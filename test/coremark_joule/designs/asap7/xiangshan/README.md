@@ -1103,6 +1103,36 @@ not the design, set the result or the time:
 - **Flat synthesis**: 17.3 h, 9.8 h of it in a single-threaded `abc`
   run, for a netlist that routes 395 ps slower.
 
+### Macros balanced on their own in CTS: OpenROAD #12711
+
+CTS clusters macros within its macro diameter, by default twice the
+largest macro (CTS-0029: 1,119.6 um here, 84 macro clusters), and
+balances the macro tree to the register tree on its mean arrival only.
+OpenROAD #12711 clusters macros within 50 um (129 clusters) and
+balances each on its own. A/B on the same `3_place.odb` and the same
+OpenROAD build, without and with #12711, CTS and global route in a
+dirty lane, measured at global route:
+
+| | without | with #12711 |
+|---|---:|---:|
+| reg2reg period | 1,897.9 ps | 1,893.0 ps |
+| reg2reg endpoints over 1,800 ps / 2,000 ps | 48 / 0 | 31 / 0 |
+| worst path | the L0 SRAM read (`l0.array_0_0_4` -> `l0_ramDatas_1_entries_ppns_4[25]`) | the same path |
+| hold WNS / TNS / violators | -404.1 ps / -595,422 ps / 10,605 | -325.6 ps / -516,188 ps / 9,708 |
+| hold violators at macro inputs (worst) | 6,000 (-161.6 ps) | 5,219 (-164.8 ps) |
+| worst setup-pair skew | 807.1 ps | 711.3 ps |
+| clock buffers / delay buffers | 88,833 / 618 | 89,189 / 535 |
+| CTS hold repair: violators at its start / hold buffers | 94,624 / 262,650 | 88,798 / 251,881 |
+
+Before setup repair in CTS, 13,805 of the 94,579 hold violators
+(15 %) are at macro inputs (29,762 macro data pins); the rest are flop
+to flop, so most of the clock skew hold repair pays for is the
+register tree's, not the macros'. The 338 macro clock pins arrive
+between 1,716 and 2,387 ps without #12711. The gain is modest: -4.9 ps
+is 0.26 % of the period, and the run-to-run noise of XSTile at global
+route was not measured. The runtimes are not comparable: the arm with
+#12711 ran beside other jobs, partly in swap.
+
 ### Reproduce it yourself
 
 No write-up answers every question. To reproduce the numbers here
