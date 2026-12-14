@@ -1393,6 +1393,32 @@ class TestDownstreamOrfsToolsFlow(unittest.TestCase):
         self.assertNotIn("old_openroad_commit", self.content)
 
 
+class TestYosysPinAheadOfOrfsKept(unittest.TestCase):
+    """A yosys pin newer than ORFS's tools/yosys is never lowered."""
+
+    def test_newer_pin_kept(self):
+        with open(os.path.join(FIXTURES_DIR, "downstream.MODULE.bazel")) as f:
+            fixture = f.read()
+        old = re.search(r'bazel_dep\(name = "yosys", version = "[^"]+"', fixture)
+        self.assertIsNotNone(old)
+        ahead = fixture.replace(
+            old.group(0), 'bazel_dep(name = "yosys", version = "0.71"'
+        )
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".MODULE.bazel", delete=False
+        ) as f:
+            f.write(ahead)
+        try:
+            content = apply_bump(f.name, openroad_source="orfs", orfs_source="head")
+        finally:
+            os.unlink(f.name)
+        self.assertIn('bazel_dep(name = "yosys", version = "0.71")', content)
+        self.assertNotIn(
+            f'bazel_dep(name = "yosys", version = "{EXPECTED_YOSYS_BCR_VERSION}")',
+            content,
+        )
+
+
 class TestHeadFlagOverrides(unittest.TestCase):
     """--head=openroad bypasses the ORFS-tools sha, using the tool's own HEAD."""
 
