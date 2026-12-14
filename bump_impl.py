@@ -2328,6 +2328,15 @@ def bump(
         orfs_yosys_ver = fetch_yosys_makefile_version_fn(orfs_yosys_sha)
         bcr_versions = fetch_bcr_versions_fn(YOSYS_BCR_MODULE)
         bcr_version = pick_bcr_yosys_version(bcr_versions, orfs_yosys_ver)
+        # The cap picks a version, it never lowers a pin: a workspace that
+        # moved ahead of ORFS's tools/yosys did so on purpose, with its
+        # yosys patches and abc rebased onto the newer one.
+        pinned = _read_bazel_dep_version(content, YOSYS_BCR_MODULE)
+        kept = pinned is not None and _bcr_version_key(pinned) > _bcr_version_key(
+            bcr_version
+        )
+        if kept:
+            bcr_version = pinned
         new_content = update_bazel_dep_version(content, YOSYS_BCR_MODULE, bcr_version)
         # has_bazel_dep matched.  If the rewrite changed nothing AND the
         # bazel_dep isn't already pinned to bcr_version, the version field
@@ -2344,10 +2353,16 @@ def bump(
             ignore_errors,
         )
         content = new_content
-        updated_modules.append(
-            f"yosys -> {bcr_version} (BCR <= ORFS tools/yosys "
-            f"{orfs_yosys_ver[0]}.{orfs_yosys_ver[1]})"
-        )
+        if kept:
+            updated_modules.append(
+                f"yosys stays {bcr_version} (ahead of ORFS tools/yosys "
+                f"{orfs_yosys_ver[0]}.{orfs_yosys_ver[1]})"
+            )
+        else:
+            updated_modules.append(
+                f"yosys -> {bcr_version} (BCR <= ORFS tools/yosys "
+                f"{orfs_yosys_ver[0]}.{orfs_yosys_ver[1]})"
+            )
 
     # --- Update openroad from ORFS tools/OpenROAD (or its own HEAD) ---
     if orfs_commit is not None:
