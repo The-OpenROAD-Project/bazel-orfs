@@ -416,6 +416,27 @@ with its frontend, backend and memory block) and the L2 (`l2top`, a
 `CoupledL2`). Module names are XiangShan's own, from its Chisel sources,
 so a path in a timing report can be read against the RTL.
 
+### Expected size
+
+The kit's netlist has {{cells}} standard cells, {{flops}} of them
+flip-flops and {{clock_gates}} clock gates, {{std_area_mm2}} mm² on
+ASAP7, around {{macro_instances}} SRAM and register-file macros. The
+XiangShan team's published figures for the previous generation agree on
+the state: the 14 nm Nanhu XSTile has 2.6 M instances and 658 k scan
+registers ([ITC Asia 2023](https://talks-pubs.xiangshan.cc/publications/itcasia2023-chiseldft.pdf)).
+This kit's Kunminghu tile is a wider core, so somewhat more flip-flops
+is expected. Instance counts vary more between flows, since they depend
+on the library and the synthesis: ASAP7 and the open-source mapping take
+more cells than an industrial 14 nm flow.
+
+An implementation may lower the cell count by optimisation, and raise
+the clock gates by converting enable flip-flops, but its flip-flop count
+should stay close to {{flops}}. A result with far fewer flip-flops has
+removed state, and needs a passing equivalence check against
+`netlist/XSTile.v` before its timing means anything. A flat
+implementation places all {{macro_instances}} macros; a partitioned one
+hides some of them inside its blocks and reports fewer.
+
 ### Netlist checks
 
 Counted when the kit was made, on the netlist linked against the kit's
