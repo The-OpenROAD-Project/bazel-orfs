@@ -1,10 +1,10 @@
 ---
 name: idea
 description: >-
-  Write an idea down in bazel-orfs's ideas/ directory: a proposal, a measurement plan or an
-  answered question, with a Status line that says where it stands. Checks for an existing entry
-  first and updates that instead of adding a duplicate. Use when the human asks to capture an
-  idea, or when a study's answer belongs somewhere a later session will find it.
+  Writes an idea down in bazel-orfs's ideas/ directory (a proposal, a measurement plan or an
+  answered question, with a Status line), updating an existing entry rather than adding a
+  duplicate. Use when the human asks to capture an idea, or when a study's answer belongs
+  somewhere a later session will find it.
 ---
 
 > **Repo**: bazel-orfs. Writes `ideas/<slug>.md` and commits it on a feature branch.

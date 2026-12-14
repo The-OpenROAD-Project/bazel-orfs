@@ -1,6 +1,11 @@
 ---
 name: orfs-deps-preflight
-description: Pre-flight an hours-long ORFS stage run in a @bazel-orfs//:dirty tree or make-extract (grt, place, route, SAIF) by dumping the stage's effective variables and mentally dry-running the flow TCL to confirm the code path you are testing will actually execute. Use before committing to any long OpenROAD flow-stage run, especially when a SKIP_* flag, an *_EFFORT setting, or a setup/hold selector could silently route around what you intend to measure.
+description: >-
+  Pre-flights an hours-long ORFS stage run in a dirty-lane tree (grt, place, route) by dumping
+  the stage's effective variables and dry-running the flow Tcl by hand, to confirm the code path
+  under test will execute and has something to optimize. Use before any long flow-stage run,
+  especially when a SKIP_* flag, an *_EFFORT setting or a setup/hold selector could route around
+  what is measured.
 ---
 
 ## Goal

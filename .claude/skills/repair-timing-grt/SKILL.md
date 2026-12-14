@@ -1,6 +1,12 @@
 ---
 name: repair-timing-grt
-description: Investigate OpenROAD global-route repair_timing correctly — the grt "grind"/timeout, hold- and setup-buffer insertion. Covers why a skip-repair (fast) grt measures nothing about repair, why repair_timing must run inside global_route.tcl on the pre-GR ODB, how to split the grind into setup vs hold before blaming either, why the win is measured as clk_period-WNS in picoseconds rather than as a percentage of WNS, and why a design that closes measures nothing about a repair knob. Use when a grt stage times out or runs for hours, when a change is meant to affect repair_timing, or when reasoning about hold vs setup buffer insertion at global route.
+description: >-
+  Investigates repair_timing at global route (the grt grind or timeout, hold- and setup-buffer
+  insertion) without the traps: a skip-repair grt measures nothing about repair, repair must run
+  inside global_route.tcl on the pre-route ODB, setup is split from hold before either is
+  blamed, arms compare as clk_period - WNS in picoseconds, and a design that closes measures
+  nothing. Use when a grt stage times out or runs for hours, or when a change is meant to affect
+  repair_timing.
 ---
 
 ## Goal
@@ -139,9 +145,9 @@ Before trusting any grt result about repair, always:
 
 `repair_timing -effort low|medium|high` instruments the **setup** phase's
 marginal-progress stop (it bails out of a non-convergent setup grind early). It
-does not currently have an equivalent knob for the hold phase, and hold repair
+has no equivalent knob for the hold phase, and hold repair
 is generally harder to bound than setup — so do not expect `-effort low` to
-shorten a hold-dominated grind. See the deps-preflight skill for confirming
+shorten a hold-dominated grind. See `orfs-deps-preflight` for confirming
 which effort actually reaches the tool.
 
 Pairs with `byo-openroad` (iterate on a repair change) and `orfs-deps-preflight`

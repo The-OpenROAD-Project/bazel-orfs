@@ -1,29 +1,17 @@
 ---
 name: dirty-lane
 description: >-
-  The dirty lane: hack an unsolved problem in a plain tree with ORFS's make, the .tcl scripts
-  and the openroad executable, no Bazel in the way, then wrap the answer up as a hermetic
-  build. `bazelisk run @bazel-orfs//:dirty -- start <flow> <stage>`, `next <stage>`, `status`
-  and `archive`: minutes per change instead of rebuilds, at the price of dependencies not being
-  respected and results that never reach the Bazel cache. Says when a number from the lane,
-  with its caveat, is better than no number (perfection is the enemy of the good: hours-long
-  builds, low risk, a clean build coming anyway) and when it is not enough (A/B arms, numbers a
-  decision rests on, an uncertain tree history). Use when iterating on a stage's settings or
-  scripts, when deploying a stage to debug it, when pulling an .odb or .sdc out of a run to
-  test a downstream stage, or before quoting a number from a deployed tree. Remote execution
-  (~/.bazelrc) builds results and the lane's inputs but cannot be observed; the lane runs
-  locally, for perf record and a look at the running process, and for turnaround without
-  dependency tracking, on a toy of the problem, or a powerful local machine when nothing
-  smaller shows it.
+  Iterates on an unsolved flow problem in a plain tree with ORFS's make, the .tcl scripts and
+  the openroad executable (`bazelisk run @bazel-orfs//:dirty -- start <flow> <stage>`, `next`,
+  `status`, `archive`): minutes per change, at the price of untracked dependencies and results
+  that never reach the Bazel cache. Says when a number from the lane is usable. Use when
+  iterating on a stage's settings or scripts, when deploying a stage to debug or profile it, or
+  before quoting a number from a deployed tree.
 ---
-
-> **Repo**: Run from the bazel-orfs root, or from any workspace that depends on bazel-orfs (`bazelisk run @bazel-orfs//:dirty -- ...`). Applies to every ORFS flow.
 
 Solved problems are hermetic and never change; unsolved problems need a workbench. The dirty lane is the workbench: a flow's stages in one tree, run by hand with ORFS's own `make`, the `.tcl` scripts and the `openroad` executable. Hack, look at things directly, get an `.odb` or `.sdc` however you can, run a downstream stage on it, re-run, borrow pieces from anywhere, swap in your own OpenROAD, and get through the flow by any means necessary. Once you know the answer, plug it in as a setting, a script or a carried patch and build it hermetically; git records it as if it had been right the first time.
 
 During bring-up the lane turns an hour of rebuilds per change into minutes, because nothing downstream is rebuilt behind your back. It also gives up what Bazel guarantees, and this skill says what it gives up and when that matters.
-
-ARGUMENTS: $ARGUMENTS
 
 ## First, which machine does the work
 
@@ -97,9 +85,4 @@ Move the settled edits into the flow's BUILD file and sources, then `bazel build
 
 ## Beside a scheduled build
 
-A dirty-lane run holds memory that `orfs_schedule()`'s budget does not
-see: lower `--budget` on a `:build` run while a tree works, or wait
-(`scale-to-memory` skill). To hack one stage of several units at once,
-let the schedule lay the trees out: `bazelisk run //<pkg>:build --
---dirty <stage>` makes a tree per unit (`tmp/schedule/<unit>`) and runs
-the units of a wave side by side within the budget.
+A dirty-lane run holds memory that `orfs_schedule()`'s budget does not see, and the schedule can lay out a tree per unit to hack one stage of several units at once (`bazelisk run //<pkg>:build -- --dirty <stage>`): `scale-to-memory`.

@@ -1,14 +1,12 @@
 ---
 name: scale-to-memory
 description: >-
-  Build a design's macros and parent scaled to this machine's memory with orfs_schedule()
-  (bazelisk run //<pkg>:build), the bazel-orfs scheduler at home: write the first
-  resources.json from a qualitative reading of the design and a fast (minutes) per-instance
-  estimate, show the waves with --plan-only, run under a memory scope with swap as a
-  backstop, and commit the measured refreshes; or run one stage of several units side by
-  side in dirty-lane trees within the budget (--dirty STAGE). Use when a design has more than one hardened
-  macro, when a build would run several large flows at once, when resources.json is missing
-  or a run says it was updated, or before any multi-hour build on a shared workstation.
+  Builds a design's macros and parent within this machine's memory with orfs_schedule()
+  (`bazelisk run //<pkg>:build`): write the first resources.json from a minutes-long
+  per-instance estimate, check the waves with --plan-only, run under a memory scope, and commit
+  the measured refreshes; `--dirty <stage>` runs one stage of several units side by side. Use
+  when a design has more than one hardened macro, when resources.json is missing or a run says
+  it was updated, or before any multi-hour build on a shared workstation.
 ---
 
 # scale-to-memory
@@ -41,7 +39,7 @@ make it: assess.
 
 ### Per-instance factors (asap7, ORFS defaults)
 
-Calibrated on XiangShan's XSTile parent (about 3.6 M instances, 2026-10):
+Calibrated on XiangShan's XSTile parent (about 3.6 M instances):
 
 | stage | peak memory per instance | wall time |
 |---|---|---|

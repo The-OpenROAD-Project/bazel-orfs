@@ -1,18 +1,14 @@
 ---
 name: github-deprecations
 description: >-
-  Route around GitHub features that are sunset or deprecated when using gh, the GitHub API or
-  GitHub Actions: the known list (Projects classic breaking gh pr edit, removed GraphQL fields,
-  preview media types, legacy runners and Node 16 actions, set-output) and the replacement for each.
-  Use when a gh command fails with a deprecation notice, when writing or touching a workflow, or
-  when choosing an API call.
+  Routes around sunset or deprecated GitHub features in gh, the GitHub API and GitHub Actions
+  (Projects classic breaking `gh pr edit`, removed GraphQL fields, preview media types, legacy
+  runners, Node 16 actions, set-output), with the replacement for each. Use when a gh command
+  fails with a deprecation notice, when writing or touching a workflow, or when choosing an API
+  call.
 ---
 
-> **Repo**: Applies wherever `gh`, the GitHub API or GitHub Actions are used from this workspace, including writes to other repositories when those are explicitly ordered.
-
-Do not use GitHub features that GitHub has sunset or deprecated, and route around them when a tool still touches one. Every item below has bitten a real session or a real CI run; the fix next to it is the one to use.
-
-ARGUMENTS: $ARGUMENTS
+Do not use GitHub features that GitHub has sunset or deprecated, and route around them when a tool still touches one. The fix next to each item below is the one to use.
 
 ## Rule
 
@@ -26,7 +22,7 @@ ARGUMENTS: $ARGUMENTS
 
 | deprecated | symptom | use instead |
 |---|---|---|
-| Projects (classic), `projectCards` on issues and PRs | `gh pr edit` / `gh issue edit` fail with `GraphQL: Projects (classic) is being deprecated ... (repository.pullRequest.projectCards)` and leave the body unchanged (seen 2026-09-18 on `gh pr edit --body-file`) | `gh api -X PATCH repos/<owner>/<repo>/pulls/<n> -F body=@file` (issues: `.../issues/<n>`); Projects v2 through `gh project` if a project is really wanted |
+| Projects (classic), `projectCards` on issues and PRs | `gh pr edit` / `gh issue edit` fail with `GraphQL: Projects (classic) is being deprecated ... (repository.pullRequest.projectCards)` and leave the body unchanged | `gh api -X PATCH repos/<owner>/<repo>/pulls/<n> -F body=@file` (issues: `.../issues/<n>`); Projects v2 through `gh project` if a project is really wanted |
 | GraphQL `PullRequest.timeline`, `Issue.timeline` | field removed | `timelineItems` |
 | GraphQL and REST preview media types (`application/vnd.github.<name>-preview+json`) | headers ignored or rejected | plain `application/vnd.github+json` with `X-GitHub-Api-Version: 2022-11-28` (what `gh api` sends) |
 | Legacy Teams API by team id (`/teams/{team_id}/...`) | 404 or deprecation header | org-scoped paths `/orgs/{org}/teams/{team_slug}/...` |
@@ -43,9 +39,6 @@ ARGUMENTS: $ARGUMENTS
 |---|---|---|
 | `::set-output`, `::save-state`, `::set-env`, `::add-path` workflow commands | warning, then ignored | `$GITHUB_OUTPUT`, `$GITHUB_STATE`, `$GITHUB_ENV`, `$GITHUB_PATH` |
 | Node 12 and Node 16 actions (`actions/checkout@v2`/`@v3`, `actions/cache@v2`/`@v3`, `setup-python@v2`/`@v4`, `upload-artifact@v3`, `download-artifact@v3`) | runner warnings, then refusal; `upload-artifact@v3` stopped working January 2025 | current majors (`actions/checkout@v7`, `actions/cache@v6`, `upload-artifact@v4` or later); Node 20 actions are the next to go in favour of Node 24, so keep majors current at each CI touch |
-| Runner images `ubuntu-18.04`, `ubuntu-20.04`, `macos-11`, `macos-12`, `windows-2019` | job never schedules or fails at startup | `ubuntu-22.04` or `ubuntu-24.04` (this repo uses `ubuntu-22.04`; `ubuntu-latest` now means 24.04, do not assume it is stable) |
+| Runner images `ubuntu-18.04`, `ubuntu-20.04`, `macos-11`, `macos-12`, `windows-2019` | job never schedules or fails at startup | `ubuntu-22.04` or `ubuntu-24.04` (this repo uses `ubuntu-22.04`; `ubuntu-latest` moves, do not assume it is stable) |
 | `actions/create-release`, `actions/upload-release-asset` (archived) | unmaintained, Node 12 | `gh release create` / `gh release upload` in a `run:` step |
 
-### Status of this repo (checked 2026-09-18)
-
-`.github/workflows/ci.yml`: `actions/checkout@v7`, `actions/cache/{save,restore}@v6`, `bazel-contrib/setup-bazel@0.19.0`, `runs-on: ubuntu-22.04`. Nothing on the list above. `jlumbroso/free-disk-space@main` floats; pin it when it is next touched.

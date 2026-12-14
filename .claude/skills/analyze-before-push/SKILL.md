@@ -1,15 +1,11 @@
 ---
 name: analyze-before-push
 description: >-
-  Before every push to a pull request branch, run `bazelisk build --nobuild //...` (loading and
-  analysis of every target, no actions, minutes) and push only when it passes. An analysis error
-  stops every target in CI at once, and a pull request may be merged before a slower local check
-  finishes. Use before opening or updating any pull request, after any bump (bazel-orfs, ORFS,
-  OpenROAD, a BCR module), and after renaming or removing a variable, label, macro argument or
-  visibility.
+  Runs `bazelisk build --nobuild --keep_going //...` (loading and analysis of every target, no
+  actions, minutes) before a push to a pull request branch and pushes only when it passes. Use
+  before opening or updating any pull request, after any bump (bazel-orfs, ORFS, OpenROAD, a BCR
+  module), and after renaming or removing a variable, label, macro argument or visibility.
 ---
-
-> **Repo**: Applies to bazel-orfs and to every workspace that consumes it, on every pull request.
 
 Run analysis over the whole workspace before every push to a pull request branch, and push only when it passes:
 
@@ -19,11 +15,9 @@ bazelisk build --nobuild --keep_going //...
 
 `--nobuild` loads every package and analyses every target, and runs no actions: no synthesis, no OpenROAD, no tests. On a warm server it takes seconds to minutes. `--keep_going` lists every error in one run instead of stopping at the first.
 
-ARGUMENTS: $ARGUMENTS
-
 ## Why
 
-An analysis error is not one failing target: Bazel refuses the whole build, and CI reports nothing else. It is also the cheapest failure to catch, and a pull request does not wait for a slower check. A bump PR, bazel-orfs #1379, was merged within minutes while its local test run was still building. The ORFS it bumped to had removed `REMOVE_ABC_BUFFERS` (ORFS#4580), and the stage variable check in `orfs_flow` refuses an unknown variable, so every package that set it failed at analysis on main. `--nobuild //...` names that error in a minute; the fix (#1380) needed a second PR.
+An analysis error is not one failing target: Bazel refuses the whole build, and CI reports nothing else. It is also the cheapest failure to catch, and a pull request does not wait for a slower check. A bump pull request was merged while its local test run was still building; the ORFS it bumped to had removed a variable that flows here set, the stage variable check in `orfs_flow` refuses an unknown variable, and every package that set it failed at analysis on main (bazel-orfs #1379, #1380). `--nobuild //...` names that error in a minute.
 
 ## What it catches, and what it does not
 

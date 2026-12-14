@@ -1,18 +1,14 @@
 ---
 name: no-paint-drying
 description: >-
-  Settle open questions with the human at small scale and fast turnaround (seconds to minutes:
-  synthetic design, checkpoint, single stage, unit test) before any long run, then declare the
-  long run and how many hours it needs no input, and run it unattended with monitor, timeout,
-  memory cap and incremental results. Use whenever a task involves a build, sweep or flow stage
-  longer than a few minutes, or a decision that depends on a measurement.
+  Settles open questions with the human at small scale and fast turnaround (seconds to minutes:
+  a synthetic design, a checkpoint, a single stage, a unit test) before any long run, then
+  declares the long run and runs it unattended with monitor, timeout, memory cap and incremental
+  results. Use whenever a task involves a build, sweep or flow stage longer than a few minutes,
+  or a decision that depends on a measurement.
 ---
 
-> **Repo**: Applies to every task in this workspace that involves a build, a flow stage, a sweep or a measurement longer than a few minutes.
-
 Do not make the human watch paint dry. Settling a question with the human is worth more than another hour of gnawing on data, fetching things or waiting on a long run. Long turnaround and open questions never overlap.
-
-ARGUMENTS: $ARGUMENTS
 
 ## The rule
 
@@ -38,12 +34,5 @@ ARGUMENTS: $ARGUMENTS
 
 ## Where the mechanics live
 
-A small-scale loop is only fast if it was made fast: `fixed-turnaround` fixes its turnaround before the first run (measure the vehicle, shrink it until an iteration takes minutes, stop a step that runs suspiciously long), and `dirty-lane` iterates a flow script on the cached outputs it reads instead of rebuilding them. `/openroad-debug` for the `@bazel-orfs//:dirty` tree and bring-your-own-binary loop that makes a stage a seconds-scale experiment; `/odb-debug` for questions the ODB answers without re-running anything; `debug-rtl-sim` for the simulation ladder. This skill decides the order and the moment to stop asking; those decide how.
+A small-scale loop is only fast if it was made fast: `fixed-turnaround` fixes its turnaround before the first run (measure the vehicle, shrink it until an iteration takes minutes, stop a step that runs suspiciously long), and `dirty-lane` iterates a flow script on the cached outputs it reads instead of rebuilding them. `/openroad-debug` for the `@bazel-orfs//:dirty` tree and bring-your-own-binary loop that makes a stage a seconds-scale experiment; `/odb-debug` for questions the ODB answers without re-running anything; `debug-rtl-sim` for the simulation ladder; `scale-to-memory` for a long run of several flows, macros then a parent. This skill decides the order and the moment to stop asking; those decide how.
 
-## Scaling the long run
-
-A long run of several flows, macros then a parent, goes through
-`orfs_schedule()` (`bazelisk run //<pkg>:build`), which packs the macros
-into waves that fit memory and runs the parent alone; its first
-`resources.json` is a minutes-long assessment, not a measuring build
-(`scale-to-memory` skill).
