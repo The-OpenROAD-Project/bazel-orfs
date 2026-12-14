@@ -249,8 +249,7 @@ def orfs_design(name = None, config = "config.mk", platform = None, design = Non
     )
 
     # Default SYNTH_NUM_PARTITIONS to a static value so that the action graph
-    # is identical across machines and remote cache hits are possible.  Users
-    # who prefer local parallelism over caching can pass NUM_CPUS explicitly.
+    # is identical across machines and remote cache hits are possible.
     if arguments.get("SYNTH_HIERARCHICAL") == "1":
         # No SYNTH_KEEP_MODULES is discovery mode: synth_keep.tcl finds the
         # kept modules inside a build action and the partitions read the
@@ -266,8 +265,8 @@ def orfs_design(name = None, config = "config.mk", platform = None, design = Non
         if "SYNTH_NUM_PARTITIONS" not in arguments:
             # One partition per pinned module; a static 32 in discovery
             # mode, where the count cannot follow a list that does not
-            # exist yet. Static rather than NUM_CPUS so the action graph
-            # is the same on every machine (18cf9af).
+            # exist yet. Static so the action graph is the same on every
+            # machine (18cf9af).
             arguments["SYNTH_NUM_PARTITIONS"] = str(len(kept)) if kept else "32"
 
     orfs_flow(
