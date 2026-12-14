@@ -1,6 +1,6 @@
 # Floorplan, PDN and pin placement
 
-Paths are in OpenROAD's `src/ifp/`, `src/pdn/`, `src/ppl/`, ORFS's
+Paths are in OpenROAD's `openroad/ifp/`, `openroad/pdn/`, `openroad/ppl/`, ORFS's
 `flow/scripts/floorplan.tcl`, `io_placement*.tcl`, `pdn.tcl`.
 
 ## Where the time goes

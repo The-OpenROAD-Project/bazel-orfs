@@ -5,6 +5,8 @@ a fork of parallaxsw/OpenSTA, which is upstream of it). Every repair,
 timing-driven gpl, timing-driven grt and CTS balancing is an STA
 workload: when a stage is slow, the timer is the first suspect.
 
+Contents: How it scales; Where the time goes; One module in its context (hierarchical database); Silent wrong answers; History.
+
 ## How it scales
 
 - **Threads** (`BfsIterator::visitParallel`): one level at a time with a

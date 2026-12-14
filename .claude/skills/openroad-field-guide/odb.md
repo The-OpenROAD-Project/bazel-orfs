@@ -1,6 +1,6 @@
 # odb, parasitic estimation and extraction
 
-Paths are in OpenROAD's `src/odb/`, `src/est/`, `src/rcx/`.
+Paths are in OpenROAD's `openroad/odb/`, `openroad/est/`, `openroad/rcx/`.
 
 ## odb
 

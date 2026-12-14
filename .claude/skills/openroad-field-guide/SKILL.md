@@ -1,6 +1,12 @@
 ---
 name: openroad-field-guide
-description: What is known about how OpenROAD, OpenSTA, yosys and ORFS behave when they hurt — per tool (synthesis, floorplan/PDN/pins, mpl, gpl, dpl, cts, rsz/repair_timing, grt, drt, OpenSTA, odb/parasitics) the log lines that say which phase is running and whether it converges or grinds, where the time and the memory go, the levers that work, what is futile or has no lever, and the history of what was tried here, what worked and which hills were died on, with the carried patches and upstream pull requests behind each. A body of knowledge that grows as problems are worked. Use first when a stage is slow, runs out of memory, grinds, or gives a bad period, before reading OpenROAD source or starting a measurement, and update it when a problem is understood.
+description: >-
+  What is known about how OpenROAD, OpenSTA, yosys and ORFS behave when they hurt, one file per
+  tool (synthesis, floorplan/PDN/pins, mpl, gpl, dpl, cts, rsz, grt, drt, OpenSTA,
+  odb/parasitics): the log lines that tell phases apart and show convergence or a grind, where
+  the time and memory go, the levers that work, what is futile, and what was tried. Use first
+  when a stage is slow, runs out of memory, grinds or gives a bad period, before reading
+  OpenROAD source or starting a measurement; update it when a problem is understood.
 ---
 
 # OpenROAD field guide
