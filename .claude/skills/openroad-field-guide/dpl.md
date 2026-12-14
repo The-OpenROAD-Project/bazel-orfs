@@ -1,6 +1,6 @@
 # dpl: legalisation and detailed placement
 
-Paths are in OpenROAD's `src/dpl/`, ORFS's `flow/scripts/`. dpl runs at
+Paths are in OpenROAD's `openroad/dpl/`, ORFS's `flow/scripts/`. dpl runs at
 place and again inside every later repair (cts, grt, antenna repair)
 through `detailed_placement_helper`.
 

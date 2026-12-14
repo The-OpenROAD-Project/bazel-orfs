@@ -1,6 +1,6 @@
 # cts: clock tree synthesis (TritonCTS) and the cts stage
 
-Paths are in OpenROAD's `src/cts/`, ORFS's `flow/scripts/cts.tcl`.
+Paths are in OpenROAD's `openroad/cts/`, ORFS's `flow/scripts/cts.tcl`.
 
 ## Reading the log
 

@@ -1,7 +1,9 @@
 # grt: global route (FastRoute)
 
-Paths are in OpenROAD's `src/grt/`, ORFS's `flow/scripts/`. Read at the
+Paths are in OpenROAD's `openroad/grt/`, ORFS's `flow/scripts/`. Read at the
 OpenROAD pin of 2026-11; line numbers drift, function names do not.
+
+Contents: Reading the log; Where the time goes; Where the memory goes; Levers; Futile, or nothing there; History: what we tried.
 
 ## Reading the log
 

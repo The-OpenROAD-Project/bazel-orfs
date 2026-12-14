@@ -1,6 +1,8 @@
 # gpl: global placement (RePlAce / ePlace Nesterov)
 
-Paths are in OpenROAD's `src/gpl/`, ORFS's `flow/scripts/`.
+Paths are in OpenROAD's `openroad/gpl/`, ORFS's `flow/scripts/`.
+
+Contents: Reading the log; Where the time goes; Where the memory goes; Levers; Futile, or nothing there; History.
 
 ## Reading the log
 

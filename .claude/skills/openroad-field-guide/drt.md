@@ -1,6 +1,6 @@
 # drt: detailed route (TritonRoute) and antenna repair
 
-Paths are in OpenROAD's `src/drt/`, ORFS's `flow/scripts/`.
+Paths are in OpenROAD's `openroad/drt/`, ORFS's `flow/scripts/`.
 
 ## Reading the log
 

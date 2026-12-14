@@ -1,6 +1,6 @@
 # mpl: macro placement (Hier-RTLMP, `rtl_macro_placer`)
 
-Paths are in OpenROAD's `src/mpl/`, ORFS's `flow/scripts/`.
+Paths are in OpenROAD's `openroad/mpl/`, ORFS's `flow/scripts/`.
 
 ## Reading the log
 

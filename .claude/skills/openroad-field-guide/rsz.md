@@ -1,9 +1,11 @@
 # rsz: repair_design, repair_timing, repair_hold
 
-Paths are in OpenROAD's `src/rsz/`, `src/est/`, ORFS's `flow/scripts/`.
+Paths are in OpenROAD's `openroad/rsz/`, `openroad/est/`, ORFS's `flow/scripts/`.
 The `repair-timing-grt` skill covers measuring grt-stage repair;
 `repair-headroom` covers what is left on the table. This file is where
 the time goes and what does not work.
+
+Contents: Where repair_timing runs in ORFS; Reading the log; Where the time goes; Levers; Futile, or nothing there; Known problems.
 
 ## Where repair_timing runs in ORFS
 
