@@ -1,15 +1,12 @@
 ---
 name: openroad-debug
 description: >-
-  Diagnose and iterate on an OpenROAD/ORFS failure (crash, hang, race, nondeterministic result) 
-  and set up a fast edit/measure loop before you package a reproducer.
+  Diagnoses an OpenROAD/ORFS failure (crash, hang, race, nondeterministic result, a script that
+  ran clean and did nothing): decode the exit code, tell a hang from a race with the `-threads
+  1` test, stage the exact environment in a dirty-lane tree, split a stage at an ODB checkpoint,
+  and shape a self-contained reproducer. Use when an ORFS stage fails or hangs in openroad,
+  yosys or OpenSTA, before packaging a reproducer.
 ---
-
-> **Repo**: Run from your ORFS workspace root (the one with `MODULE.bazel` and the `bazel-orfs` dep). Examples use the neutral `//<project>:<module>_<stage>` naming — substitute your own targets.
-
-Diagnose and iterate on an OpenROAD/ORFS failure — a crash, a hang, a parallel race, or a nondeterministic result — and set up a fast edit/measure loop before you package a reproducer.
-
-ARGUMENTS: $ARGUMENTS
 
 This is the diagnosis layer that comes *before* packaging. Once you know
 what the failure is and have a minimal `.tcl` that triggers it, hand off to:
@@ -117,48 +114,16 @@ even checking out CI's exact commit re-executes stages locally (the
 remote-cache key includes platform properties). Plan for a full stage rerun
 when the cache is cold.
 
-## 4. Fast local iteration on an OpenROAD *source* change (`@bazel-orfs//:dirty` + bring-your-own binary)
+## 4. Fast local iteration on an OpenROAD *source* change
 
-When you are **modifying OpenROAD itself** (a patch to `rsz`/`grt`/…) and
-want its effect on a real stage, do **not** iterate through the flow: the
-openroad binary is a *tool input to every ORFS stage action*, so any edit to
-it invalidates synth→floorplan→place→cts→… and forces a **full P&R rebuild
-per edit** (hours — this is the trap). Decouple the binary from the frozen
-prior stages via `@bazel-orfs//:dirty`:
-
-1. **Freeze the inputs once, from a cached build.** In a checkout where the
-   upstream stages are already in the remote cache, install the stage's
-   tree:
-   ```bash
-   bazelisk run @bazel-orfs//:dirty -- start //<project>:<module> <stage>   # cache hit → minutes
-   ```
-   It holds the frozen previous-stage ODB + SDC + libs + `flow/scripts` +
-   the *unpatched* pinned openroad + a `make` wrapper (§3). Built with the
-   unpatched binary, so it stays a cache hit and your change never touches it.
-2. **Build your modified openroad separately** (`git apply` your patch in the
-   OpenROAD checkout, or carry it in `MODULE.bazel`):
-   ```bash
-   bazelisk build -c opt @openroad//:openroad   # only the changed module recompiles → fast incremental
-   # -c opt: the flow's own binary is optimized; fastbuild is several
-   # times slower (byo-openroad skill, "Build it with -c opt")
-   ```
-3. **Run just that stage against the frozen tree, with your binary.** A
-   caller-supplied `OPENROAD_EXE` wins over the pinned one. Point at the
-   patched binary **at its build location** (it needs the adjacent
-   `.runfiles`; don't copy just the ELF):
-   ```bash
-   PATCHED=$(readlink -f .../bazel-out/k8-opt/bin/external/openroad+/openroad)
-   OPENROAD_EXE="$PATCHED" tmp/<project>/<module>/make do-<substep> NUM_CORES=<N>
-   ```
-   Every prior stage is reused from the frozen tree, so each iteration is just
-   the one stage (minutes), not a full flow.
-
-Same `@bazel-orfs//:dirty` mechanism as §3, opposite direction: there you ship
-binary-agnostic inputs *for a maintainer*; here you hold the inputs fixed and
-swap the binary to *develop* an OpenROAD change (algorithm / effort knobs /
-DSE). A stage run by hand carries on into the next with
-`bazelisk run @bazel-orfs//:dirty -- next <stage>` (the dirty lane,
-the `dirty-lane` skill).
+Do **not** iterate an OpenROAD patch through the flow: the openroad
+binary is a tool input to every ORFS stage action, so each edit rebuilds
+synth through the stage under test (hours). Freeze the stage's inputs
+once in a `@bazel-orfs//:dirty` tree built with the unpatched binary
+(§3), build the modified openroad separately, and run the one stage with
+`OPENROAD_EXE` pointing at it: the `byo-openroad` skill has the loop.
+A stage run by hand carries on into the next with
+`bazelisk run @bazel-orfs//:dirty -- next <stage>` (`dirty-lane`).
 
 ## 5. Split a stage `.tcl` at an ODB checkpoint — re-run only a *read-only* late step
 
@@ -198,85 +163,17 @@ on the frozen deps + BYO binary — the route re-runs per edit, but
 place/cts/synth don't). Rule of thumb: §5 for steps that *read* the ODB; §4
 for steps that *re-drive* the router.
 
-## 6. Reproducer shape: self-contained tcl + bring-your-own-openroad
+## 6-7. Reproducer shape, and whittling a hang or a race
 
-Do **not** make the reproducer drive the `make` wrapper or depend on exported
-env vars — the maintainer won't have that, and they want to run it under a
-debugger. Instead:
-
-- **`repro.tcl` locates its own inputs**, so `openroad repro.tcl` works from
-  anywhere with no setup:
-  ```tcl
-  set RF [file dirname [file normalize [info script]]]   ;# the @bazel-orfs//:dirty tree (or untarred archive) root
-  sta::set_thread_count 32   ;# the one knob; edit to change (some bugs need many threads)
-  read_liberty $RF/.../*.lib ; read_db -hier $RF/.../<prev>.odb ; read_sdc $RF/.../*.sdc
-  source $RF/.../setRC.tcl ; estimate_parasitics -placement ; sta::find_timing
-  ```
-  List the `read_liberty` lines explicitly (the exact set from the failing
-  log) — don't glob a whole NLDM dir or you'll pull duplicate date-stamped
-  corners. Bundle the staged files (libs, ODB, SDC, setRC) from the
-  `@bazel-orfs//:dirty` tree; the maintainer supplies the binary.
-- **`run.sh` is short and readable** — takes the openroad path, loops,
-  reports the first hang (this is where the reproducer supplies the timeout
-  the harness used to own, §1):
-  ```bash
-  #!/usr/bin/env bash
-  set -u
-  openroad=${1:?usage: ./run.sh /path/to/openroad}
-  [ -x "$openroad" ] || { echo "not executable: $openroad"; exit 2; }
-  cd "$(dirname "$0")"; mkdir -p logs
-  for i in $(seq 1 10); do
-    echo "run $i ..."
-    timeout 420 "$openroad" -exit -no_init -no_splash repro.tcl >"logs/run_$i.log" 2>&1
-    [ $? -eq 124 ] && { echo "HANG on run $i (log: logs/run_$i.log)"; exit 0; }
-  done
-  echo "no hang in 10 runs — intermittent, run again"; exit 1
-  ```
-- `chmod +x run.sh` **before** packaging. Tarball as `.tar.gz`.
-- **Do NOT ship the openroad binary in a bring-your-own reproducer.** A
-  `@bazel-orfs//:dirty` tree or archive ships the pinned openroad (§3, for local staging), so when you
-  package a bundle from one **strip `openroad+/openroad`
-  first**: it's hundreds of MB of dead weight and muddies which binary is
-  under test. Make `run.sh` take the openroad path as a *required* arg — no
-  bundled default. (When the bundle drives the ORFS `make` wrapper, pass it as
-  `OPENROAD_EXE=<path>` — §4.)
-- Include a `diagnostics/` dir (perf data + a short writeup) so the deep
-  evidence travels with the tarball, keeping the issue body lean.
-
-## 7. Minimize with whittle.py — carefully for intermittent bugs
-
-`whittle.py` (in the OpenROAD tree, `etc/whittle.py`) delta-debugs an `.odb`
-by cutting instances then nets, re-running `--step` and keeping cuts where
-`--error_string` still appears in the output. See `/openroad-issue` step 4
-for the standard flow and flags. The nuances that matter for a *hang* or a
-*race*:
-
-- **A timeout does NOT count as the error** (whittle just breaks and returns
-  "not found"). For a hang, the step must turn the hang into the string
-  itself — run openroad under an internal `timeout` and `echo` a sentinel on
-  exit 124; pass `--error_string SENTINEL --use_stdout`:
-  ```bash
-  # whittle_step.sh — emit sentinel when openroad hangs
-  timeout 180 "$OPENROAD_EXE" -no_init -threads 32 -exit repro_whittle.tcl 2>&1
-  [ $? -eq 124 ] && echo "WHITTLE_HANG_DETECTED"
-  ```
-  ```bash
-  python3 etc/whittle.py --base_db_path <prev>.odb --error_string WHITTLE_HANG_DETECTED \
-    --step ./whittle_step.sh --persistence 1 --multiplier 1 --use_stdout --timeout 700
-  ```
-- **A missed reproduction only makes whittle keep *more* of the design** (the
-  safe direction).
-- **A pure parallel race usually will not whittle at all.** If the `-threads 1`
-  test (§2) showed a livelock/race (single-threaded completes, only the
-  threaded run hangs), whittle has no deterministic per-cut signal: cuts that
-  keep the bug fail to hang within the repeat budget and get reverted, so it
-  oscillates and never reduces. Don't burn hours on it. Ship the full-size
-  ODB reproducer — for a flaky bug a large *reliable* repro beats a tiny one
-  that fires 1-in-20 — and let the `-threads 1`-vs-`N` contrast + perf hotspot
-  + a TSAN pointer do the work in the issue. Whittle only when the failure is
-  *deterministic* (crash/assert/`-threads 1` hang with a stable
-  `--error_string`): then use coarse settings and stop the moment the hit rate
-  drops.
+A reproducer does not drive the `make` wrapper or depend on exported
+env vars: `repro.tcl` locates its own inputs, `run.sh` takes the openroad
+path as a required argument and supplies the timeout the harness used to
+own (§1), and the bundle ships no openroad binary. A hang needs a
+sentinel to be whittled at all (a timeout is not the error string), and a
+pure parallel race (§2) usually does not whittle: ship the full-size
+reproducer. [reference-reproducer.md](reference-reproducer.md) has the
+`repro.tcl` and `run.sh` shapes and §7, minimizing with `whittle.py`
+for intermittent bugs; read it before packaging or whittling.
 
 ## 8. OpenSTA-from-netlist may not reproduce an ODB-backed bug
 

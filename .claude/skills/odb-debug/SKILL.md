@@ -1,25 +1,18 @@
 ---
 name: odb-debug
 description: >-
-  Ask a placed or routed design questions through a persistent OpenROAD session on a
-  flow stage's ODB (the odb-debug daemon and its MCP tools): where the macros are, which
-  cells sit inside a macro footprint or in a sliver between macros, what check_placement
-  and the worst paths say, and whether a period is set by a few outliers or a mass of
-  paths (the endpoint histogram and the false-path peel), why a pin has no access point
-  (DRT-0073: DRT's own markers for every rejected candidate), what any *_debug renderer
-  shows when stepped unattended, and a headless picture of an area for a report or an
-  issue. Use when a legaliser fails or stalls, when a floorplan looks wrong, when a stage
-  stops on an error that names an object but not a reason, before choosing a fix for a
-  period, or whenever the answer is in the database rather than the log.
+  Answers questions about a placed or routed design through a persistent OpenROAD session on a
+  flow stage's ODB (the odb-debug daemon and its MCP tools): macros, cells inside a macro
+  footprint or in slivers, check_placement, worst paths and the period by path group, outliers
+  against a mass of paths, why a pin has no access point (DRT-0073), heat maps and headless
+  pictures. Use when a stage is stuck, a legaliser fails, a floorplan looks wrong, an error
+  names an object but no reason, before choosing a fix for a period, or whenever the answer is
+  in the database rather than the log.
 ---
 
-> **Repo**: Run from your ORFS workspace root (the one with `MODULE.bazel` and the `bazel-orfs` dep). Examples use the neutral `//<project>:<module>_<stage>` naming — substitute your own targets.
-
-Ask a placed or routed design questions through a persistent OpenROAD session, instead of reading logs or re-running a stage to print one number.
-
-ARGUMENTS: $ARGUMENTS
-
-The tool is `tools/odb_debug/` in bazel-orfs (`README.md` there is the
+Ask a placed or routed design questions through a persistent OpenROAD
+session, instead of reading logs or re-running a stage to print one
+number. The tool is `tools/odb_debug/` in bazel-orfs (`README.md` there is the
 manual): a daemon Tcl that opens a stage's ODB in the flow's own OpenROAD
 and serves it through OpenROAD's web viewer on localhost, a stdlib Python
 client, and an MCP server exposing the daemon's procs as tools. Loading a large design once
@@ -157,9 +150,10 @@ adds an idle exit). Stop one you are done with (the `tcl` tool's
 
 With the MCP server registered (`.mcp.json` in this repo does it for Claude
 Code; the daemon directory is `tmp/odb-debug` relative to the workspace),
-the tools are `status`, `macros`, `cell_info`, `net_info`,
-`check_placement`, `dump_geometry`, `wns`, `worst_paths`, `report`,
-`image`, `pin_access` and `tcl`. Ask through them and never through the
+the tools are `open`, `gui`, `status`, `macros`, `cell_info`, `net_info`,
+`check_placement`, `dump_geometry`, `wns`, `period`, `worst_paths`,
+`report`, `image`, `pin_access`, `check_setup` (`check-setup`), the
+headroom tools (`repair-headroom`) and `tcl`. Ask through them and never through the
 shell client (`odbdebug.py`), which the guard refuses an agent: its
 replies are not capped, the MCP tools' are. The server reads `daemon.json`
 on every call, so a daemon started from another worktree is reached by
@@ -293,101 +287,24 @@ resident, most of it in `sta::find_timing`; a smaller design is seconds.
 Budget the memory before launching and ask everything in one session:
 the daemon stays, so the load is paid once. The headroom tools
 (`repair-headroom`) cost far more than the load on XSTile at global
-route: `skew_headroom` peaked at ~215 GB with swap; `floor_wire` was
-killed past 150 GB until it stopped timing a `-from` of every register
-(bazel-orfs #1752); it fits now. Run them alone, on a machine with swap.
+route: `skew_headroom` peaked at ~215 GB with swap. Run them alone, on a machine with swap.
 Geometry questions want `GUI_TIMING=0` instead and load in seconds.
 
 ### Outliers or a mass: the histogram and the false-path peel
 
 One worst path says nothing about how many paths stand behind it. Before
-choosing a fix, ask whether the period is set by a few outliers (one
+choosing a fix for a period, ask whether it is set by a few outliers (one
 startpoint, one broadcast, one bad placement: fix that) or by a mass of
 paths within a few percent of each other (a placement density, a repair
-budget, a floorplan: fix the flow setting). Two questions in one session
-answer it.
-
-**The histogram.** Every failing reg2reg endpoint's required period,
-`period - slack`, binned. A tail of a handful of endpoints far right of
-the bulk is outliers; a wall of thousands in the top bins is a mass.
-Group the top 10 % by owning module and count their distinct
-startpoints.
-
-The histogram alone over-reads outliers. With `-endpoint_path_count 1`
-each endpoint is credited to its worst startpoint only, so a broadcast
-flop that is worst at 700 endpoints hides the flops a few picoseconds
-behind it at the same endpoints. Read it as "where the wall is", and let
-the peel say how many problems stand in front of it.
-
-MCP `tcl`, `code`:
-
-```tcl
-set p [get_property [get_clocks] period]
-set out {}
-foreach t [find_timing_paths -path_group reg2reg -sort_by_slack \
-             -group_path_count 100000 -endpoint_path_count 1] {
-  lappend out [format "%.0f %s %s" [expr {$p - [get_property $t slack]}] \
-    [get_full_name [get_property $t startpoint]] \
-    [get_full_name [get_property $t endpoint]]]
-}
-set f [open tmp/endpoints.txt w]; puts $f [join $out \n]; close $f
-```
-
-**The peel.** Record the worst path, then `set_false_path -from` its
-startpoint, and repeat. The period's trajectory over 20 to 40 peels is
-the answer: a drop of more than a few percent in the first peels means
-outliers, and the peeled startpoints are the list to fix; a slow,
-steady decline, a few picoseconds a register from ever-new startpoints,
-means a mass, and no single path is worth chasing.
-
-MCP `tcl`, `code`:
-
-```tcl
-set p [get_property [get_clocks] period]
-for {set i 0} {$i < 40} {incr i} {
-  set w [lindex [find_timing_paths -path_group reg2reg -sort_by_slack -group_path_count 1] 0]
-  set sp [get_property $w startpoint]
-  puts [format "%2d %6.0f %s -> %s" $i [expr {$p - [get_property $w slack]}] \
-    [get_full_name $sp] [get_full_name [get_property $w endpoint]]]
-  set_false_path -from [get_cells -of_objects $sp]
-}
-```
-
-The false paths are a measurement inside a session that is thrown away,
-never a constraint: nothing here is written to an SDC or an ODB
-(`dogfooding`, rule 1). Peel startpoints, not endpoints: a broadcast
-shows as one startpoint whose removal clears hundreds of endpoints.
-
-**Peel the whole register or latch.** `set_false_path -from [get_cells -of_objects $sp]`:
-name the instance and OpenSTA finds its start points: at every start
-point it looks up the start pin's instance, so a latch's paths from its
-enable and those passing through it while transparent go together.
-Naming a pin of it instead draws `STA-1550 ... is not a valid start point.`, the
-exception matches nothing, and the peel repeats the same path for all
-its rounds; a peel whose first rounds repeat one startpoint is broken,
-not a mass.
-
-Not to be confused with peeling a block's boundary flops into its parent
-which moves logic;
-this peel moves nothing.
-
-**What it costs.** It is a timing session at the stage that is measured,
-so the memory of section 5 applies: on XSTile at global route the load
-alone is about 52 GB, and a session capped at 50 GB was killed by its
-cap. Run it alone, never next to a build of the same design.
-
-**Worked example: XSTile's parent at global route** (3.7 M instances,
-reg2reg 3,276 ps). The histogram over the worst 100 000 endpoints
-(239 s) showed 702 endpoints within 10 % of the worst, every one from
-`rob/vtypeBuffer/state[0]`, then 8 endpoints between 2,600 and 3,000 ps
-and the bulk below 2,500 ps: one outlier, by the histogram. The peel
-said otherwise: 3,276, 3,233, 3,176, 3,130 ... 2,933 ps after 40
-registers, about 9 ps a register with no step, 25 of the 40 from one
-family (`dispatch/uopSelIQ_*`), all of them CtrlBlock control. A mass,
-so no point fix: the same CtrlBlock built alone at the blocks' density
-closed at 1,200 ps, and the work went to placement and repair, not to
-any one path. The first try of the peel named a pin instead of the
-register and stayed at 3,276 ps, on one startpoint, for 40 rounds.
+budget, a floorplan: fix the flow setting). Two questions in one timing
+session answer it: a histogram of every failing reg2reg endpoint's
+required period, and a peel that records the worst path, sets a
+`set_false_path -from` its startpoint register inside the session, and
+repeats. [reference-outliers-or-mass.md](reference-outliers-or-mass.md)
+has the Tcl for both, how to read them, what they cost and a worked
+example; read it before running either. The false paths are a
+measurement in a session that is thrown away, never a constraint
+(`dogfooding`, rule 1).
 
 ## 6. Rules
 

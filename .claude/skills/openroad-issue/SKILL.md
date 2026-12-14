@@ -1,67 +1,54 @@
 ---
 name: openroad-issue
 description: >-
-  Create a copy-paste-ready GitHub issue for an OpenROAD bug. File it upstream as a git am patch + failing bazel test.
+  Writes a copy-paste-ready GitHub issue for an OpenROAD bug: a `git am` patch that adds a
+  failing bazel test on origin/master, whittled to text files that reproduce in seconds, with
+  the root cause in plain prose. Use when an OpenROAD bug is understood well enough to report,
+  or when asked to draft an upstream OpenROAD issue.
 ---
 
 > **Repo**: Spans two repos. Bazel builds of the flow and the issue file happen in the bazel-orfs root. Source reading, `git format-patch` and `git am` happen in an OpenROAD clone in `tmp/OpenROAD` (`git clone --recurse-submodules https://github.com/The-OpenROAD-Project/OpenROAD tmp/OpenROAD`).
 
-Create a copy-paste-ready GitHub issue for an OpenROAD bug.
-
-The measure of an issue is how fast a developer goes from "I see this
-in my queue" to "I have it reproducing under a debugger." An OpenROAD
-developer triaging dozens of bugs from dozens of sources doesn't care
-where it came from, why it crashes, or who introduced it. That's for
-managers later. The developer wants: checkout origin/master, apply patch,
-bazelisk test, observe failure, fire up debugger, fix, next.
-
-Every step in this skill compresses the reproduction from gigabytes/hours
-to kilobytes/seconds. That compression is the value. Don't bury it under
-analysis.
+The measure of an issue is how fast a developer goes from "I see this in
+my queue" to "I have it reproducing under a debugger": check out
+origin/master, apply the patch, `bazelisk test`, observe the failure.
+Every step here compresses the reproduction from gigabytes and hours to
+kilobytes and seconds. Do not bury that under analysis.
 
 ARGUMENTS: $ARGUMENTS
 
-## Output format
+## Output
 
-A standalone .md file small enough to paste directly into a GitHub issue
-body (GitHub has a ~65,536 character limit).
+A standalone `.md` file in `tmp/`, small enough to paste into a GitHub
+issue body (limit about 65,536 characters), for the human to review and
+post. Never push or post it yourself.
 
-The issue reads top-down as an action sequence. At the top: apply this
-patch to origin/master, run this bazelisk test, observe crash/hang/timeout.
-Root cause and context come after, in plain prose.
+It reads top-down as an action sequence: apply this patch to
+origin/master, run this test, observe the failure. Root cause and context
+come after, in plain prose. OpenROAD's issue templates and forms decide
+the headings and the title; read them at the source and fit the action
+sequence into them (`upstream-templates`).
 
-OpenROAD's issue templates and forms decide the headings and the title; read them at the source when writing the issue and fit the action sequence into them (`upstream-templates`).
-
-Package the reproduction as a git format-patch that adds a failing bazel
-test to the OpenROAD tree. The developer flow is:
-
-    git am <patch>
-    bazelisk test //openroad/<module>/test:<test_name>
-
-If the reproduction is too large for a patch (>500 lines of test data),
-attach it as a .tar.gz with a run-me script instead.
+The reproduction is a `git format-patch` that adds a failing bazel test
+to the OpenROAD tree. When it cannot fit in a bazel test (more than about
+500 lines of test data, an external PDK, a multi-step flow), attach a
+`.tar.gz` with a run-me script instead (`untar-and-run-report`).
 
 ### Formatting rules
 
-Write like you're talking to a colleague, not generating a report.
+Write like a note to a colleague, not a generated report.
 
-- No markdown headers (no ## or #) in the issue body. Blank lines separate sections.
-- No bold, no italics.
-- No tables (unless data is genuinely tabular and large).
-- No `<details>` collapsible sections. Don't hide the patch.
-- No Mermaid diagrams.
-- Bare commit hashes — don't backtick them. GitHub auto-links 40-char SHAs.
-- Permalinks for source references (https://github.com/The-OpenROAD-Project/OpenROAD/blob/<sha>/path#L42).
-- Indented code blocks (4 spaces) for short commands. Fenced blocks only for the patch.
-- No hard line wrapping in prose. Write long lines and let the browser wrap them.
-  Hard wraps at 72/80 chars look like computer output and create ugly ragged text
-  on narrow screens.
-- Minimal visual noise. Every bold word, header, and formatting element makes the
-  issue look more computer-generated and harder to scan.
+- No markdown headers, bold, italics, Mermaid or `<details>` in the issue
+  body; blank lines separate sections. Tables only for large, genuinely
+  tabular data. Do not hide the patch.
+- Bare 40-character commit hashes, not in backticks: GitHub links them.
+- Permalinks for source references
+  (`https://github.com/The-OpenROAD-Project/OpenROAD/blob/<sha>/path#L42`).
+- Indented code blocks (4 spaces) for short commands; fenced blocks only
+  for the patch.
+- No hard line wrapping in prose.
 
 ### Issue template
-
-The generated .md file follows this structure. Note: no headers, minimal formatting.
 
 ````
 [<module>] <symptom in plain language>
@@ -72,11 +59,11 @@ Apply the patch at the bottom and run:
 
     bazelisk test //openroad/<module>/test:<test_name> --test_timeout=30
 
-<what you'll observe: crash / hang / timeout / wrong output. No hard line wraps — let the browser wrap.>
+<what you'll observe: crash / hang / timeout / wrong output.>
 
     [ERROR XXX-NNNN] <exact error text, 1-3 lines>
 
-<1-3 sentences of root cause in plain prose. No hard line wraps, no headers, no bold. Reference source with permalinks.>
+<1-3 sentences of root cause in plain prose, source referenced by permalink.>
 
 <optional: additional context in plain prose.>
 
@@ -93,7 +80,7 @@ Reproducer (git am on origin/master <sha>):
 Fix (git am on origin/master <sha>):
 
 ```
-<git format-patch for commit 2 — fixes the bug, updates .ok>
+<git format-patch for commit 2 — fixes the bug>
 ```
 
 <if not, replace the Fix section with prose:>
@@ -103,33 +90,27 @@ We tried <approach 2> and it broke <Y tests> because <reason>.
 The question that unblocks a fix: <specific question for the maintainer>.
 ````
 
-Title format: `[module] symptom in plain language` — matches OpenROAD convention.
+Title: `[module] symptom in plain language`, OpenROAD's convention.
 
 ## Workflow
 
 ### 1. Understand the bug
 
-Read the error message, logs, and context. Use the Grep tool to search
-`tmp/OpenROAD/openroad/` for the error string
-to understand:
-- What code path produces it
-- What conditions trigger it
-- What the intended behavior is
+Search `tmp/OpenROAD/openroad/` for the error string: which code path
+produces it, under what conditions, and what the intended behaviour is.
 
 When the error is a verdict without a reason (DRT-0073 and the like), get
 the tool's own reason before reading code: the odb-debug daemon's
 `pin_access` tool returns DRT's markers per rejected candidate, and its
-`image` tool draws the area headless for the issue (`/odb-debug` §3). A
+`image` tool draws the area headless for the issue (`odb-debug` §3). A
 maintainer reads the constraint DRT names faster than any theory of ours.
 
-### 2. Create or find reproduction
+### 2. Create or find a reproduction
 
-If a reproduction already exists (e.g. bug.tar.gz, failing bazel build):
-- Download/extract it
-- Verify it reproduces on latest OpenROAD
-
-If not, deploy the failing stage into a dirty-lane tree and run the
-failing substep there (`dirty-lane`):
+If one exists (a `bug.tar.gz`, a failing bazel build), extract it and
+verify it reproduces on the latest OpenROAD. If not, deploy the failing
+stage into a dirty-lane tree and run the failing substep there
+(`dirty-lane`):
 
 ```bash
 bazelisk run //:dirty -- start //<package>:<module> <stage>
@@ -142,46 +123,30 @@ first (`make do-2_1_floorplan` before `make do-2_2_floorplan_macro`).
 With `substeps = True` on the `orfs_flow`, the cache holds each
 substep's `.odb`, and a tree can start inside the stage.
 
-#### Generating the reproducer archive (fallback)
+From there, write a `bug.tcl` that loads the failing stage's `.odb` and
+runs the failing command, and note which earlier step created the bad
+state. For a self-contained archive instead, `make <script>_issue` in the
+tree (`untar-and-run-report`).
 
-When you need a self-contained archive, deploy the stage with `//:dirty`
-and use `make <script>_issue`:
-```bash
-bazelisk run //:dirty -- start //<package>:<module> <stage>
-tmp/<package>/<module>/make <script>_issue
-# e.g. make macro_place_issue, cts_issue, detail_route_issue, etc.
-```
-
-Manual approach (when `make <script>_issue` doesn't cover the case):
-- Start from the failing stage's .odb (from a `//:dirty` tree or `bazel-bin/`)
-- Write a `bug.tcl` that loads the ODB and runs the failing command
-- Note which earlier step created the bad state (chain of evidence)
-
-### 3. Build OpenROAD from source and test on origin/master
+### 3. Reproduce on origin/master
 
 ```bash
 cd tmp/OpenROAD
 git fetch origin && git checkout origin/master
 git submodule update --init --recursive
-bazelisk build //:openroad
+bazelisk build //:openroad      # binary at bazel-bin/openroad
+git rev-parse HEAD              # the 40-char SHA the issue quotes
 ```
 
-Binary at `bazel-bin/openroad`. Incremental rebuilds of a single module
-(e.g. `openroad/drt/`) take < 5 minutes.
-
-Record the full 40-char SHA:
-```bash
-git -C tmp/OpenROAD rev-parse HEAD
-```
-
-Verify the bug reproduces at this exact commit before proceeding.
+Verify the bug reproduces at this exact commit before going on.
 
 When it does not, upstream has probably fixed it since the pin, and the
 deliverable changes: a `//:bump` onto that fix, not an issue the
 maintainer already closed, and not a flow knob that would outlive its
 reason. Find the change in the subsystem the error names (DPL to
-`openroad/dpl`, RSZ to `openroad/rsz`, GRT to `openroad/grt`, STA to `openroad/sta`, ...),
-from the pinned commit in `MODULE.bazel`'s `@openroad` `archive_override`:
+`openroad/dpl`, RSZ to `openroad/rsz`, GRT to `openroad/grt`, STA to
+`openroad/sta`, ...), from the pinned commit in `MODULE.bazel`'s
+`@openroad` `archive_override`:
 
 ```bash
 git -C tmp/OpenROAD log --oneline <pinned-sha>..origin/master -- openroad/<tool>
@@ -193,361 +158,94 @@ failing step on upstream's binary to confirm (`byo-openroad`: a newer
 binary reads the pinned flow's ODB). Do the same check before reaching
 for a flow-knob workaround, not only before filing.
 
-### 4. Whittle the .odb
+### 4. Shrink it to text files
 
-Use `whittle.py` to minimize the design while preserving the error:
+Whittle the `.odb`, convert it to DEF, cut the LEF and liberty down to
+what the failing command parses, and rebuild `bug.tcl` on the text files:
+[reference-whittle.md](reference-whittle.md) has the `whittle.py`
+invocation, its traps and the minimisation steps. Read it before the
+first whittle run. The goal is the smallest case that reproduces the
+idiomatic problem, each file tens of lines, the test failing in under 30
+seconds.
 
-```bash
-# Use pipefail + tee so you can monitor progress with: tail -f whittle.log
-# The --step command also benefits from tee for monitoring each iteration:
-set -o pipefail
-python3 tmp/OpenROAD/etc/whittle.py \
-  --base_db_path input.odb \
-  --error_string "<ERROR_STRING>" \
-  --step "bash -o pipefail -c '<OPENROAD_PATH> -no_init -threads 1 -exit bug.tcl 2>&1 | tee step.log'" \
-  --persistence 4 \
-  --use_stdout \
-  --dump_def 2>&1 | tee whittle.log
-```
+### 5. Package the reproducer as a patch
 
-Monitor progress: `tail -f whittle.log` (whittle) or `tail -f step.log` (each step).
-
-Whittling tips:
-- Start with moderate persistence (3-4), not max (6). Watch progress —
-  if you see futile iterations, stop and take your winnings.
-- Watch for diminishing returns: if hundreds of iterations with no size
-  reduction, the remaining instances are all needed. Move on to LEF/LIB.
-- Adjust persistence to the problem: 1M-cell design benefits from
-  persistence 6. A 1K-cell design doesn't need more than 3.
-- Re-whittle the result: a second pass sometimes finds further reductions.
-
-Critical whittle.py notes:
-- `openroad` must be on PATH (whittle uses it internally to read ODB counts).
-  Use `PATH="$(realpath tmp/OpenROAD/bazel-bin):$PATH"` — never install to `~/.local/bin/`.
-- Use absolute paths for `--base_db_path` and in `--step` (whittle changes cwd)
-- Don't pipe whittle output through `tail` — use `tee` with `pipefail`
-- Use `--use_stdout` when errors go to stdout (not just stderr)
-- `chmod u+w *.odb` first (bazel outputs are read-only)
-- Whittle renames the input ODB to `whittle_base_original_<name>.odb`
-- Result at `whittle_base_result_<name>.odb`
-- `--dump_def` produces DEF files alongside ODB at each step
-- The `--step` command must exit nonzero AND contain the error string
-
-Don't lose the intent of the bug when whittling. The goal is not the
-smallest case that outputs the error string — it's the smallest case that
-reproduces the idiomatic problem. If the original bug is "OBS covers
-pin at die edge", the whittled case must still have that OBS/pin geometry.
-Verify after whittling that the root cause is the same.
-
-### 5. Convert .odb to .def
-
-DEF is text and can go in the patch. Write a Tcl script:
-
-```tcl
-read_lef platform.lef
-read_db whittled.odb
-write_def whittled.def
-```
-
-### 6. Minimize LEF/LIB dependencies
-
-Read the OpenROAD source code to understand what the failing command
-actually parses — don't guess. Use Grep to search the source for field names
-to know which LEF sections are required vs optional.
-
-1. List cells remaining in the whittled DEF
-2. Extract only those MACRO definitions from the cell LEF
-3. Extract only the LAYER/VIA/VIARULE sections actually used
-4. Strip LIB entirely if the failing command doesn't need timing
-5. Test after each removal — binary search for what's needed
-
-Goal: each file is tens of lines, not thousands.
-
-### 7. Rebuild bug.tcl with text files
-
-```tcl
-read_lef platform_minimal.lef
-read_lef macro_minimal.lef  ;# if needed
-read_def whittled.def
-# ... the command(s) that trigger the error
-```
-
-Verify the error still reproduces with minimal files.
-
-### 8a. Package the reproducer as a patch
-
-This is the minimum shippable unit. Instead of loose files and inline
-analysis, create a git format-patch that a developer can apply and run.
-
-In the OpenROAD worktree (at origin/master), create test files under
+In the OpenROAD clone at origin/master, under
 `openroad/<module>/test/`:
-- Minimal LEF, DEF, and/or liberty files
-- A test Tcl script (e.g. `obs_covers_pin.tcl`)
-- Prefer a pass/fail test that states the intended behaviour:
-  `check` and `exit_summary` from `test/helpers.tcl`, registered with
+
+- the minimal LEF, DEF and liberty files and a test Tcl script;
+- a pass/fail test that states the intended behaviour: `check` and
+  `exit_summary` from `test/helpers.tcl`, registered with
   `check_passfail = True` (and in `PASSFAIL_TESTS` for CMake), rather
-  than a new .ok file (`/dogfooding`, rule 5). Use a .ok file only
-  where the module's tests are golden-output by nature.
-- A test entry in `openroad/<module>/test/BUILD`
+  than a new `.ok` file (`dogfooding`, rule 5). A `.ok` file only where
+  the module's tests are golden-output by nature;
+- a test entry in `openroad/<module>/test/BUILD`.
 
-Verify: `bazelisk test //openroad/<module>/test:<test_name> --test_output=streamed`
+Verify with `bazelisk test //openroad/<module>/test:<test_name>
+--test_output=streamed`, commit, then `git format-patch origin/master`.
+A reproducer-only issue is valuable; do not block on a fix. Never dig
+through the bazel cache or sandbox for test logs: `--test_output=streamed`
+for one test, `--test_output=all` for a batch.
 
-Commit, then `git format-patch origin/master`. This is the reproducer
-patch. A reproducer-only issue is valuable — don't block on a fix.
+What the exploration found goes where the next person looks: a code
+comment for a fix's non-obvious reason, the issue's root-cause prose for
+architectural context, the commit message for the facts behind the fix
+("5 call sites use .value(); 3 others already check the optional"). Not
+review comments, plan files or chat, which nobody searches.
 
-If the reproduction can't fit in a bazel test (needs external PDK, huge
-design, multi-step flow), fall back to a .tar.gz with a run-me script.
-But always try the patch approach first.
+### 6. Add a fix (optional)
 
-#### Preserve exploration findings
+1. Before finalising a fix, write a second test that passes on clean
+   master and exercises the same code path. It constrains the fix: if the
+   fix breaks it, the fix is too broad.
+2. Fix the bug as a second commit, update a `.ok` file the test's output
+   changes, and run the module's existing tests for regressions.
+3. `git format-patch origin/master` gives one file per commit; each goes
+   in its own fenced block in the issue.
 
-Creating the test requires deep exploration of the module's test
-infrastructure: BUILD macros, resource patterns, golden-output
-conventions, grid constants, safe vs unsafe call sites. This knowledge
-is expensive to acquire and ephemeral if left only in conversation
-context or plan files.
-
-Preserve it where future runs (yours or a developer's) can find it
-without spelunking. Think Hitchhiker's Guide: "on display in the
-bottom of a locked filing cabinet stuck in a disused lavatory with a
-sign on the door saying 'Beware of the Leopard.'" Don't be the
-Vogons. Put information where people actually look.
-
-Good places (durable, discoverable):
-
-- **Code comments**: when the fix has a non-obvious reason (e.g.
-  "skip orientation adjustment rather than assert — BLOCK macros
-  legitimately have no site in the row map"), put it in the code.
-- **Issue body**: the root-cause prose section is the right place
-  for architectural context ("getSiteOrientation returns nullopt
-  when row_sites_ at (x,y) has no entry for the cell's site —
-  this happens with multi-height cells whose site differs from
-  the single-height rows").
-- **Commit message**: include the key facts that informed the fix.
-  "5 call sites use .value(); 3 others already check the optional"
-  saves the next person from re-auditing.
-
-Bad places (ephemeral, unsearchable):
-
-- **Git PR comments / review comments**: disappear into closed PR
-  history. Nobody searches there. The conversation dies with the PR.
-- **Plan files / conversation context / memory**: not on origin/master.
-  Gone when the session ends or the plan file is cleaned up.
-- **Slack / email threads**: even worse. Not version-controlled at all.
-
-### 8b. Add a fix (optional)
-
-If you have a clean fix, add it as a second commit:
-1. Fix the bug in the source code
-2. Update the .ok file if the test now produces different output
-3. Verify: `bazelisk test //openroad/<module>/test:<test_name>` passes
-4. Run related existing tests to check for regressions
-
-Generate patches: `git format-patch origin/master` produces one file per
-commit. Include each as its own fenced code block in the issue.
-
-If the fix isn't clean (breaks other tests), don't include it. Instead,
-describe what you tried and what broke in the issue prose. A reproducer
-with a clear question for the maintainer gets faster responses than a
+If the fix is not clean (it breaks other tests), leave it out and say in
+prose what was tried, what broke and the specific question that unblocks
+a fix. A reproducer with a clear question gets a faster answer than a
 reproducer alone.
 
-### 8c. Constraint test (before committing to a fix)
+A C++ unit test proves a fix at the API level and compiles in seconds
+when its build graph is right: `odb-to-cpp` turns the whittled `.odb`
+into one, and [reference-fix-time.md](reference-fix-time.md) says how to
+shape its `cc_library`, and what else shortens the time to a fix. Read it
+when a fix is included or the issue needs a maintainer's attention.
 
-Before finalizing a fix, write a second test that PASSES on clean master
-and exercises the same code path. This constrains the fix — if the fix
-breaks this test, the fix is too broad.
+### 7. Write the issue
 
-The fastest way to compare: `git stash`, run the constraint test (should
-pass), `git stash pop`, run again (should still pass).
+Follow the template. The origin/master hash, the patch command, the test
+command and the observed failure come first; the root cause follows in
+plain prose with permalinks built from the SHA; the patch goes at the
+bottom, being the longest part. For context, `git -C tmp/OpenROAD log
+--oneline -- <src-dir>` shows recent activity in the area; search for
+related open issues and pull requests.
 
-When debugging test failures, use `--test_output=streamed` (one test at a
-time, output inline) or `--test_output=all` (batch, output after). Never
-dig through the bazel cache/sandbox for test logs.
+### 8. Purge and hand off
 
-### 9. Collect versions and research
+Run the Confidentiality purge (`CLAUDE.md`) over the issue and the patch:
+no local paths, private repository URLs, credentials, private email
+addresses, internal project names, or references to anything but public
+issues. Save the issue as `tmp/issues/<slug>.md` and hand it to the
+human, who decides when and how to post.
 
-Use the SHA recorded in step 3 (bare, not backticked — GitHub auto-links it).
+### 9. Carry the fix here
 
-Use `git -C tmp/OpenROAD <subcmd>` for read-only git operations in the
-OpenROAD clone.
-
-Research the affected code area:
-- Use `git -C tmp/OpenROAD log --oneline -- <src-dir>` to find recent activity
-- Search for related open issues/PRs
-- Build permalinks to the relevant source lines using the SHA
-
-### 10. Generate the .md issue file
-
-Follow the template from "Issue template" above. Remember:
-- Don't bury the lead. First thing after the title: origin/master hash,
-  then apply patch, then run test, then observe failure.
-- The reproducer patch is always included. The fix patch is a bonus —
-  include it if it's clean, omit it if it breaks other tests.
-- If the fix isn't clean, include prose analysis of what was tried,
-  what broke, and the specific question that unblocks a fix. A
-  reproducer with a clear question gets faster responses than a
-  reproducer alone.
-- Root cause in plain prose below. No headers. No hard line wraps.
-- The patch goes at the bottom (it's the longest part).
-- Write like you're leaving a note for a colleague, not a report for a committee.
-
-### 11. Debug with gdb (optional)
-
-Only if recompilation of the affected module takes < 5 minutes:
-
-```bash
-cd tmp/OpenROAD
-# Edit source
-bazelisk build //:openroad  # incremental rebuild
-# Run under gdb
-gdb --args bazel-bin/openroad -no_init -threads 1 -exit bug.tcl
-```
-
-### 12. Optimize for fix time
-
-The goal isn't just to file — it's to get the bug fixed fast. Use `gh`
-and `git log` data to understand who maintains the affected module, how
-fast they respond, and what makes them act.
-
-```bash
-# Who commits to this module?
-git log --format="%an" -50 -- openroad/<module>/src/ | sort | uniq -c | sort -rn
-# How fast do they close issues?
-gh api "repos/The-OpenROAD-Project/OpenROAD/issues?state=closed&per_page=10" \
-  -q '.[] | select(.title | test("\\[<module>\\]")) |
-  "\(.assignees | map(.login) | join(",")) \(.created_at[:10]) \(.closed_at[:10])"'
-# What are they working on now?
-gh pr list --repo The-OpenROAD-Project/OpenROAD --search "<module>" --json number,title,author
-```
-
-Levers that reduce time-to-fix:
-
-- **Issue with patch > PR**: issues with patches don't clog CI. The
-  maintainer integrates it on their terms, in their CI workflow,
-  alongside their other changes. PRs force you to babysit CI — linting,
-  formatting, regression runs you didn't break. Feature requests don't
-  clog CI either.
-- **Complete patch > reproducer-only**: a maintainer can review+merge
-  instead of investigate+fix. Cuts turnaround from days to hours.
-- **C++ unit test > Tcl regression test**: faster iteration, smaller
-  blast radius, easier to review. No LEF/DEF/LIB platform deps.
-- **Fast-compiling test**: extract the code under test into a focused
-  cc_library so the test compiles in seconds. This nerd-snipes
-  build-system-minded maintainers — they see the 5-second compile and
-  want to apply the pattern across the codebase.
-- **@mention the right people**: check who self-assigns, who responds
-  fast, who owns the code. A terse mention ("Patch included with unit
-  test") is enough — the issue body has the details.
-- **Align with ongoing work**: if the maintainer has open PRs touching
-  the same area, reference them. Your fix might get absorbed.
-
-### 13. Security review and handoff
-
-NEVER push or post automatically. The user pushes and posts.
-
-Before handing off to the user, review what you're about to publish:
-
-- No absolute paths from the local machine (e.g. /home/username/...)
-- No private repository URLs (internal repos)
-- No credentials, tokens, or API keys
-- No private email addresses beyond what's already public in git history
-- No internal project names or codenames that aren't public
-- References only to public issues (e.g. The-OpenROAD-Project/OpenROAD#9862,
-  not Org/secretrepo#172)
-- Patch files don't contain paths or content from private repos
-
-Save the issue .md emphemral file to tmp/ for the user to review:
-
-```bash
-cp issue.md docs/issues/<slug>.md
-```
-
-The user decides when and how to post.
-
-### 14. Unblock yourself with the fix
-
-Filing quality issues isn't charity — it's self-interest with a time
-horizon. Every bug you patch locally but don't report upstream becomes
-technical debt that compounds. You'll hit a real problem you can't
-patch around at the worst possible moment. The clock is always ticking.
-Take the time to report the fix.
-
-Once the issue is filed, apply the same patch to your own build.
-
-BLOCKER (as of March 2026): building OpenROAD from source as a
-downstream consumer is broken by dev_dependency leaks in OpenROAD's
-MODULE.bazel (rules_chisel, npm, toolchains_llvm extensions not
-guarded). PR #9827 fixes this. Until it merges, the source-build
-workflow below does NOT work. Use the manual workaround (e.g.
-MACRO_PLACEMENT_TCL) instead, and wait for the fix to land in Docker.
-
-When #9827 merges, the workflow is:
-
-1. **Check disk cache first.** Building OpenROAD from source without
-   a shared disk cache means a full 30+ minute rebuild every time.
-   Check that `user.bazelrc` or `.bazelrc` has:
-   ```
-   build --disk_cache=/path/to/.bazel-disk-cache
-   ```
-   See CLAUDE.md "Shared bazel disk cache". Without it, recompilation hell.
-
-2. Uncomment the `bazel_dep(name = "openroad")` block in MODULE.bazel.
-   Set the commit, add your fix patch, and set `openroad = "@openroad//:openroad"`
-   in `orfs.default()`:
-   ```starlark
-   orfs.default(
-       image = "...",
-       sha256 = "...",
-       openroad = "@openroad//:openroad",
-   )
-   ```
-   Note: patches in `git_override` must be from the root module
-   (`//patches:foo.patch`), not from `@bazel-orfs//`.
-
-3. `bazelisk build` your design — it now uses the fixed OpenROAD.
-
-4. When the fix lands upstream and the Docker image updates:
-   ```bash
-   bazelisk run @bazel-orfs//:bump
-   ```
-   Remove the source override + `openroad` arg. Back to Docker.
-
-See: https://github.com/The-OpenROAD-Project/bazel-orfs/blob/main/docs/openroad.md
+A bug patched locally and never reported is debt that compounds; report
+it. Until upstream has the fix, carry it in bazel-orfs as a patch on the
+`@openroad` override, its header saying what it fixes and how it retires
+(`CLAUDE.md`, "Upstream repositories"; `carried-patches`).
 
 ## Checklist
 
-Before posting, verify:
-- [ ] Tested against latest origin/master (bare SHA in issue body)
-- [ ] Patch applies cleanly with git am
-- [ ] `bazelisk test` command reproduces the failure
-- [ ] Reproduces with -threads 1 (deterministic)
-- [ ] No absolute paths in patch or test files
-- [ ] No environment variable dependencies
-- [ ] All files are text (no binary .odb)
-- [ ] Test runs/fails in < 30 seconds
-- [ ] Issue body < 60K characters
-- [ ] No markdown headers, bold, tables, or collapsible sections in issue body
-- [ ] Bare commit hashes (no backticks)
-
-### Build graph for unit tests
-
-Unit tests must compile in seconds, not minutes. If a cc_test depends
-on a monolithic module library (e.g. `//openroad/mpl`), extract the code
-under test into a focused cc_library with minimal deps (typically just
-odb + utl).
-
-Signs a test needs this treatment:
-- `features = ["-layering_check"]` in the BUILD — means it includes
-  private headers and the dep graph is wrong
-- deps list includes `//openroad/<module>` (the whole module)
-- test takes minutes to compile on a cold cache
-
-The fix:
-1. Extract the class under test into `<Class>.h` / `<Class>.cpp`
-2. Add `cc_library(name = "<class>")` with only the needed deps
-3. Point the cc_test at `//openroad/<module>:<class>` instead of `//openroad/<module>`
-4. Qualify message IDs (`utl::MPL` not bare `MPL`) since you're
-   outside the module's namespace-level using declarations
-
-Prefer C++ unit tests over Tcl/LEF/DEF regression tests — they're
-smaller, faster, and prove the fix at the API level.
+- [ ] Tested against the latest origin/master (bare SHA in the issue body)
+- [ ] Patch applies cleanly with `git am`
+- [ ] The `bazelisk test` command reproduces the failure
+- [ ] Reproduces with `-threads 1` (deterministic)
+- [ ] No absolute paths or environment variable dependencies in the patch or test files
+- [ ] All files are text (no binary `.odb`)
+- [ ] Test runs and fails in under 30 seconds
+- [ ] Issue body under 60K characters
+- [ ] No markdown headers, bold, tables or collapsible sections in the issue body
