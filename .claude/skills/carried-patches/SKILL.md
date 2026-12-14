@@ -1,12 +1,11 @@
 ---
 name: carried-patches
 description: >-
-  Shed patches carried on OpenROAD, ORFS, yosys or a BCR module, cheapest way first: drop a
-  patch nothing uses, retire one a bump already carries (check_carried_patches says
-  ABSORBED), and report the rest as upstream candidates, sorted into bugfixes and new topics,
-  for the human to order. Every carried patch ends in one recorded state. Use when taking
-  stock of patches/ or an override's patches and patch_cmds, after a bump, when a patch
-  stops applying, or when asked which carried patches could go upstream.
+  Sheds patches carried on OpenROAD, ORFS, yosys or a BCR module, cheapest way first: drop one
+  nothing uses, retire one a bump already carries (check_carried_patches says ABSORBED), and
+  report the rest as upstream candidates sorted into bugfixes and new topics. Use when taking
+  stock of patches/ or an override's patches and patch_cmds, after a bump, when a patch stops
+  applying, or when asked which carried patches could go upstream.
 ---
 
 Every carried patch is friction on every bump, but the ways to shed one cost very different amounts. In order, cheapest first:

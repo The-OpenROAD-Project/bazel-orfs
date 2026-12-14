@@ -1,7 +1,9 @@
 ---
 name: odb-to-cpp
 description: >-
-  Convert an .odb file into a C++ header that reconstructs the design using odb API calls. Turn a whittled .odb into a self-contained C++ unit test.
+  Converts an .odb into a C++ header that rebuilds the design with odb API calls, turning a
+  whittled .odb into a self-contained C++ unit test with no LEF, DEF or liberty files. Use when
+  a reproducer for an OpenROAD bug should become a fast gtest.
 ---
 
 > **Repo**: Run from the bazel-orfs root. `tools/odb_to_cpp/gen_cpp_from_odb.tcl` is here; `whittle.py` and the unit test live in an OpenROAD clone in `tmp/OpenROAD`. `bazelisk run` changes directory, so give it absolute paths.

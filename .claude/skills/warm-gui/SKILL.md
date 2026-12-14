@@ -1,20 +1,12 @@
 ---
 name: warm-gui
 description: >-
-  ALWAYS, unasked, after every flow build or stage finishes or fails: load the stage the
-  human most likely wants to look at into
-  the odb-debug daemon in the background (the MCP server's `open` tool), so OpenROAD's
-  web viewer is warm and one click away when they come to look: tens of minutes of
-  loading on a large design happen while they read the build's summary. Picks the
-  stage, starts it, hands over the GUI link (token-gated, reachable over a VPN) and
-  says how to open it. Do not offer it, do it: the load is meant to run while the human
-  reads the build's result. Also when the human asks for the GUI or wants to look at a
+  After every flow build or stage, finished or failed, loads the stage the human most likely
+  wants to see into the odb-debug daemon in the background (the MCP `open` tool) and hands over
+  the web viewer's link with the build's result, unasked: the design loads while they read. Use
+  after every flow build or stage, and when the human asks for the GUI or wants to look at a
   design.
 ---
-
-> **Repo**: Run from your ORFS workspace root (the one with `MODULE.bazel` and the `bazel-orfs` dep). Examples use the neutral `//<project>:<module>_<stage>` naming; substitute your own targets.
-
-ARGUMENTS: $ARGUMENTS
 
 Do this after every flow build or stage, finished or failed, without
 asking: report the build's result and the GUI's state together. Asking
@@ -37,7 +29,7 @@ The one the human will want to look at next:
 - a whole flow was built: `final`;
 - the build failed: the last stage that succeeded. A stage that failed
   has no ODB to open; its checkpoint is a `//:dirty` lane's job
-  (`odb-debug` skill, "a stage that failed").
+  (`tools/odb_debug/README.md`, "A stage that failed or was stopped").
 
 ## 2. Start it
 

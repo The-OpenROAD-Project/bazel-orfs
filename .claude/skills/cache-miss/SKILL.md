@@ -1,20 +1,15 @@
 ---
 name: cache-miss
 description: >-
-  Ask whether a target is a remote cache hit on this machine without building it: a capture
-  kills every miss as it appears and lists the actions behind it as not reached, minutes on
-  a laptop. When another machine built it, compare tree hashes first, then the two machines'
-  miss lists. Trust the cache and never clean it; to rebuild an artifact, poison the cache:
-  a code change that reaches its key (a comment may be canonicalized away). Use before building any long flow target,
-  when XSTile_grt or any stage rebuilds unexpectedly, before cleaning or deleting any cache,
-  or before blaming Scala, a toolchain or the cache.
+  Answers whether a target is a remote cache hit on this machine without building it
+  (`@bazel-orfs//tools/cache_evidence` capture: every miss and every action left unreached
+  behind one), and finds where two machines' keys part. Never cleans the cache; an artifact is
+  rebuilt by a code change that reaches its key. Use before building any long flow target, when
+  a stage rebuilds unexpectedly, before cleaning or deleting any cache, or before blaming a
+  toolchain or the cache.
 ---
 
-> **Repo**: Run from bazel-orfs or any workspace that depends on it. Applies to any target, and was written for `//test/coremark_joule/designs/asap7/xiangshan:XSTile_grt`, whose cold build is six hours.
-
 *Is this target a remote cache hit here?* is a capture that never executes an action, minutes on any machine, a laptop included. Never commit an execution log.
-
-ARGUMENTS: $ARGUMENTS
 
 ## Check the cheap explanation first
 
@@ -60,7 +55,3 @@ misses on one side and hits on the other is where the keys part, and
 `--keep` leaves its execution log (`exec.log.zst`) under
 `./tmp/cache_evidence/` to inspect.
 
-No evidence is committed next to a design any more. The files were
-meant to be recaptured by every pull request that moved a design's keys,
-which in practice nobody did: within three weeks they described a tree
-nothing was at.

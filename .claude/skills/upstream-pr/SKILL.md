@@ -1,20 +1,17 @@
 ---
 name: upstream-pr
 description: >-
-  Turn fixes carried in bazel-orfs as patches into an upstream pull request (OpenROAD, ORFS,
-  ...) that a maintainer can review: one commit per concern written for the upstream reader,
-  linted with upstream's own tools (OpenROAD's Bazel //:fix_lint and clang-tidy aspect, never
-  a host clang-format, clang-tidy, tclint or black), a draft force-pushed only until it is
-  ready, every review-bot comment verified, answered and resolved, the carried patch left as
-  it is while the pull request settles. Only once the human has ordered that upstream pull
-  request. Also before every push to one, and when its lint or clang-tidy check fails.
+  Turns fixes carried in bazel-orfs as patches into an upstream pull request (OpenROAD, ORFS,
+  ...) a maintainer can review: one commit per concern, written for the upstream reader, linted
+  with upstream's own Bazel-wired tools, a draft force-pushed only until ready, bot comments
+  answered, the carried patch left alone while it settles. Use only once the human has ordered
+  the upstream pull request, before every push to one, and when its lint or clang-tidy check
+  fails.
 ---
 
 > **Repo**: Run from the bazel-orfs root, with a clone of the upstream repository (OpenROAD, ORFS, ...) in `tmp/`. Applies only once the human has ordered the upstream pull request; until then the change is a carried patch (CLAUDE.md, "Upstream repositories").
 
 How a fix carried here as patches becomes an upstream pull request a maintainer can review. Which carried patches are candidates at all, and whether a bump or a deletion sheds one first, is the `carried-patches` skill; checking open pull requests across OpenROAD, ORFS and OpenSTA for actionable items and reviewer inactivity (`@bazel-orfs//tools/upstream_prs`) is the `upstream-prs` skill. The carried patches churned where churn was cheap; the pull request is the settled change, told to someone who has never seen bazel-orfs.
-
-ARGUMENTS: $ARGUMENTS
 
 ## 1. One commit per concern
 
@@ -42,9 +39,9 @@ OpenROAD wires its linters into Bazel at CI's pins (`docs/contrib/LintTargets.md
 - One language at a time: `//:tidy_cc` (clang-format, not clang-tidy), `//:tidy_tcl`, `//:tidy_bzl`, `//:tidy_py` and `//:tidy_yaml` format in place; `//:fmt_<lang>_test` and `//:lint_<lang>_test` check. The full list is `docs/contrib/LintTargets.md`.
 - clang-tidy is not in `fix_lint`. It runs as a Bazel aspect with the LLVM toolchain's clang-tidy, as CI's Clang-Tidy-Bazel job does: `bazelisk build --config=lint //openroad/<module>/...` for each module the change touches, then `tools/lint/collect_clang_tidy.sh "$(bazelisk info bazel-bin)" tidy.txt` for the findings; the build alone prints none. CI fails only on findings on lines the pull request changes. Fix those and leave the rest: a module has hundreds of findings on lines nobody touched.
 - Under remote execution the clang-tidy actions can fail with `'stddef.h' file not found`, and the collector then counts only the files that ran. Add `--strategy=AspectRulesLintClangTidy=local`, and read the collector's `clang-tidy outputs` count before trusting `Findings: 0`.
-- Lint the branch merged with upstream's master, in a local throwaway merge that is never pushed. CI lints that merge, and the lint configuration changes on master too: a branch based before OpenROAD's bfa8233b0c (2026-11-11) cannot run clang-tidy at all on its own.
+- Lint the branch merged with upstream's master, in a local throwaway merge that is never pushed. CI lints that merge, and the lint configuration changes on master too: a branch based before OpenROAD's bfa8233b0c cannot run clang-tidy at all on its own.
 
-Where upstream has not wired a linter into Bazel, ORFS today, read the version from upstream's CI configuration (`.github/workflows/black.yaml`; tclint and tclfmt in `.github/requirements/requirements_lock.txt`) and install exactly that version in a venv under `tmp/`. Do not copy the versions into this skill; they go stale.
+Where upstream has not wired a linter into Bazel (ORFS), read the version from upstream's CI configuration (`.github/workflows/black.yaml`; tclint and tclfmt in `.github/requirements/requirements_lock.txt`) and install exactly that version in a venv under `tmp/`. Do not copy the versions into this skill; they go stale.
 
 Generated files equal their generator's output. ORFS's variable documentation is generated from `variables.yaml`; run the generator, and when it also rewrites drift unrelated to the change, put only the change's part in by hand so the diff stays the change's.
 

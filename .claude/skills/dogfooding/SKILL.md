@@ -1,29 +1,16 @@
 ---
 name: dogfooding
 description: >-
-  The standing rules learned building XiangShan with bazel-orfs, for any large design: fix
-  the tools and never the design (no multicycle or false-path exceptions, no added RTL
-  registers); hard stops where a problem is made, and no linters or side flows: a guaranteed
-  failure is moved earlier in the real flow, one source of truth; finish the macros before the parent; a
-  design README says what is; public PR tests check intended behaviour, not golden .ok
-  output; a PR on an unmerged upstream PR is a draft; choices in the flow script, facts in
-  the .odb; relative paths; unattended means continue; Chesterton's fence, check
-  what our flow skipped before blaming a tool; watch a run that grinds past its expected
-  time; test script changes for the parent in a dirty lane on cached blocks, the full
-  build is the final dress rehearsal; trust the Bazel cache and never clean it, re-key
-  an artifact by a code change that reaches its key; a moratorium on ranking alternatives
-  before grt unless what is new this time is named; a green exit status is not a result,
-  check the silent failures and make one loud when it is found. Use before proposing a fix for a timing or flow problem found
-  on a big design, before writing a design README or status, before opening a PR that
-  depends on another, before writing a test for a public PR, and when a result
-  contradicts a green build or run.
+  Standing rules for flow work on any large design, learned building XiangShan: fix the tools
+  and never the design, hard stops in the real flow, macros before the parent, a README says
+  what is, tests of intended behaviour, draft PRs on unmerged dependencies, Chesterton's fence,
+  no ranking of alternatives before global route, and the silent failures to check behind a
+  green run. Use before proposing a fix for a timing or flow problem, before writing a design
+  README or a test for a public PR, before opening a PR that depends on another, and when a
+  result contradicts a green build.
 ---
 
-> **Repo**: Run from bazel-orfs or any workspace that depends on it. Rules learned building XiangShan with bazel-orfs; they apply to any large design.
-
-The standing rules from dogfooding bazel-orfs on XiangShan. A rule learned on one machine is written here, in a pull request, or it is not shared: a local memory reaches no other machine or session.
-
-ARGUMENTS: $ARGUMENTS
+The standing rules from dogfooding bazel-orfs on XiangShan; they apply to any large design. A rule learned on one machine is written here, in a pull request, or it is not shared: a local memory reaches no other machine or session.
 
 ## 1. Fix the tools, not the design
 
@@ -44,7 +31,7 @@ A stage that produces a broken result refuses, and names the cause, instead of p
 - gross slew left by `repair_design`: a net whose loads span a millimetre under one driver;
 - a block abstracted before its own clock tree, whose clock pin then carries the whole unbuffered clock net into the parent.
 
-No linters and no side flows. Everybody runs the real flow, so a check that is not in it is never run, however good it is: bazel-orfs's own lint flow (mock OpenROAD, `variant = "lint"`) was adopted by none of ORFS's 173 designs and was removed. The only move is to make a guaranteed hard failure happen earlier, keeping one source of truth: the early check uses the definition the later failure comes from rather than a copy of it. Today such checks run at analysis (`orfs_flow` refuses an unknown ORFS variable) and at the top of ORFS's `floorplan.tcl` (`check_setup`, and mutually exclusive floorplan methods refused before any work is done).
+No linters and no side flows. Everybody runs the real flow, so a check that is not in it is never run, however good it is: bazel-orfs's own lint flow (mock OpenROAD, `variant = "lint"`) was adopted by none of ORFS's 173 designs and was removed. The only move is to make a guaranteed hard failure happen earlier, keeping one source of truth: the early check uses the definition the later failure comes from rather than a copy of it. Such checks run at analysis (`orfs_flow` refuses an unknown ORFS variable) and at the top of ORFS's `floorplan.tcl` (`check_setup`, and mutually exclusive floorplan methods refused before any work is done).
 
 ## 3. Finish the macros before grinding on the parent
 
@@ -58,7 +45,7 @@ A design's README gives the current number and the current problems. History (wa
 
 Prefer a pass/fail test that states the behaviour over a golden-output comparison: in OpenROAD, `check` and `exit_summary` from `test/helpers.tcl`, registered with `check_passfail = True` (Bazel) and `PASSFAIL_TESTS` (CMake), not a new `.ok`/`.defok`. Show it failing without the change before showing it pass.
 
-What generated logic computes can be tested without a simulator: set the inputs and the storage with `set_case_analysis`, read an output's value with `sta::pin_sim_logic_value` (`sta::get_port_pin` for a top-level port), and OpenSTA's constant propagation through the cells' liberty functions does the rest. The worked example is OpenROAD #11669's `src/ram/test/regfile_checks.tcl`: every read of every word, which word a write loads, which clock gate opens, both reset polarities and write priority, each with a negative control that fails (a corrupted word, `write_priority or`). `tee -variable` runs its script unsubstituted, so inside a proc build the command with `list` first.
+What generated logic computes can be tested without a simulator: set the inputs and the storage with `set_case_analysis`, read an output's value with `sta::pin_sim_logic_value` (`sta::get_port_pin` for a top-level port), and OpenSTA's constant propagation through the cells' liberty functions does the rest. The worked example is OpenROAD #11669's `openroad/ram/test/regfile_checks.tcl`: every read of every word, which word a write loads, which clock gate opens, both reset polarities and write priority, each with a negative control that fails (a corrupted word, `write_priority or`). `tee -variable` runs its script unsubstituted, so inside a proc build the command with `list` first.
 
 ## 6. A PR that depends on an unmerged upstream PR is a draft
 
@@ -136,11 +123,3 @@ The most expensive diagnoses are of failures that say nothing: the build is gree
 
 When an investigation finds a silent guard or a swallowed error, make it loud in the same pull request as the diagnosis: turn the skip into an error, pass the exit status on, add the missing log line. A silent failure that is diagnosed and left silent will be paid for again.
 
-## Scale builds to memory, at home
-
-A design with several hardened macros is built with `orfs_schedule()`
-(`bazelisk run //<pkg>:build`): macros in waves that fit the memory there
-is, the parent alone and last, the record (`resources.json`) kept under
-version control and refreshed from measurement. The first record is an
-AI assessment in minutes (`scale-to-memory` skill). Two OOM-killed
-XSTile builds taught this.

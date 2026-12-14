@@ -1,6 +1,11 @@
 ---
 name: byo-openroad
-description: Iterate on local OpenROAD source changes against a bazel-orfs flow by building the OpenROAD checkout binary and injecting it via OPENROAD_EXE (a bring-your-own / BYO loop), instead of encoding the diff as a base64 patch swapped into the archive_override. Use when developing or debugging an OpenROAD C++/TCL change that you need to exercise through an ORFS stage (cts, place, grt, route), when a long edit-build-run loop is taxing turnaround, or when a change "isn't taking effect" and you suspect a silently-rejected patch.
+description: >-
+  Tests a local OpenROAD source change through a bazel-orfs flow stage with a bring-your-own
+  (BYO) binary: build the checkout with `-c opt`, inject it via OPENROAD_EXE into a dirty-lane
+  tree, and prove the swap took. Use when developing or debugging an OpenROAD C++/Tcl change
+  against a real stage (place, cts, grt, route), when profiling a stage with perf, or when a
+  change "isn't taking effect".
 ---
 
 ## Goal
@@ -41,9 +46,9 @@ in-tree regression whose goldens your change moves, once per binary, and diff
 the two outputs:
 
 ```bash
-cd src/<tool>/test
-for arm in a b; do "$ARM_A_OR_B/openroad" -no_init -exit <test>.tcl > /tmp/$arm.log; done
-diff /tmp/a.log /tmp/b.log     # identical output means the swap did not take
+cd openroad/<tool>/test
+for arm in a b; do "$ARM_A_OR_B/openroad" -no_init -exit <test>.tcl > $arm.log; done
+diff a.log b.log     # identical output means the swap did not take
 ```
 
 Seconds of work, and it converts the most expensive failure mode into an
@@ -74,16 +79,29 @@ design directory.
 
 ## The BYO loop
 
+The openroad binary is a tool input to every ORFS stage action, so a
+change routed through the flow rebuilds every stage per edit. Hold the
+inputs fixed and swap the binary instead:
+
 ```bash
-# 1. Build openroad from your checkout (the working tree is the source),
-#    optimized: -c opt, see below.
-cd /path/to/OpenROAD                # your OpenROAD checkout / ORFS tools/OpenROAD
+# 1. Freeze the stage's inputs once, from a cached build made with the
+#    unpatched binary (dirty-lane skill): a cache hit, minutes.
+bazelisk run @bazel-orfs//:dirty -- start //<project>:<module> <stage>
+
+# 2. Build openroad from your checkout (the working tree is the source),
+#    optimized. Only the changed module recompiles.
+cd /path/to/OpenROAD
 bazelisk build -c opt //:openroad   # bazel only -- see below
 
-# 2. Point the flow / extracted stage harness at it.
+# 3. Run just that stage with your binary. Point at the binary where it
+#    was built: it needs the adjacent .runfiles, so do not copy the ELF.
 export OPENROAD_EXE="$(readlink -f bazel-out/k8-opt/bin/openroad)"
-# ... then run the ORFS stage (make do-<stage>, in a @bazel-orfs//:dirty tree).
+tmp/<project>/<module>/make do-<substep> NUM_CORES=<N>
 ```
+
+A caller-supplied `OPENROAD_EXE` wins over the pinned binary. With the
+change carried in `MODULE.bazel` instead, build `@openroad//:openroad`
+here; the binary is then `bazel-out/k8-opt/bin/external/openroad+/openroad`.
 
 **Build it with `-c opt`.** A flow stage runs OpenROAD from the exec
 configuration, which compiles optimized (`--host_compilation_mode`
@@ -153,12 +171,6 @@ when it cannot:
 3. **Flow-level BYO run (minutes+).** The full ORFS stage on a real design with
    your BYO binary — the final confirm. BYO earns its setup cost only here, for
    loops the wired tests in tiers 1–2 cannot reach (e.g. a specific placed ODB).
-
-## It is a judgement call, not a rule
-
-Weigh BYO against just using the already-wired tests. Tiers 1–2 are maintained
-and plumbing-free; use them whenever they cover the change. BYO is for the
-long / flow-level loops they can't reach.
 
 ## The real fix: make a rejected patch LOUD
 

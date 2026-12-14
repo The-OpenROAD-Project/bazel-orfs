@@ -1,16 +1,16 @@
 ---
 name: macro-constraints
 description: >-
-  How to constrain a hardened macro or block: only register-to-register paths can fail
+  Explains how to constrain a hardened macro or block: only register-to-register paths can fail
   timing closure, boundary paths are optimization targets written with set_max_delay, and
-  set_input_delay/set_output_delay cannot be written at all without assuming a clock
-  insertion latency. Use before editing a design's constraints.sdc, when a block's WNS is
-  dominated by boundary paths, or when someone proposes input/output delays for a macro.
+  set_input_delay/set_output_delay cannot be written without assuming a clock insertion latency.
+  Use before editing a design's constraints.sdc, when a block's WNS is dominated by boundary
+  paths, or when someone proposes input/output delays for a macro.
 ---
 
 # macro-constraints
 
-`flow/platforms/asap7/constraints.sdc` is right. The advice you will find
+ORFS's `flow/platforms/asap7/constraints.sdc` is right. The advice you will find
 everywhere else, that a hardened block needs `set_input_delay` and
 `set_output_delay` describing its surroundings, is wrong for this flow, and
 the reasons are worth knowing before you spend a day acting on it.

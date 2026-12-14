@@ -1,19 +1,14 @@
 ---
 name: no-doomed-baselines
 description: >-
-  Never wait for a doomed or pointless baseline. A baseline is the thing being replaced,
-  measured; when it is known to grind (a pass whose time grows with the square or cube of the
-  size, a stage stuck far past its expected time), running it to the end tells nothing the
-  small sizes did not, and holds the machine and the Bazel server while it does. Probe the
-  scaling at three small sizes, extrapolate, cap every point with a timeout, record a capped
-  point as "over T, stopped" with the cause, and spend the machine on the thing being built.
-  Use before starting a sweep or an A/B with a baseline arm, when a baseline point runs past
-  its prediction, and whenever the machine is idle or blocked behind one action.
+  Stops a baseline arm that is doomed or pointless instead of waiting for it: probe the scaling
+  at three small sizes, cap every point with a timeout, record a capped point with its cause,
+  and spend the machine on the thing being built. Use before starting a sweep or an A/B with a
+  baseline arm, when a baseline point runs past its prediction, and whenever the machine is idle
+  or blocked behind one action.
 ---
 
 # Never wait for doomed and pointless baselines
-
-> **Repo**: any bazel-orfs workspace. The rule is about measurement, not one tool.
 
 A baseline exists to answer a question: is the new thing faster, smaller,
 better? When the answer is already in hand from small sizes, the large

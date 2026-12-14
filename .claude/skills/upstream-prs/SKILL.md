@@ -1,21 +1,16 @@
 ---
 name: upstream-prs
 description: >-
-  Check open pull requests across OpenROAD, ORFS and OpenSTA with
-  @bazel-orfs//tools/upstream_prs: find actionable PRs (excluding PRs merely
-  waiting on a reviewer, treating CI-Public/pr-head red as needing a merge
-  commit while leaving CI-Public/pr-merge red alone when pr-head is green),
-  rank reviewer-waiting PRs by empirical reviewer-active days, and flag PRs
-  waiting 4 or more active days as ping candidates. Use whenever asked what
-  can be done upstream, which OpenROAD/ORFS/OpenSTA PRs need attention, or how
-  long reviewers have been inactive.
+  Triages open pull requests across OpenROAD, ORFS and OpenSTA with
+  `@bazel-orfs//tools/upstream_prs`: lists the ones needing author action, leaves out those
+  merely waiting on a reviewer, and flags reviewer-waiting ones past 4 reviewer-active days as
+  ping candidates. Use when asked what can be done upstream, which upstream PRs need attention,
+  or how long reviewers have been inactive.
 ---
 
 > **Repo**: Run from bazel-orfs or any workspace that depends on it. Every write to an upstream repository still needs the human's explicit order (`CLAUDE.md`, "Upstream repositories").
 
 Triage open pull requests across `The-OpenROAD-Project/{OpenROAD, OpenROAD-flow-scripts, OpenSTA}` without hand-assembling GraphQL queries or guessing reviewer schedules.
-
-ARGUMENTS: $ARGUMENTS
 
 ## 1. Check what is actionable upstream
 

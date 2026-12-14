@@ -1,16 +1,12 @@
 ---
 name: new-project
 description: >-
-  Bring a new design into a bazel-orfs workspace and through the flow: research the upstream
-  project, pick the top module a hard macro would be, pin and fetch the RTL (a BCR rule set for
-  generated Verilog), survey with hierarchical synthesis before deciding on macros, write a first
-  orfs_flow with every optimisation off, then build stage by stage with a prediction and a check
-  at each one, and write the design's README as present state. Also how to move a project to a
-  newer upstream commit. Use when adding a design (XiangShan, a RISC-V core, an accelerator), when
-  a first build of a new design is planned, or when upgrading a project's upstream pin.
+  Brings a new design into a bazel-orfs workspace and through the flow: pick the top module a
+  hard macro would be, pin and fetch the RTL, survey with hierarchical synthesis before choosing
+  macros, write a first orfs_flow with every optimisation off, then build stage by stage with a
+  prediction and a check at each. Also moves a project to a newer upstream commit. Use when
+  adding a design, planning its first build, or upgrading a project's upstream pin.
 ---
-
-> **Repo**: Applies to any workspace that uses bazel-orfs, bazel-orfs included. Paths are relative to the workspace root.
 
 A new project is set up for early results and fast iterations: a placed design you can look at first, refinement afterwards. The steps below say what to decide and in what order; where another skill owns a step, it is named and not repeated.
 

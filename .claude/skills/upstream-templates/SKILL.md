@@ -1,25 +1,20 @@
 ---
 name: upstream-templates
 description: >-
-  Before writing an issue, a pull request or its title for a repository that is not
-  bazel-orfs (OpenROAD, ORFS, OpenSTA, yosys, the BCR, ...), find that repository's own
-  templates and rules at the source, at that moment, and follow them: the pull request
-  template, the issue templates and forms, the contributing and git guides, the title
-  convention its history shows. Never from memory and never from a copy here; they change.
-  Use when opening or rewriting an upstream issue or pull request, when a maintainer asks
-  for "the template" or "the guidelines", and from the upstream-pr and openroad-issue skills.
+  Finds an upstream repository's own templates and rules (pull request template, issue templates
+  and forms, contributing guide, title convention) at the source, at that moment, and applies
+  them; never from memory or a copy. Use when opening or rewriting an issue or pull request on a
+  repository that is not bazel-orfs, when a maintainer asks for "the template", and from the
+  upstream-pr and openroad-issue skills.
 ---
 
 > **Repo**: Run from the bazel-orfs root with `gh`. It only reads upstream; writing the issue or pull request still needs the human's order (CLAUDE.md, "Upstream repositories").
 
-A maintainer who has to ask for the template has already spent a review on
-the shape instead of the change. Each upstream repository says how it wants
+Each upstream repository says how it wants
 issues and pull requests written; read it at the source each time, because
 it changes, and do not copy it into this skill, a memory or a script. This
 skill says where to look and how to apply what is there, nothing about what
 it says.
-
-ARGUMENTS: $ARGUMENTS
 
 ## 1. Find the rules, at the source, now
 

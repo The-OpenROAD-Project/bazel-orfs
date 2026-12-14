@@ -1,23 +1,14 @@
 ---
 name: fixed-turnaround
 description: >-
-  Fix the turnaround time of an edit-run loop before the first run: name what the loop must
-  test, measure each step of the vehicle, and shrink the vehicle and the loop until one
-  iteration fits the budget (minutes); a bad choice then costs one short iteration instead of
-  another long rebuild. Covers keeping the expensive upstream frozen (a C++ change is tested in
-  its unit test, a script in a dirty lane on cached inputs, a binary change batched), and
-  stopping a run whose iteration turned out longer than the budget, and knowing how long each
-  step should take so a suspiciously long one is debugged, stopped, fixed and restarted rather
-  than waited on. Use before building a test vehicle, before iterating on a flow script or a
-  carried patch, whenever a fix waits on a rebuild of things the fix does not touch, and when
-  a step runs longer than it should.
+  Fixes the turnaround of an edit-run loop before its first run: name what the loop tests,
+  measure each step of the vehicle, shrink it until an iteration takes minutes, and keep the
+  expensive upstream frozen. Use before building a test vehicle, before iterating on a flow
+  script or a carried patch, whenever a fix waits on a rebuild of things it does not touch, and
+  when a step runs longer than it should.
 ---
 
-> **Repo**: Applies to every edit-run loop in bazel-orfs and the workspaces that depend on it: a toy design, a flow script, a carried OpenROAD patch.
-
 A loop that takes half an hour per iteration does not run four bugs in two hours; it runs them in four half hours, and each one was visible in the first seconds of the run that found it. Fix the turnaround first and the bugs come cheap. Running the long loop and waiting is the bad choice, every time it is repeated.
-
-ARGUMENTS: $ARGUMENTS
 
 ## The rule
 

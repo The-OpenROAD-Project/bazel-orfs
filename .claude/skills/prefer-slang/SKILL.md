@@ -1,17 +1,13 @@
 ---
 name: prefer-slang
 description: >-
-  Set SYNTH_HDL_FRONTEND=slang for synthesis unless the design's Verilog cannot go through
-  slang; yosys's own Verilog frontend is effectively deprecated for SystemVerilog and its
-  generate-block expansion can take minutes on a netlist that synthesises in seconds. Use when
-  configuring a design, when canonicalisation is slow, or when choosing between the frontends.
+  Sets SYNTH_HDL_FRONTEND=slang for synthesis unless the design's Verilog cannot go through
+  slang; yosys's own Verilog frontend can take minutes of generate-block expansion on a netlist
+  that synthesises in seconds. Use when configuring a design, when canonicalisation is slow, or
+  when choosing between the frontends.
 ---
 
-> **Repo**: Applies to every ORFS design configured from this workspace, and to any downstream project that consumes bazel-orfs.
-
 Prefer the slang frontend for synthesis. Set `SYNTH_HDL_FRONTEND = slang` in a design's `config.mk` (or `"SYNTH_HDL_FRONTEND": "slang"` in its arguments) unless the design's Verilog cannot go through slang, and say why in a comment when it cannot.
-
-ARGUMENTS: $ARGUMENTS
 
 ## Why
 

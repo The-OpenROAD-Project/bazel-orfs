@@ -1,13 +1,11 @@
 ---
 name: web-pr-animation
 description: >-
-  Show a change to OpenROAD's web viewer (an OpenROAD pull request titled "web: ...")
-  as a before/after pair of animated PNGs in the pull request's body, the mouse
-  pointer drawn in, recorded on asap7 gcd with //tools/pr_anim: the viewer built at
-  the merge-base and at the head, a scene written once and played on both, the frames
-  checked for anything private, pushed to an `images` branch on the author's fork and
-  put in a Before | After table. Use when opening or updating a web: pull request
-  whose change can be seen, or when a reviewer asks what a viewer change looks like.
+  Shows a change to OpenROAD's web viewer (a "web: ..." pull request) as before/after animated
+  PNGs with the mouse pointer drawn in, recorded on asap7 gcd with `//tools/pr_anim`: the viewer
+  built at the merge-base and at the head, one scene played on both, frames checked for anything
+  private. Use when opening or updating a web: pull request whose change can be seen, or when a
+  reviewer asks what a viewer change looks like.
 ---
 
 # Before/after animations for web viewer pull requests
@@ -61,7 +59,7 @@ it changes shape exactly when the page's code changes it.
    for OpenROAD #11857 to #11860 and the setups they share: open a panel
    from the Windows menu, drag the splitter to widen it, press Update,
    all under `{"recording": False}` so the animation starts on the state
-   that matters. Find selectors in `src/web/src` of the pull request, and
+   that matters. Find selectors in `openroad/web/src` of the pull request, and
    with an `{"eval": ...}` step that returns what the page has. Write the
    scene for the head, where the new control exists; `"optional": True`
    skips a step the base viewer has no control for. Keep it short, 3 to

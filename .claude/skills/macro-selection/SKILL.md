@@ -1,19 +1,17 @@
 ---
 name: macro-selection
 description: >-
-  Choose which modules of a large design to harden as macros by their interfaces in space
-  (pins per micron of perimeter, from the RTL) and in time (registered, shallow boundary
-  crossings, from a hierarchical synthesis), then plan the parent floorplan those
-  interfaces dictate: pin sides, aspect ratios, channels, a logic region, the die. Use when
-  a hierarchical flow's global route will not converge, when a macro's pin side is a wall,
-  or before hardening anything on a design that needs breaking up.
+  Chooses which modules of a large design to harden as macros by their interfaces in space (pins
+  per micron of perimeter, from the RTL) and in time (registered, shallow boundary crossings,
+  from a hierarchical synthesis), then plans the parent floorplan those interfaces dictate: pin
+  sides, channels, a logic region, the die. Use when a hierarchical flow's global route will not
+  converge, when a macro's pin side is a wall, or before hardening anything on a design that
+  needs breaking up.
 ---
 
 > **Repo**: Run from your ORFS workspace root. Examples use bazel-orfs's own XiangShan study (`test/coremark_joule/designs/asap7/xiangshan`), the design this was developed on.
 
 Choose which modules of a large design to harden as macros, and plan the parent floorplan their interfaces dictate, so that the parent's global route converges.
-
-ARGUMENTS: $ARGUMENTS
 
 Hardening by synthesis time picks the modules with the widest interfaces
 per side, and the router dies on exactly those sides: on XiangShan, 34

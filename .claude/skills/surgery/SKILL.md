@@ -1,17 +1,13 @@
 ---
 name: surgery
 description: >-
-  Tell a surgery problem from a placement problem: a period, area or flow problem whose fix
-  is a function-preserving change to the RTL's structure (logic moved across a hierarchy
-  boundary, storage given a module of its own, constants folded across a kept boundary, a
-  clock gate mapped, a simulation construct removed, a per-instance decode hoisted, ports
-  packed, a compare of a sum done without the adder) and that no floorplan, pin assignment,
-  placement density or tool knob can fix. The nine classes seen on real designs here, the
-  sign of each, the rules a surgery follows (function kept, checked by LEC or simulation
-  with a negative control, no register added, carried as SYNTH_VERILOG_SURGERY), and what is
-  not surgery. Use when a worst path crosses a hardened block from an input pin to an output
-  pin, when a kept module boundary cuts a cone, before proposing a placement or pin fix for
-  a path whose logic is the problem, and before writing or reviewing an RTL edit.
+  Tells a surgery problem from a placement problem: a period, area or flow problem whose fix is
+  a function-preserving change to the RTL's structure (logic moved across a hierarchy boundary,
+  storage given a module, constants folded across a kept boundary, a clock gate mapped) that no
+  floorplan or tool knob can fix. Lists the classes seen, their signs and the rules (function
+  checked with a negative control, no register added, carried as SYNTH_VERILOG_SURGERY). Use
+  when a worst path crosses a hardened block from input pin to output pin, when a kept boundary
+  cuts a cone, and before writing or reviewing an RTL edit.
 ---
 
 # surgery

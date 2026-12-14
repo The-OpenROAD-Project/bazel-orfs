@@ -1,6 +1,12 @@
 ---
 name: debug-rtl-sim
-description: Debug an RTL or gate-level simulation that hangs, times out, produces no output, or computes the wrong answer, without dumping logs or waveforms into context. Covers the cheapest-first ladder (which gate failed, how the run stopped, a bounded fetch trace, bounded disassembly, reduce to the smallest failing case, and only then a windowed waveform), the harness properties that make each rung possible (distinct exit codes, a cycle budget, a probe port, the program as a runtime plusarg), and why a plausible-looking number from a broken configuration is the failure mode to fear most. Use when a simulation "just hangs", when a core produces no output, when a workload passes on one configuration and not another, or before reaching for a waveform.
+description: >-
+  Debugs an RTL or gate-level simulation that hangs, times out, produces no output or computes
+  the wrong answer, cheapest rung first (which gate failed, how the run stopped, a bounded fetch
+  trace, bounded disassembly, the smallest failing case, then a windowed waveform), without
+  reading raw logs or waveforms into context. Use when a simulation "just hangs", when a core
+  produces no output, when a workload passes on one configuration and not another, or before
+  reaching for a waveform.
 ---
 
 ## The rule
