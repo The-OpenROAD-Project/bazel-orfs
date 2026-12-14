@@ -1,11 +1,6 @@
 """Global configuration repository rule."""
 
 def _global_config_impl(repository_ctx):
-    result = repository_ctx.execute(["nproc"])
-    if result.return_code == 0:
-        num_cpus = int(result.stdout.strip())
-    else:
-        num_cpus = 4
     yosys_plugins_repr = "[" + ", ".join(
         ['"{}"'.format(p) for p in repository_ctx.attr.yosys_plugins],
     ) + "]"
@@ -24,7 +19,6 @@ CONFIG_YOSYS = "{yosys}"
 CONFIG_YOSYS_ABC = "{yosys_abc}"
 CONFIG_YOSYS_SHARE = "{yosys_share}"
 CONFIG_YOSYS_PLUGINS = {yosys_plugins}
-NUM_CPUS = {num_cpus}
 """.format(
             klayout = repository_ctx.attr.klayout,
             make = repository_ctx.attr.make,
@@ -38,7 +32,6 @@ NUM_CPUS = {num_cpus}
             yosys_abc = repository_ctx.attr.yosys_abc,
             yosys_share = repository_ctx.attr.yosys_share,
             yosys_plugins = yosys_plugins_repr,
-            num_cpus = num_cpus,
         ),
     )
     repository_ctx.file("BUILD", "")

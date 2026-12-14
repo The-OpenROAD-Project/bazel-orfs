@@ -1374,11 +1374,6 @@ def _partition_arguments(ctx, kept_modules, by_module, num_partitions):
 def _yosys_parallel_synth(ctx, config, canon_output, synth_outputs, synth_logs, synth_jsons, synth_reports, num_partitions, save_odb, all_arguments = {}, sdc_overrides = [], synth_data_inputs = None, sdc_only_inputs = None, memories_inputs = [], memories_inferred = [], slices = None):
     """Parallel synthesis: keep → kept-json → N partitions → merge.
 
-    Yosys is not deterministic when using host threads, so SYNTH_NUM_PARTITIONS
-    defaulting to NUM_CPUS means synthesis results vary across machines with
-    different core counts. Users who need reproducible builds should set a fixed
-    SYNTH_NUM_PARTITIONS value.
-
     sdc_overrides / synth_data_inputs keep the raw SDC away from the yosys
     actions (keep, partitions, top), which never read it (see
     _yosys_impl); its only consumers here are the sdc-copy and do-1_synth
@@ -2854,7 +2849,7 @@ def _yosys_impl(ctx):
     num_partitions = int(all_arguments.get("SYNTH_NUM_PARTITIONS", "0"))
     if all_arguments.get("SYNTH_KEEP_MODULES"):
         # SYNTH_KEEP_MODULES implies parallel synthesis: one partition per
-        # kept module when NUM_CPUS-based auto-detection hasn't run (direct
+        # kept module when SYNTH_NUM_PARTITIONS is unset (direct
         # orfs_synth call), and never more, as a partition past the last
         # module has none to synthesize. A count made from the list as
         # written, orfs_design's default, counts the macros _kept_modules

@@ -1,10 +1,6 @@
 """Rules for the building the OpenROAD-flow-scripts stages"""
 
 load(
-    "@config//:global_config.bzl",
-    _NUM_CPUS = "NUM_CPUS",
-)
-load(
     "//private:attrs.bzl",
     _flow_provides = "flow_provides",
 )
@@ -170,9 +166,6 @@ FINAL_STAGE_IMPL = _FINAL_STAGE_IMPL
 GENERATE_METADATA_STAGE_IMPL = _GENERATE_METADATA_STAGE_IMPL
 TEST_STAGE_IMPL = _TEST_STAGE_IMPL
 ABSTRACT_IMPL = _ABSTRACT_IMPL
-
-# CPU count for parallel synthesis partitioning
-NUM_CPUS = _NUM_CPUS
 
 # Flow macros
 orfs_flow = _orfs_flow
