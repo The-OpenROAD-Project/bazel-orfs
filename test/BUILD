@@ -28,6 +28,7 @@ load(":sdc_clock_period_test.bzl", "runfiles_contents_test", "synth_action_input
 load(":slang_frontend_test.bzl", "slang_frontend_test_suite")
 load(":source_input_propagation_test.bzl", "source_input_propagation_test")
 load(":stage_exec_properties_test.bzl", "stage_exec_properties_test")
+load(":stage_only_num_cores_test.bzl", "stage_only_num_cores_test")
 load(":stages_filter_test.bzl", "stages_filter_test_suite")
 load(":synth_metrics_not_fabricated_test.bzl", "synth_metrics_not_fabricated_test")
 load(":synth_results_not_touched_test.bzl", "synth_results_not_touched_test")
@@ -573,6 +574,28 @@ stage_exec_properties_test(
             "memory": "large",
         },
     },
+)
+
+# A stage's NUM_CORES is in its own action's environment and in none of
+# the argument files later stages read. Analysed only (mock openroad).
+# buildifier: disable=duplicated-name
+orfs_flow(
+    name = "lb_32x128",
+    arguments = LB_ARGS,
+    last_stage = "floorplan",
+    openroad = "//mock/openroad/src/bin:openroad",
+    previous_stage = {"floorplan": ":lb_32x128_synth"},
+    sources = LB_SOURCES,
+    stage_arguments = {"floorplan": {"NUM_CORES": "3"}},
+    tags = ["manual"],
+    variant = "stage_cores",
+    verilog_files = LB_VERILOG_FILES,
+)
+
+stage_only_num_cores_test(
+    name = "lb_32x128_stage_only_num_cores_test",
+    num_cores = "3",
+    target_under_test = ":lb_32x128_stage_cores_floorplan",
 )
 
 # user_stages next to a mock_area: the mocked variant's companions
