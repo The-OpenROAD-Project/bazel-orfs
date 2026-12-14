@@ -19,27 +19,27 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
 ---
  .../grt/src/fastroute/include/FastRoute.h     |  2 +
- openroad/grt/src/fastroute/src/FastRoute.cpp  | 46 ++++++++++++++-----
- 2 files changed, 36 insertions(+), 12 deletions(-)
+ openroad/grt/src/fastroute/src/FastRoute.cpp  | 49 ++++++++++++++-----
+ 2 files changed, 39 insertions(+), 12 deletions(-)
 
 diff --git a/openroad/grt/src/fastroute/include/FastRoute.h b/openroad/grt/src/fastroute/include/FastRoute.h
-index 22be0049c6..6f4679fdc9 100644
+index 74ec84d581..83c2169ae9 100644
 --- a/openroad/grt/src/fastroute/include/FastRoute.h
 +++ b/openroad/grt/src/fastroute/include/FastRoute.h
-@@ -244,6 +244,8 @@ class FastRouteCore
+@@ -291,6 +291,8 @@ class FastRouteCore
    void setEdgeCapacity(int x1, int y1, int x2, int y2, int layer, int capacity);
    int getDbNetLayerEdgeCost(odb::dbNet* db_net, int layer);
    void initEdgesCapacityPerLayer();
 +  void allocateMaze2D();
 +  void freeMaze2D();
-   void allocateMaze3D();
    void freeMaze3D();
    // Backs the routing grid with a file at path; empty for memory only.
+   void setBackingFile(const std::string& path) { backing_file_ = path; }
 diff --git a/openroad/grt/src/fastroute/src/FastRoute.cpp b/openroad/grt/src/fastroute/src/FastRoute.cpp
-index 28f64def55..ff747d6eaa 100644
+index cb5b08c0be..c2e4407dc7 100644
 --- a/openroad/grt/src/fastroute/src/FastRoute.cpp
 +++ b/openroad/grt/src/fastroute/src/FastRoute.cpp
-@@ -337,10 +337,7 @@ void FastRouteCore::setGridsAndLayers(int x, int y, int nLayers)
+@@ -337,11 +337,6 @@ void FastRouteCore::setGridsAndLayers(int x, int y, int nLayers)
      last_row_h_capacity_3D_[i] = 0;
    }
  
@@ -47,11 +47,11 @@ index 28f64def55..ff747d6eaa 100644
 -  hyper_v_.resize(boost::extents[y_range_][x_range_]);
 -  hyper_h_.resize(boost::extents[y_range_][x_range_]);
 -  corr_edge_.resize(boost::extents[y_range_][x_range_]);
-+  allocateMaze2D();
- 
+-
    in_region_.resize(boost::extents[y_range_][x_range_]);
  
-@@ -355,24 +352,47 @@ void FastRouteCore::setGridsAndLayers(int x, int y, int nLayers)
+   cost_hvh_.resize(x_range_);  // Horizontal first Z
+@@ -355,18 +350,13 @@ void FastRouteCore::setGridsAndLayers(int x, int y, int nLayers)
    cost_v_test_.resize(x_range_);    // Vertical segment cost
    cost_tb_test_.resize(x_range_);   // Top and bottom boundary cost
  
@@ -59,6 +59,8 @@ index 28f64def55..ff747d6eaa 100644
 -  int64 total_size = static_cast<int64>(y_grid_) * x_range_;
 -  pop_heap2_2D_.resize(total_size, false);
 -
++  // maze2D variables, allocated only for the overflow iterations
++  // (allocateMaze2D).
    // The heaps hold the search frontier only: setupHeap() clears them and
    // they grow as the maze needs, rather than to a GCell each up front.
    src_heap_2D_.clear();
@@ -67,11 +69,11 @@ index 28f64def55..ff747d6eaa 100644
 -  d1_2D_.resize(boost::extents[y_range_][x_range_]);
 -  d2_2D_.resize(boost::extents[y_range_][x_range_]);
 -
--  // maze3D variables, allocated only while the 3D maze runs
-+  // The maze3D variables are allocated only while the 3D maze runs
-   // (allocateMaze3D).
+   // maze3D variables (scratch buffers are sized per-edge to the local routing
+   // region inside mazeRouteMSMDOrder3D).
    grid_hv_ = x_grid_ * y_grid_;
-   dest_heap_3D_.clear();
+@@ -374,6 +364,36 @@ void FastRouteCore::setGridsAndLayers(int x, int y, int nLayers)
+   maze_3d_scratch_.big_int = BIG_INT;
  }
  
 +// The 2D maze's per-GCell work arrays, used only by the overflow
@@ -104,10 +106,20 @@ index 28f64def55..ff747d6eaa 100644
 +  dest_heap_2D_ = std::vector<double*>();
 +}
 +
- // The 3D maze's per-GCell and layer work arrays are needed only while
- // mazeRouteMSMDOrder3D runs.
- void FastRouteCore::allocateMaze3D()
-@@ -2509,6 +2529,7 @@ NetRouteMap FastRouteCore::run()
+ // The 3D maze's scratch grows to the largest local region it has routed
+ // and is needed only while mazeRouteMSMDOrder3D runs; release it so it is
+ // not held when the routes are converted and saved, where global route
+@@ -1486,6 +1506,9 @@ std::unique_ptr<FastRouteCore> FastRouteCore::buildSnapshotBatchWorker() const
+   worker->detour_penalty_ = detour_penalty_;
+ 
+   worker->setGridsAndLayers(x_grid_, y_grid_, num_layers_);
++  // A worker runs the 2D maze (mazeRouteMSMDSequential) on its own arrays,
++  // which setGridsAndLayers no longer allocates.
++  worker->allocateMaze2D();
+   worker->setGridMax(x_grid_max_, y_grid_max_);
+   worker->v_capacity_3D_ = v_capacity_3D_;
+   worker->h_capacity_3D_ = h_capacity_3D_;
+@@ -2537,6 +2560,7 @@ NetRouteMap FastRouteCore::run()
          && overflow_iterations_ > 0) {
        initial_sttrees = saveInitialRoutes();
      }
@@ -115,7 +127,7 @@ index 28f64def55..ff747d6eaa 100644
      while (total_overflow_ > 0 && i <= overflow_iterations_
             && overflow_increases <= max_overflow_increases) {
        if (verbose_) {
-@@ -2812,6 +2833,7 @@ NetRouteMap FastRouteCore::run()
+@@ -2840,6 +2864,7 @@ NetRouteMap FastRouteCore::run()
          saveCongestion(i);
        }
      }  // end overflow iterations
@@ -125,3 +137,4 @@ index 28f64def55..ff747d6eaa 100644
    // Debug mode Tree 2D after overflow iterations
 -- 
 2.53.0
+

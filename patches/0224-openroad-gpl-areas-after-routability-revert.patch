@@ -72,13 +72,12 @@ Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
  openroad/gpl/test/BUILD                       |  19 ++
  .../gpl/test/routability_minimum_test.cpp     | 269 ++++++++++++++++++
  6 files changed, 299 insertions(+)
- create mode 100644 openroad/gpl/test/routability_minimum_test.cpp
 
 diff --git a/openroad/gpl/src/nesterovBase.h b/openroad/gpl/src/nesterovBase.h
-index f6697f1..dd39182 100644
+index ffb2e1e079..3556f2c12f 100644
 --- a/openroad/gpl/src/nesterovBase.h
 +++ b/openroad/gpl/src/nesterovBase.h
-@@ -1384,6 +1384,7 @@ class NesterovBase
+@@ -1443,6 +1443,7 @@ class NesterovBase
  
   private:
    friend class TimingRepairIntegrationTest;
@@ -87,10 +86,10 @@ index f6697f1..dd39182 100644
    NesterovBaseVars nbVars_;
    std::shared_ptr<PlacerBase> pb_;
 diff --git a/openroad/gpl/src/nesterovPlace.h b/openroad/gpl/src/nesterovPlace.h
-index 6437ab9..676883e 100644
+index 53eee7eeb2..26f3244c64 100644
 --- a/openroad/gpl/src/nesterovPlace.h
 +++ b/openroad/gpl/src/nesterovPlace.h
-@@ -108,6 +108,7 @@ class NesterovPlace
+@@ -107,6 +107,7 @@ class NesterovPlace
  
   private:
    friend class TimingRepairIntegrationTest;
@@ -99,7 +98,7 @@ index 6437ab9..676883e 100644
    void updateIterGraphics(int iter,
                            const std::string& reports_dir,
 diff --git a/openroad/gpl/src/routeBase.cpp b/openroad/gpl/src/routeBase.cpp
-index 7d6ed1e..e1db0e1 100644
+index 2a34f7ed20..f72b90d2cc 100644
 --- a/openroad/gpl/src/routeBase.cpp
 +++ b/openroad/gpl/src/routeBase.cpp
 @@ -305,6 +305,14 @@ void RouteBase::revertToMinCongestion()
@@ -118,7 +117,7 @@ index 7d6ed1e..e1db0e1 100644
      accumulatedInflatedAreaDelta_[j] = minRcInflatedAreaDelta_[j];
    }
 diff --git a/openroad/gpl/src/routeBase.h b/openroad/gpl/src/routeBase.h
-index 2a894e5..5b77c46 100644
+index 2a894e5674..5b77c46616 100644
 --- a/openroad/gpl/src/routeBase.h
 +++ b/openroad/gpl/src/routeBase.h
 @@ -214,6 +214,7 @@ class RouteBase
@@ -130,10 +129,10 @@ index 2a894e5..5b77c46 100644
    RouteBaseVars rbVars_;
    odb::dbDatabase* db_ = nullptr;
 diff --git a/openroad/gpl/test/BUILD b/openroad/gpl/test/BUILD
-index ace4726..631410b 100644
+index ca56788478..c05e4d08d4 100644
 --- a/openroad/gpl/test/BUILD
 +++ b/openroad/gpl/test/BUILD
-@@ -401,6 +401,25 @@ cc_test(
+@@ -374,6 +374,25 @@ cc_test(
      ],
  )
  
@@ -161,7 +160,7 @@ index ace4726..631410b 100644
      srcs = ["overflow_test.cpp"],
 diff --git a/openroad/gpl/test/routability_minimum_test.cpp b/openroad/gpl/test/routability_minimum_test.cpp
 new file mode 100644
-index 0000000..1e235cb
+index 0000000000..f9a8b27a64
 --- /dev/null
 +++ b/openroad/gpl/test/routability_minimum_test.cpp
 @@ -0,0 +1,269 @@
@@ -289,12 +288,12 @@ index 0000000..1e235cb
 +  void measure(const float overflow)
 +  {
 +    for (const auto& region : nb_vec_) {
++      region->sum_overflow_binormal_ = overflow;
 +      region->sum_overflow_ = overflow;
-+      region->sum_overflow_unscaled_ = overflow;
 +      region->is_overflow_stale_ = false;
 +    }
++    np_->average_overflow_binormal_ = overflow;
 +    np_->average_overflow_ = overflow;
-+    np_->average_overflow_unscaled_ = overflow;
 +    np_->overflow_update_is_stale_ = false;
 +  }
 +
@@ -423,8 +422,8 @@ index 0000000..1e235cb
 +            static_cast<int64_t>(region.getWhiteSpaceArea()
 +                                 * region.getTargetDensity()));
 +  EXPECT_FLOAT_EQ(
-+      region.getCurrentSumOverflowUnscaled(iter_),
-+      region.getOverflowAreaUnscaled() / static_cast<float>(cellAreaSum()))
++      region.getCurrentSumOverflow(iter_),
++      region.getOverflowArea() / static_cast<float>(cellAreaSum()))
 +      << "the overflow must be a fraction of the cells' area as they are";
 +}
 +

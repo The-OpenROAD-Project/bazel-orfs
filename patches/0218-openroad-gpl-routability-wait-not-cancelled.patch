@@ -120,10 +120,10 @@ Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
  3 files changed, 132 insertions(+), 12 deletions(-)
 
 diff --git a/openroad/gpl/src/nesterovPlace.cpp b/openroad/gpl/src/nesterovPlace.cpp
-index bc16347..076b14e 100644
+index 14b614e3f1..2659f37a51 100644
 --- a/openroad/gpl/src/nesterovPlace.cpp
 +++ b/openroad/gpl/src/nesterovPlace.cpp
-@@ -941,8 +941,10 @@ void NesterovPlace::runRoutability(int iter,
+@@ -981,8 +981,10 @@ void NesterovPlace::runRoutability(int iter,
    // placement that no longer exists by the time it lands. Wait for the motion
    // to come off its peak as well.
    //
@@ -135,8 +135,8 @@ index bc16347..076b14e 100644
 +  // would converge ends there, and the pass runs on that placement.
    const bool is_routability_active
        = npVars_.routability_driven_mode && is_routability_need_
-         && average_overflow_unscaled_ <= npVars_.routability_end_overflow;
-@@ -964,17 +966,36 @@ void NesterovPlace::runRoutability(int iter,
+         && average_overflow_ <= npVars_.routability_end_overflow;
+@@ -1004,17 +1006,36 @@ void NesterovPlace::runRoutability(int iter,
                 NesterovBase::getSettleFraction() * 100.0f);
    }
  
@@ -155,7 +155,7 @@ index bc16347..076b14e 100644
 -                 "of peak displacement.",
 -                 iter + 1,
 -                 iter - routability_settle_wait_start_iter_,
--                 average_overflow_unscaled_,
+-                 average_overflow_,
 -                 getWorstSettleRatio() * 100.0f);
 +      if (is_routability_settled) {
 +        log_->info(GPL,
@@ -165,7 +165,7 @@ index bc16347..076b14e 100644
 +                   "of peak displacement.",
 +                   iter + 1,
 +                   iter - routability_settle_wait_start_iter_,
-+                   average_overflow_unscaled_,
++                   average_overflow_,
 +                   getWorstSettleRatio() * 100.0f);
 +      } else {
 +        log_->info(GPL,
@@ -176,14 +176,14 @@ index bc16347..076b14e 100644
 +                   "peak displacement.",
 +                   iter + 1,
 +                   iter - routability_settle_wait_start_iter_,
-+                   average_overflow_unscaled_,
++                   average_overflow_,
 +                   npVars_.targetOverflow,
 +                   getWorstSettleRatio() * 100.0f);
 +      }
        routability_settle_wait_start_iter_ = -1;
      }
  
-@@ -1147,6 +1168,16 @@ bool NesterovPlace::isConverged(int gpl_iter_count,
+@@ -1187,6 +1208,16 @@ bool NesterovPlace::isConverged(int gpl_iter_count,
    return false;
  }
  
@@ -201,7 +201,7 @@ index bc16347..076b14e 100644
  {
    if (nbVec_.empty()) {
 diff --git a/openroad/gpl/src/nesterovPlace.h b/openroad/gpl/src/nesterovPlace.h
-index 76b829e..6437ab9 100644
+index 5ca75ce7d3..53eee7eeb2 100644
 --- a/openroad/gpl/src/nesterovPlace.h
 +++ b/openroad/gpl/src/nesterovPlace.h
 @@ -159,6 +159,9 @@ class NesterovPlace
@@ -215,10 +215,10 @@ index 76b829e..6437ab9 100644
    // NesterovBase::updateDensityPenaltyFromRatio() - the same formula
    // NesterovBase::initDensity2() uses at true init, just re-triggered
 diff --git a/openroad/gpl/test/congestion_buffers_timing_test.cpp b/openroad/gpl/test/congestion_buffers_timing_test.cpp
-index 4697298..81552b3 100644
+index cf99b9f9f8..b065b6fb7c 100644
 --- a/openroad/gpl/test/congestion_buffers_timing_test.cpp
 +++ b/openroad/gpl/test/congestion_buffers_timing_test.cpp
-@@ -301,6 +301,15 @@ class TimingRepairIntegrationTest : public tst::IntegratedFixture
+@@ -306,6 +306,15 @@ class TimingRepairIntegrationTest : public tst::IntegratedFixture
      }
    }
  
@@ -227,14 +227,14 @@ index 4697298..81552b3 100644
 +  void setRegionOverflow(float overflow)
 +  {
 +    for (const auto& nb : nb_vec_) {
-+      nb->sum_overflow_unscaled_ = overflow;
++      nb->sum_overflow_ = overflow;
 +    }
 +  }
 +
    // Cells moving at the given fraction of their peak displacement.
    void setDisplacementRatio(float ratio)
    {
-@@ -319,6 +328,10 @@ class TimingRepairIntegrationTest : public tst::IntegratedFixture
+@@ -324,6 +333,10 @@ class TimingRepairIntegrationTest : public tst::IntegratedFixture
      ASSERT_TRUE(np_->is_routability_snapshot_saved_);
    }
  
@@ -245,7 +245,7 @@ index 4697298..81552b3 100644
    bool placementSettled() const { return np_->isPlacementSettled(); }
    // True when the last RUDY average, computed by a pass or at convergence, is
    // below the congestion target. A pass that finds it so does not revert.
-@@ -588,6 +601,79 @@ TEST_F(TimingRepairIntegrationTest,
+@@ -593,6 +606,79 @@ TEST_F(TimingRepairIntegrationTest,
        << "a measured placement at the target overflow must converge";
  }
  

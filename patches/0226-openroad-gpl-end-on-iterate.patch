@@ -106,20 +106,19 @@ Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
  openroad/gpl/test/end_of_descent_test.cpp     | 250 ++++++++++++++++++
  .../gpl/test/routability_minimum_test.cpp     | 123 +++++++++
  6 files changed, 465 insertions(+)
- create mode 100644 openroad/gpl/test/end_of_descent_test.cpp
 
 diff --git a/openroad/gpl/src/nesterovBase.cpp b/openroad/gpl/src/nesterovBase.cpp
-index 8ceeb9b..c0da9a7 100644
+index d0f7dd80fa..17c22e84ed 100644
 --- a/openroad/gpl/src/nesterovBase.cpp
 +++ b/openroad/gpl/src/nesterovBase.cpp
-@@ -4034,6 +4034,51 @@ bool NesterovBase::isConvergenceDue() const
-              && sum_overflow_unscaled_ <= npVars_->targetOverflow);
+@@ -4174,6 +4174,51 @@ bool NesterovBase::isConvergenceDue() const
+              && sum_overflow_ <= npVars_->targetOverflow);
  }
  
 +void NesterovBase::settleOnIterate(const int iter)
 +{
 +  if (isConverged_ || is_overflow_stale_
-+      || sum_overflow_unscaled_ > kIterateWindow * npVars_->targetOverflow) {
++      || sum_overflow_ > kIterateWindow * npVars_->targetOverflow) {
 +    return;
 +  }
 +  pullSlpFromDevice();
@@ -132,8 +131,8 @@ index 8ceeb9b..c0da9a7 100644
 +  // overflow that convergence is judged by is the iterate's.
 +  updateGCellDensityCenterLocation(curCoordi_);
 +  const float denominator = getOverflowDenominator(iter);
-+  sum_overflow_unscaled_ = getOverflowAreaUnscaled() / denominator;
-+  if (sum_overflow_unscaled_ > npVars_->targetOverflow) {
++  sum_overflow_ = getOverflowArea() / denominator;
++  if (sum_overflow_ > npVars_->targetOverflow) {
 +    // The next step starts from the look-ahead: put the density back on it.
 +    // The overflow stays the iterate's (see the declaration).
 +    updateGCellDensityCenterLocation(curSLPCoordi_);
@@ -145,7 +144,7 @@ index 8ceeb9b..c0da9a7 100644
 +  // iteration, unless a revert later in it (routability, divergence)
 +  // replaces its state with a snapshot's.
 +  curSLPCoordi_ = curCoordi_;
-+  sum_overflow_ = getOverflowArea() / denominator;
++  sum_overflow_binormal_ = getOverflowAreaBinormal() / denominator;
 +  prev_hpwl_ = nbc_->getHpwl();
 +
 +#ifdef ENABLE_GPU
@@ -165,10 +164,10 @@ index 8ceeb9b..c0da9a7 100644
                                      int routability_gpl_iter_count,
                                      RouteBase* rb)
 diff --git a/openroad/gpl/src/nesterovBase.h b/openroad/gpl/src/nesterovBase.h
-index b0168a8..589d489 100644
+index 2688e5cc32..eb9fd39173 100644
 --- a/openroad/gpl/src/nesterovBase.h
 +++ b/openroad/gpl/src/nesterovBase.h
-@@ -1291,6 +1291,27 @@ class NesterovBase
+@@ -1350,6 +1350,27 @@ class NesterovBase
                          RouteBase* rb);
    // True when checkConvergence() would return true; no side effects.
    bool isConvergenceDue() const;
@@ -196,7 +195,7 @@ index b0168a8..589d489 100644
    void resetConverged() { isConverged_ = false; }
  
    bool checkDivergence();
-@@ -1393,6 +1414,7 @@ class NesterovBase
+@@ -1452,6 +1473,7 @@ class NesterovBase
   private:
    friend class TimingRepairIntegrationTest;
    friend class RoutabilityMinimumTest;
@@ -204,7 +203,7 @@ index b0168a8..589d489 100644
  
    NesterovBaseVars nbVars_;
    std::shared_ptr<PlacerBase> pb_;
-@@ -1513,6 +1535,9 @@ class NesterovBase
+@@ -1573,6 +1595,9 @@ class NesterovBase
    // carries no bin size, no DBU constant, and no dependence on the penalty
    // schedule's rate.
    static constexpr float kSettleFraction = 0.6f;
@@ -215,10 +214,10 @@ index b0168a8..589d489 100644
    // Nesterov loop data for each region, using parallel vectors
    // SLP is Step Length Prediction.
 diff --git a/openroad/gpl/src/nesterovPlace.cpp b/openroad/gpl/src/nesterovPlace.cpp
-index 2be7108..3a1b7ab 100644
+index 3fc8f5befc..a072be26f3 100644
 --- a/openroad/gpl/src/nesterovPlace.cpp
 +++ b/openroad/gpl/src/nesterovPlace.cpp
-@@ -1714,6 +1714,7 @@ void NesterovPlace::updateNextIter(int iter)
+@@ -1766,6 +1766,7 @@ void NesterovPlace::updateNextIter(int iter)
    for (auto& nb : nbVec_) {
      const bool updates = !nb->isConverged();
      nb->updateNextIter(iter);
@@ -227,10 +226,10 @@ index 2be7108..3a1b7ab 100644
        updated_hpwl = nb->getIterHpwl();
      }
 diff --git a/openroad/gpl/test/BUILD b/openroad/gpl/test/BUILD
-index 3317172..809d2c1 100644
+index 3e4dd94f58..085efc87cb 100644
 --- a/openroad/gpl/test/BUILD
 +++ b/openroad/gpl/test/BUILD
-@@ -433,6 +433,27 @@ cc_test(
+@@ -406,6 +406,27 @@ cc_test(
      ],
  )
  
@@ -260,7 +259,7 @@ index 3317172..809d2c1 100644
      srcs = ["overflow_test.cpp"],
 diff --git a/openroad/gpl/test/end_of_descent_test.cpp b/openroad/gpl/test/end_of_descent_test.cpp
 new file mode 100644
-index 0000000..5fe0508
+index 0000000000..b75e983e66
 --- /dev/null
 +++ b/openroad/gpl/test/end_of_descent_test.cpp
 @@ -0,0 +1,250 @@
@@ -515,7 +514,7 @@ index 0000000..5fe0508
 +
 +}  // namespace gpl
 diff --git a/openroad/gpl/test/routability_minimum_test.cpp b/openroad/gpl/test/routability_minimum_test.cpp
-index fbd2c53..f211c97 100644
+index 069811d771..d59d5e2985 100644
 --- a/openroad/gpl/test/routability_minimum_test.cpp
 +++ b/openroad/gpl/test/routability_minimum_test.cpp
 @@ -167,6 +167,43 @@ class RoutabilityMinimumTest : public tst::IntegratedFixture
@@ -577,17 +576,17 @@ index fbd2c53..f211c97 100644
 +    float sum_unscaled = 0;
 +    for (const auto& region : nb_vec_) {
 +      region->settleOnIterate(iter_);
-+      sum += region->getSumOverflow();
-+      sum_unscaled += region->getSumOverflowUnscaled();
++      sum += region->getSumOverflowBinormal();
++      sum_unscaled += region->getSumOverflow();
 +    }
-+    np_->average_overflow_ = sum / nb_vec_.size();
-+    np_->average_overflow_unscaled_ = sum_unscaled / nb_vec_.size();
++    np_->average_overflow_binormal_ = sum / nb_vec_.size();
++    np_->average_overflow_ = sum_unscaled / nb_vec_.size();
 +  }
 +
    // Cells moving at the given fraction of their peak displacement.
    void setDisplacementRatio(const float ratio)
    {
-@@ -266,6 +321,15 @@ class RoutabilityMinimumTest : public tst::IntegratedFixture
+@@ -267,6 +322,15 @@ class RoutabilityMinimumTest : public tst::IntegratedFixture
      });
    }
  
@@ -603,7 +602,7 @@ index fbd2c53..f211c97 100644
    std::map<std::string, CellState> cellStates() const
    {
      return perGCell<CellState>([this](const size_t i) {
-@@ -448,6 +512,65 @@ TEST_F(RoutabilityMinimumTest, FirstPassMinimumAtTargetEndsOnItsPlacement)
+@@ -449,6 +513,65 @@ TEST_F(RoutabilityMinimumTest, FirstPassMinimumAtTargetEndsOnItsPlacement)
    EXPECT_FLOAT_EQ(rb_->getRudyAverage(), first_pass_rc);
  }
  
@@ -629,7 +628,7 @@ index fbd2c53..f211c97 100644
 +  ASSERT_NE(countDiffering(centers(), iterate_centers), 0)
 +      << "the density must start on the look-ahead";
 +  measureNearTarget(1.2f * options_.overflow);
-+  ASSERT_LE(nb().getSumOverflowUnscaled(), options_.overflow)
++  ASSERT_LE(nb().getSumOverflow(), options_.overflow)
 +      << "the iterate must be at the target for the region to settle on it";
 +  ASSERT_EQ(countDiffering(centers(), iterate_centers), 0)
 +      << "the region must settle on its iterate";
@@ -637,7 +636,7 @@ index fbd2c53..f211c97 100644
 +  const RegionState first_pass_region = regionState();
 +  const int64_t first_pass_hpwl = nb().getIterHpwl();
 +  ASSERT_EQ(first_pass_hpwl, nbc_->getHpwl());
-+  const float first_pass_overflow = nb().getSumOverflowUnscaled();
++  const float first_pass_overflow = nb().getSumOverflow();
 +
 +  // The cells still moving: the wait that opens ends by convergence, and
 +  // pass 1 runs on the iterate.
@@ -661,7 +660,7 @@ index fbd2c53..f211c97 100644
 +  EXPECT_EQ(countDiffering(withoutFillers(cellStates()),
 +                           withoutFillers(first_pass_cells)),
 +            0);
-+  EXPECT_FLOAT_EQ(nb().getSumOverflowUnscaled(), first_pass_overflow);
++  EXPECT_FLOAT_EQ(nb().getSumOverflow(), first_pass_overflow);
 +  EXPECT_EQ(nb().getIterHpwl(), first_pass_hpwl);
 +  EXPECT_TRUE(converged) << "the iterate pass 1 measured must converge";
 +}

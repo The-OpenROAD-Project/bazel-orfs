@@ -129,7 +129,7 @@ Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
  11 files changed, 626 insertions(+), 14 deletions(-)
 
 diff --git a/openroad/gpl/src/ioPinBase.cpp b/openroad/gpl/src/ioPinBase.cpp
-index 418977f..fc17e89 100644
+index 418977f294..fc17e89812 100644
 --- a/openroad/gpl/src/ioPinBase.cpp
 +++ b/openroad/gpl/src/ioPinBase.cpp
 @@ -221,6 +221,21 @@ void IoPinBase::revertToSnapshot()
@@ -155,7 +155,7 @@ index 418977f..fc17e89 100644
  // the pin must be written on that grid's layer with that grid's pin size.
  void IoPinBase::pickTopLayerGrid()
 diff --git a/openroad/gpl/src/ioPinBase.h b/openroad/gpl/src/ioPinBase.h
-index 14f61c7..e9e8d49 100644
+index 14f61c796b..e9e8d49381 100644
 --- a/openroad/gpl/src/ioPinBase.h
 +++ b/openroad/gpl/src/ioPinBase.h
 @@ -56,6 +56,10 @@ class IoPinBase
@@ -178,10 +178,10 @@ index 14f61c7..e9e8d49 100644
    // Locus
    std::vector<PerimSegment> free_segments_;
 diff --git a/openroad/gpl/src/nesterovBase.cpp b/openroad/gpl/src/nesterovBase.cpp
-index 71099b4..c033b8b 100644
+index 924f8c6d95..d0f7dd80fa 100644
 --- a/openroad/gpl/src/nesterovBase.cpp
 +++ b/openroad/gpl/src/nesterovBase.cpp
-@@ -4198,6 +4198,83 @@ bool NesterovBase::revertToSnapshot()
+@@ -4410,6 +4410,83 @@ bool NesterovBase::revertToSnapshot()
    return true;
  }
  
@@ -199,8 +199,8 @@ index 71099b4..c033b8b 100644
 +  first_pass_snapshot_.prev_slp_sum_grads = prevSLPSumGrads_;
 +  first_pass_snapshot_.density_penalty = densityPenalty_;
 +  first_pass_snapshot_.step_length = stepLength_;
++  first_pass_snapshot_.sum_overflow_binormal = sum_overflow_binormal_;
 +  first_pass_snapshot_.sum_overflow = sum_overflow_;
-+  first_pass_snapshot_.sum_overflow_unscaled = sum_overflow_unscaled_;
 +  first_pass_snapshot_.prev_hpwl = prev_hpwl_;
 +  if (io_) {
 +    io_->saveFirstPassSnapshot();
@@ -243,12 +243,12 @@ index 71099b4..c033b8b 100644
 +
 +  isDiverged_ = false;
 +  prev_reported_hpwl_ = 0;
-+  prev_reported_overflow_unscaled_ = 0;
++  prev_reported_overflow_ = 0;
 +
 +  // Unlike the routability snapshot, this one holds what was measured on its
 +  // placement, so the overflow describes the placement as it now is.
++  sum_overflow_binormal_ = first_pass_snapshot_.sum_overflow_binormal;
 +  sum_overflow_ = first_pass_snapshot_.sum_overflow;
-+  sum_overflow_unscaled_ = first_pass_snapshot_.sum_overflow_unscaled;
 +  prev_hpwl_ = first_pass_snapshot_.prev_hpwl;
 +  is_overflow_stale_ = false;
 +}
@@ -265,7 +265,7 @@ index 71099b4..c033b8b 100644
  void NesterovBaseCommon::moveGCell(odb::dbInst* db_inst)
  {
    auto it = db_inst_to_nbc_index_map_.find(db_inst);
-@@ -4586,6 +4663,9 @@ void NesterovBase::cutFillerCells(int64_t inflation_area)
+@@ -4798,6 +4875,9 @@ void NesterovBase::cutFillerCells(int64_t inflation_area)
         --i) {
      if (nb_gcells_[i]->isFiller()) {
        const GCell& removed = fillerStor_[nb_gcells_[i].getStorageIndex()];
@@ -275,7 +275,7 @@ index 71099b4..c033b8b 100644
        removed_fillers_.push_back(RemovedFillerState{
            .gcell = removed,
            .curSLPCoordi = curSLPCoordi_[i],
-@@ -4610,7 +4690,14 @@ void NesterovBase::cutFillerCells(int64_t inflation_area)
+@@ -4822,7 +4902,14 @@ void NesterovBase::cutFillerCells(int64_t inflation_area)
            .snapshotCoordi = snapshotCoordi_[i],
            .snapshotSLPCoordi = snapshotSLPCoordi_[i],
            .snapshotSLPSumGrads = snapshotSLPSumGrads_[i],
@@ -291,7 +291,7 @@ index 71099b4..c033b8b 100644
  
        destroyFillerGCell(i);
        availableFillerArea -= single_filler_area;
-@@ -4792,6 +4879,14 @@ void NesterovBase::restoreRemovedFillers()
+@@ -5004,6 +5091,14 @@ void NesterovBase::restoreRemovedFillers()
      snapshotSLPSumGrads_[idx] = filler.snapshotSLPSumGrads;
      snapshotPrevSLPSumGrads_[idx] = filler.snapshotPrevSLPSumGrads;
  
@@ -306,7 +306,7 @@ index 71099b4..c033b8b 100644
      totalFillerArea_ += getFillerCellArea();
    }
  
-@@ -5118,6 +5213,13 @@ void NesterovBase::swapAndPopParallelVectors(size_t remove_index,
+@@ -5330,6 +5425,13 @@ void NesterovBase::swapAndPopParallelVectors(size_t remove_index,
      swapAndPop(snapshotSLPSumGrads_, remove_index, last_index);
      swapAndPop(snapshotPrevSLPSumGrads_, remove_index, last_index);
    }
@@ -320,7 +320,7 @@ index 71099b4..c033b8b 100644
    swapAndPop(curSLPCoordi_, remove_index, last_index);
    swapAndPop(curSLPWireLengthGrads_, remove_index, last_index);
    swapAndPop(curSLPDensityGrads_, remove_index, last_index);
-@@ -5183,6 +5285,12 @@ void NesterovBase::appendParallelVectors()
+@@ -5395,6 +5497,12 @@ void NesterovBase::appendParallelVectors()
      snapshotSLPSumGrads_.emplace_back();
      snapshotPrevSLPSumGrads_.emplace_back();
    }
@@ -334,10 +334,10 @@ index 71099b4..c033b8b 100644
    curSLPWireLengthGrads_.emplace_back();
    curSLPDensityGrads_.emplace_back();
 diff --git a/openroad/gpl/src/nesterovBase.h b/openroad/gpl/src/nesterovBase.h
-index 7d4d5f0..10db86c 100644
+index 3556f2c12f..2688e5cc32 100644
 --- a/openroad/gpl/src/nesterovBase.h
 +++ b/openroad/gpl/src/nesterovBase.h
-@@ -1346,6 +1346,14 @@ class NesterovBase
+@@ -1356,6 +1356,14 @@ class NesterovBase
    void saveSnapshot();
    bool revertToSnapshot();
  
@@ -352,7 +352,7 @@ index 7d4d5f0..10db86c 100644
    // GPU device-resident density path: the hot loop no longer syncs coords
    // (or host GCell density centers) every iteration. Cold-path consumers
    // (snapshot save/revert, updateDb, routability filler cut/restore) call
-@@ -1527,6 +1535,10 @@ class NesterovBase
+@@ -1537,6 +1545,10 @@ class NesterovBase
      FloatPoint snapshotSLPCoordi;
      FloatPoint snapshotSLPSumGrads;
      FloatPoint snapshotPrevSLPSumGrads;
@@ -363,7 +363,7 @@ index 7d4d5f0..10db86c 100644
    };
  
    std::vector<RemovedFillerState> removed_fillers_;
-@@ -1588,6 +1600,24 @@ class NesterovBase
+@@ -1598,6 +1610,24 @@ class NesterovBase
    float snapshotDensityPenalty_ = 0;
    float snapshotStepLength_ = 0;
  
@@ -379,8 +379,8 @@ index 7d4d5f0..10db86c 100644
 +    std::vector<FloatPoint> prev_slp_sum_grads;
 +    float density_penalty = 0;
 +    float step_length = 0;
++    float sum_overflow_binormal = 0;
 +    float sum_overflow = 0;
-+    float sum_overflow_unscaled = 0;
 +    int64_t prev_hpwl = 0;
 +  };
 +  FirstPassSnapshot first_pass_snapshot_;
@@ -389,7 +389,7 @@ index 7d4d5f0..10db86c 100644
    void swapAndPop(std::vector<FloatPoint>& vec,
                    size_t remove_index,
 diff --git a/openroad/gpl/src/nesterovPlace.cpp b/openroad/gpl/src/nesterovPlace.cpp
-index 2920b04..1465081 100644
+index 2659f37a51..3fc8f5befc 100644
 --- a/openroad/gpl/src/nesterovPlace.cpp
 +++ b/openroad/gpl/src/nesterovPlace.cpp
 @@ -785,6 +785,7 @@ bool NesterovPlace::tryRoutabilityDivergeRecovery(float& curA)
@@ -439,7 +439,7 @@ index 2920b04..1465081 100644
 +                 125,
 +                 "Routability ended on the placement of pass 1, which "
 +                 "measured the minimum congestion, at overflow {:.4f}.",
-+                 average_overflow_unscaled_);
++                 average_overflow_);
 +    }
 +
      if (!is_routability_need_ && !isRevertInitNeeded) {
@@ -474,16 +474,16 @@ index 2920b04..1465081 100644
 +
 +  // Each region's overflow comes back with its placement; the average is
 +  // taken as updateNextIter() takes it.
++  float sum_overflow_binormal = 0;
 +  float sum_overflow = 0;
-+  float sum_overflow_unscaled = 0;
 +  for (auto& nb : nbVec_) {
 +    nb->revertToFirstPassSnapshot();
 +    nb->resetMinSumOverflow();
++    sum_overflow_binormal += nb->getSumOverflowBinormal();
 +    sum_overflow += nb->getSumOverflow();
-+    sum_overflow_unscaled += nb->getSumOverflowUnscaled();
 +  }
++  average_overflow_binormal_ = sum_overflow_binormal / nbVec_.size();
 +  average_overflow_ = sum_overflow / nbVec_.size();
-+  average_overflow_unscaled_ = sum_overflow_unscaled / nbVec_.size();
 +  overflow_update_is_stale_ = false;
 +}
 +
@@ -507,7 +507,7 @@ index 2920b04..1465081 100644
    // divergence snapshot info
    is_diverge_snapshot_saved_ = false;
 diff --git a/openroad/gpl/src/nesterovPlace.h b/openroad/gpl/src/nesterovPlace.h
-index f069ff0..391c24b 100644
+index 26f3244c64..9dcaa188da 100644
 --- a/openroad/gpl/src/nesterovPlace.h
 +++ b/openroad/gpl/src/nesterovPlace.h
 @@ -150,6 +150,11 @@ class NesterovPlace
@@ -537,7 +537,7 @@ index f069ff0..391c24b 100644
    // congestion with routability on, then the same with it off.
    static constexpr int kMaxRoutabilityDivergeAttempts = 2;
 diff --git a/openroad/gpl/src/routeBase.cpp b/openroad/gpl/src/routeBase.cpp
-index 9537363..4a8b5ce 100644
+index f72b90d2cc..13855a9533 100644
 --- a/openroad/gpl/src/routeBase.cpp
 +++ b/openroad/gpl/src/routeBase.cpp
 @@ -1059,6 +1059,7 @@ std::pair<bool, bool> RouteBase::routability(
@@ -549,7 +549,7 @@ index 9537363..4a8b5ce 100644
      for (int i = 0; i < nbVec_.size(); i++) {
        minRcTargetDensity_[i] = nbVec_[i]->getTargetDensity();
 diff --git a/openroad/gpl/src/routeBase.h b/openroad/gpl/src/routeBase.h
-index 5b77c46..da8d926 100644
+index 5b77c46616..da8d926d3b 100644
 --- a/openroad/gpl/src/routeBase.h
 +++ b/openroad/gpl/src/routeBase.h
 @@ -195,6 +195,9 @@ class RouteBase
@@ -571,10 +571,10 @@ index 5b77c46..da8d926 100644
    // if solutions are not improved at all,
    // needs to revert back to have the minimized RC values.
 diff --git a/openroad/gpl/test/BUILD b/openroad/gpl/test/BUILD
-index edf6080..51c6b90 100644
+index c05e4d08d4..3e4dd94f58 100644
 --- a/openroad/gpl/test/BUILD
 +++ b/openroad/gpl/test/BUILD
-@@ -50,6 +50,11 @@ PASSFAIL_TESTS = [
+@@ -22,6 +22,11 @@ PASSFAIL_TESTS = [
      "place_ios_td",
  ]
  
@@ -583,19 +583,19 @@ index edf6080..51c6b90 100644
 +    "routability_first_pass_minimum",
 +]
 +
- # Longer-running regression tests. These are
- # tagged "manual" so they are excluded from the default `bazel test //...`
- # wildcard and must be requested explicitly, e.g. via the :large_tests suite.
-@@ -103,7 +108,7 @@ filegroup(
+ # GPU-only PASSFAIL regressions, pinned to the GPU code path (ENABLE_GPU=1).
+ GPU_TESTS = [
+     "region01_gpu",
+@@ -58,7 +63,7 @@ filegroup(
          ["**/*"],
          exclude = [
              test + "." + ext
--            for test in ALL_TESTS + LARGE_TESTS + GPU_TESTS
-+            for test in ALL_TESTS + MEDIUM_PASSFAIL_TESTS + LARGE_TESTS + GPU_TESTS
+-            for test in ALL_TESTS + GPU_TESTS
++            for test in ALL_TESTS + MEDIUM_PASSFAIL_TESTS + GPU_TESTS
              for ext in [
                  "tcl",
                  "py",
-@@ -119,6 +124,14 @@ filegroup(
+@@ -74,6 +79,14 @@ filegroup(
      data = [":test_resources"],
  ) for test_name in ALL_TESTS]
  
@@ -607,12 +607,12 @@ index edf6080..51c6b90 100644
 +    data = [":test_resources"],
 +) for test_name in MEDIUM_PASSFAIL_TESTS]
 +
+ # ENABLE_GPU=1 overrides the GPU_ENV_OFF default that regression_test()
+ # applies to every other test here.
  [regression_test(
-     name = test_name,
-     size = "enormous",
 diff --git a/openroad/gpl/test/routability_first_pass_minimum.tcl b/openroad/gpl/test/routability_first_pass_minimum.tcl
 new file mode 100644
-index 0000000..5fbf532
+index 0000000000..5fbf53286c
 --- /dev/null
 +++ b/openroad/gpl/test/routability_first_pass_minimum.tcl
 @@ -0,0 +1,45 @@
@@ -662,7 +662,7 @@ index 0000000..5fbf532
 +}
 +puts pass
 diff --git a/openroad/gpl/test/routability_minimum_test.cpp b/openroad/gpl/test/routability_minimum_test.cpp
-index 20fe4cc..5d5d6d1 100644
+index f9a8b27a64..069811d771 100644
 --- a/openroad/gpl/test/routability_minimum_test.cpp
 +++ b/openroad/gpl/test/routability_minimum_test.cpp
 @@ -1,11 +1,14 @@
@@ -793,7 +793,7 @@ index 20fe4cc..5d5d6d1 100644
 +    }
 +    return stale;
 +  }
-+  float averageOverflow() const { return np_->average_overflow_unscaled_; }
++  float averageOverflow() const { return np_->average_overflow_; }
 +
 +  // The fillers have no names; perGCell() keys them by this and their rank.
 +  static constexpr std::string_view kFiller = "filler ";
@@ -992,7 +992,7 @@ index 20fe4cc..5d5d6d1 100644
 +  expectNesterovState(first_pass_cells, first_pass_region);
 +  EXPECT_EQ(countDiffering(sizes(), first_pass_sizes), 0)
 +      << "the cells must have the sizes pass 1 measured them with";
-+  EXPECT_FLOAT_EQ(nb().getSumOverflowUnscaled(), first_pass_overflow);
++  EXPECT_FLOAT_EQ(nb().getSumOverflow(), first_pass_overflow);
 +  EXPECT_EQ(nb().getIterHpwl(), first_pass_hpwl);
 +  EXPECT_TRUE(converged)
 +      << "the placement pass 1 measured at the target overflow must converge";
@@ -1061,8 +1061,8 @@ index 20fe4cc..5d5d6d1 100644
    constexpr int kMaxPasses = 20;
    int64_t min_area = 0;
 @@ -259,6 +568,12 @@ TEST_P(RevertToMinimumTest, MeasuresOverflowOnTheCellsAsTheyAre)
-       region.getCurrentSumOverflowUnscaled(iter_),
-       region.getOverflowAreaUnscaled() / static_cast<float>(cellAreaSum()))
+       region.getCurrentSumOverflow(iter_),
+       region.getOverflowArea() / static_cast<float>(cellAreaSum()))
        << "the overflow must be a fraction of the cells' area as they are";
 +  // Only a first-pass minimum ends on its pass's placement; a later one goes
 +  // on from the routability snapshot. Its fillers are the ones the minimum's
@@ -1075,3 +1075,4 @@ index 20fe4cc..5d5d6d1 100644
  INSTANTIATE_TEST_SUITE_P(Endings,
 -- 
 2.53.0
+

@@ -30,12 +30,12 @@ stick, for save_image -web and save_animated_gif) and script_view_test
  5 files changed, 97 insertions(+), 15 deletions(-)
 
 diff --git a/openroad/web/src/image_overlays.cpp b/openroad/web/src/image_overlays.cpp
-index 85256cf20f..1dabaf3c30 100644
+index a4f84d9baa..c224e0bcd8 100644
 --- a/openroad/web/src/image_overlays.cpp
 +++ b/openroad/web/src/image_overlays.cpp
-@@ -16,6 +16,23 @@ ImageOverlays buildImageOverlays(ScriptView::Frame frame)
- {
-   ImageOverlays overlays;
+@@ -28,6 +28,23 @@ ImageOverlays buildImageOverlays(ScriptView::Frame frame)
+     });
+   }
  
 +  // RenderThread::draw: every renderer's drawObjects, under the selection,
 +  // each judging its own controls by the image's options (a heat map draws
@@ -58,7 +58,7 @@ index 85256cf20f..1dabaf3c30 100644
    if (!frame.selection.empty()) {
      overlays.passes.emplace_back(
 diff --git a/openroad/web/src/script_view.cpp b/openroad/web/src/script_view.cpp
-index a277d7f275..fdd060a353 100644
+index b8d7289ede..93ba801be8 100644
 --- a/openroad/web/src/script_view.cpp
 +++ b/openroad/web/src/script_view.cpp
 @@ -35,6 +35,9 @@ constexpr const char* kTimingPathRows[] = {
@@ -132,22 +132,22 @@ index a277d7f275..fdd060a353 100644
    }
  
    Frame frame;
-@@ -300,6 +314,7 @@ ScriptView::Frame ScriptView::frame(
-     frame.selection = selection_;
+@@ -304,6 +318,7 @@ ScriptView::Frame ScriptView::frame(
+   if (!marker_category_.empty() && chip != nullptr) {
+     frame.markers = chip->findMarkerCategory(marker_category_.c_str());
    }
-   frame.highlights = highlights_;
 +  frame.renderer_controls = std::move(renderer_controls);
    return frame;
  }
  
 diff --git a/openroad/web/src/script_view.h b/openroad/web/src/script_view.h
-index 8cc360ae08..ac4b5d792c 100644
+index cc76c2e6b8..3a84e71d3a 100644
 --- a/openroad/web/src/script_view.h
 +++ b/openroad/web/src/script_view.h
-@@ -77,11 +77,31 @@ class ScriptView : public GuiBackend
-     // Empty when Misc/Highlight selected is off.
-     SelectionSet selection;
+@@ -81,11 +81,31 @@ class ScriptView : public GuiBackend
      HighlightSet highlights;
+     // The markers the DRC viewer would show, if any.
+     odb::dbMarkerCategory* markers = nullptr;
 +    // The renderers' controls with the image's renderer options on top, by
 +    // the rule set_display_controls follows (exclusivity included).  The
 +    // shared controls are left as they were: the renderers read these only
@@ -177,7 +177,7 @@ index 8cc360ae08..ac4b5d792c 100644
    // A control a pattern can name: a leaf of the tree, or a registered
    // renderer's control, whose state lives in renderer_controls_.
 diff --git a/openroad/web/test/cpp/TestScriptView.cpp b/openroad/web/test/cpp/TestScriptView.cpp
-index 74159d23bd..0c70612ac8 100644
+index 8d580f83a1..a90f8ea047 100644
 --- a/openroad/web/test/cpp/TestScriptView.cpp
 +++ b/openroad/web/test/cpp/TestScriptView.cpp
 @@ -5,6 +5,7 @@

@@ -77,7 +77,6 @@ Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
  openroad/gpl/test/BUILD             |  21 ++
  openroad/gpl/test/cohesion_test.cpp | 477 ++++++++++++++++++++++++++++
  9 files changed, 797 insertions(+)
- create mode 100644 openroad/gpl/test/cohesion_test.cpp
 
 diff --git a/openroad/gpl/BUILD b/openroad/gpl/BUILD
 index 8dbc86e4b9..a78115abaf 100644
@@ -92,7 +91,7 @@ index 8dbc86e4b9..a78115abaf 100644
          "@boost.random",
          "@boost.scope_exit",
 diff --git a/openroad/gpl/README.md b/openroad/gpl/README.md
-index bdfe99bf97..47c0ae1558 100644
+index 8af9b82728..f9f654492c 100644
 --- a/openroad/gpl/README.md
 +++ b/openroad/gpl/README.md
 @@ -120,6 +120,7 @@ global_placement
@@ -112,7 +111,7 @@ index bdfe99bf97..47c0ae1558 100644
  #### Initial-Placement Arguments
  
 diff --git a/openroad/gpl/include/gpl/Replace.h b/openroad/gpl/include/gpl/Replace.h
-index cca72eae19..017cc7bba8 100644
+index 12615d100d..93f8d7c78f 100644
 --- a/openroad/gpl/include/gpl/Replace.h
 +++ b/openroad/gpl/include/gpl/Replace.h
 @@ -140,6 +140,10 @@ struct PlaceOptions
@@ -127,7 +126,7 @@ index cca72eae19..017cc7bba8 100644
    bool disableRevertIfDiverge = false;
    bool disablePinDensityAdjust = false;
 diff --git a/openroad/gpl/src/nesterovBase.cpp b/openroad/gpl/src/nesterovBase.cpp
-index 4580ef6a99..0ace2962cc 100644
+index 17c22e84ed..01db7e6bba 100644
 --- a/openroad/gpl/src/nesterovBase.cpp
 +++ b/openroad/gpl/src/nesterovBase.cpp
 @@ -16,6 +16,7 @@
@@ -146,7 +145,7 @@ index 4580ef6a99..0ace2962cc 100644
  #include "boost/polygon/polygon.hpp"
  #include "boost/random/normal_distribution.hpp"
  #include "boost/random/uniform_int_distribution.hpp"
-@@ -1219,6 +1221,7 @@ NesterovPlaceVars::NesterovPlaceVars(const PlaceOptions& options,
+@@ -1220,6 +1222,7 @@ NesterovPlaceVars::NesterovPlaceVars(const PlaceOptions& options,
        routability_end_overflow(options.routabilityCheckOverflow),
        routability_snapshot_overflow(options.routabilitySnapshotOverflow),
        keepResizeBelowOverflow(options.keepResizeBelowOverflow),
@@ -154,7 +153,7 @@ index 4580ef6a99..0ace2962cc 100644
        timingDrivenMode(options.timingDrivenMode),
        timingDrivenRepairTiming(options.timingDrivenRepairTiming),
        timingDrivenRepairTnsEndPercent(options.timingDrivenRepairTnsEndPercent),
-@@ -3588,6 +3591,9 @@ void NesterovBase::updateGradients(std::vector<FloatPoint>& sumGrads,
+@@ -3668,6 +3671,9 @@ void NesterovBase::updateGradients(std::vector<FloatPoint>& sumGrads,
    (void) wlCoeffY;
  
  #ifdef ENABLE_GPU
@@ -164,7 +163,7 @@ index 4580ef6a99..0ace2962cc 100644
    if (nb_device_ctx_) {
      SumGradSlot target = SumGradSlot::Cur;
      SlpSlot coord_slot = SlpSlot::Cur;
-@@ -3641,6 +3647,16 @@ void NesterovBase::updateGradients(std::vector<FloatPoint>& sumGrads,
+@@ -3721,6 +3727,16 @@ void NesterovBase::updateGradients(std::vector<FloatPoint>& sumGrads,
    nbc_->getAllWireLengthGradientsWA(nb_gcells_, wireLengthGrads);
    density_grad_backend_->getCellGradients(nb_gcells_, densityGrads);
  
@@ -181,7 +180,7 @@ index 4580ef6a99..0ace2962cc 100644
    // Two-phase: parallel per-cell compute, then deterministic serial reduce.
  
    const size_t numGCells = nb_gcells_.size();
-@@ -3650,6 +3666,10 @@ void NesterovBase::updateGradients(std::vector<FloatPoint>& sumGrads,
+@@ -3730,6 +3746,10 @@ void NesterovBase::updateGradients(std::vector<FloatPoint>& sumGrads,
  
      sumGrads[i].x = wireLengthGrads[i].x + densityPenalty_ * densityGrads[i].x;
      sumGrads[i].y = wireLengthGrads[i].y + densityPenalty_ * densityGrads[i].y;
@@ -192,7 +191,7 @@ index 4580ef6a99..0ace2962cc 100644
  
      FloatPoint wireLengthPreCondi = nbc_->getWireLengthPreconditioner(gCell);
      FloatPoint densityPrecondi = getDensityPreconditioner(gCell);
-@@ -3818,6 +3838,8 @@ void NesterovBase::updateNextIter(const int iter)
+@@ -3898,6 +3918,8 @@ void NesterovBase::updateNextIter(const int iter)
      return;
    }
  
@@ -201,7 +200,7 @@ index 4580ef6a99..0ace2962cc 100644
    // swap vector pointers
    std::swap(prevSLPCoordi_, curSLPCoordi_);
    std::swap(prevSLPWireLengthGrads_, curSLPWireLengthGrads_);
-@@ -5415,6 +5437,7 @@ void NesterovBase::swapAndPopParallelVectors(size_t remove_index,
+@@ -5492,6 +5514,7 @@ void NesterovBase::swapAndPopParallelVectors(size_t remove_index,
    swapAndPop(curCoordi_, remove_index, last_index);
    swapAndPop(nextCoordi_, remove_index, last_index);
    swapAndPop(initCoordi_, remove_index, last_index);
@@ -209,7 +208,7 @@ index 4580ef6a99..0ace2962cc 100644
  }
  
  void NesterovBase::rebindHandleIndex(size_t nb_index)
-@@ -5486,6 +5509,7 @@ void NesterovBase::appendParallelVectors()
+@@ -5563,6 +5586,7 @@ void NesterovBase::appendParallelVectors()
    curCoordi_.emplace_back();
    nextCoordi_.emplace_back();
    initCoordi_.emplace_back();
@@ -217,7 +216,7 @@ index 4580ef6a99..0ace2962cc 100644
  }
  
  void NesterovBaseCommon::printGCells()
-@@ -5752,4 +5776,237 @@ static float getSecondNorm(const std::vector<FloatPoint>& a)
+@@ -5815,4 +5839,237 @@ static float getSecondNorm(const std::vector<FloatPoint>& a)
    }
    return std::sqrt(norm / (2.0 * a.size()));
  }
@@ -456,10 +455,10 @@ index 4580ef6a99..0ace2962cc 100644
 +
  }  // namespace gpl
 diff --git a/openroad/gpl/src/nesterovBase.h b/openroad/gpl/src/nesterovBase.h
-index 80264aecb0..ea583146fc 100644
+index eb9fd39173..a5586042c5 100644
 --- a/openroad/gpl/src/nesterovBase.h
 +++ b/openroad/gpl/src/nesterovBase.h
-@@ -851,6 +851,7 @@ struct NesterovPlaceVars
+@@ -869,6 +869,7 @@ struct NesterovPlaceVars
    const float routability_end_overflow;
    const float routability_snapshot_overflow;
    const float keepResizeBelowOverflow;
@@ -467,7 +466,7 @@ index 80264aecb0..ea583146fc 100644
  
    static constexpr int maxRecursionWlCoef = 10;
    static constexpr int maxRecursionInitSLPCoef = 10;
-@@ -1262,6 +1263,14 @@ class NesterovBase
+@@ -1312,6 +1313,14 @@ class NesterovBase
                         float wlCoeffX,
                         float wlCoeffY);
  
@@ -482,7 +481,7 @@ index 80264aecb0..ea583146fc 100644
    void nbUpdatePrevGradient(float wlCoeffX, float wlCoeffY);
    void nbUpdateCurGradient(float wlCoeffX, float wlCoeffY);
    void nbUpdateNextGradient(float wlCoeffX, float wlCoeffY);
-@@ -1424,6 +1433,7 @@ class NesterovBase
+@@ -1474,6 +1483,7 @@ class NesterovBase
    friend class TimingRepairIntegrationTest;
    friend class RoutabilityMinimumTest;
    friend class EndOfDescentTest;
@@ -490,7 +489,7 @@ index 80264aecb0..ea583146fc 100644
  
    NesterovBaseVars nbVars_;
    std::shared_ptr<PlacerBase> pb_;
-@@ -1636,6 +1646,26 @@ class NesterovBase
+@@ -1687,6 +1697,26 @@ class NesterovBase
    bool isDiverged_ = false;
  
    const NesterovPlaceVars* npVars_ = nullptr;
@@ -552,10 +551,10 @@ index 4e0393b74a..983b25dace 100644
        -random_seed \
        -perturb_dist \
 diff --git a/openroad/gpl/test/BUILD b/openroad/gpl/test/BUILD
-index 8bffe53a5d..ef61d6651b 100644
+index 085efc87cb..f26444373d 100644
 --- a/openroad/gpl/test/BUILD
 +++ b/openroad/gpl/test/BUILD
-@@ -442,6 +442,27 @@ cc_test(
+@@ -427,6 +427,27 @@ cc_test(
      ],
  )
  
@@ -1068,3 +1067,4 @@ index 0000000000..6b279ac31a
 +}  // namespace gpl
 -- 
 2.53.0
+
