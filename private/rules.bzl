@@ -3158,7 +3158,7 @@ def _yosys_impl(ctx):
         )
     ctx.actions.write(
         output = synth_args_json,
-        content = json.encode(synth_all_args),
+        content = json.encode(_inherited(synth_all_args)),
     )
 
     config_short = declare_artifact(ctx, "results", "1_synth.short.mk")
@@ -3172,7 +3172,7 @@ def _yosys_impl(ctx):
         ),
     ) | verilog_arguments(verilog_files)
 
-    short_analysis_args = config_arguments(ctx, hack_away_prefix(short_all_args, config_short.root.path))
+    short_analysis_args = _inherited(config_arguments(ctx, hack_away_prefix(short_all_args, config_short.root.path)))
     short_analysis_json = declare_artifact(ctx, "results", "1_synth.short.analysis.json")
     ctx.actions.write(
         output = short_analysis_json,
@@ -3477,6 +3477,15 @@ orfs_synth_rule = rule(
 
 _PRE_LAYOUT_STAGES = ("2_floorplan", "3_place")
 
+# How many threads a stage runs with is chosen for the action that runs it,
+# with its reservation. It reaches that action's environment only, never
+# the config or the arguments later stages and runs read, so a stage's
+# reservation does not re-key what follows it.
+_STAGE_ONLY_VARIABLES = ["NUM_CORES"]
+
+def _inherited(arguments):
+    return {k: v for k, v in arguments.items() if k not in _STAGE_ONLY_VARIABLES}
+
 # The variables under which a stage reads its macros' liberty only to link
 # them, never to time against them: {variable: (the value it must have,
 # its ORFS default)}. Macro placement (RTL-MP or MACRO_PLACEMENT_TCL) and
@@ -3689,8 +3698,9 @@ def _make_impl(
     analysis_json = declare_artifact(ctx, "results", stage + ".analysis.json")
     ctx.actions.write(
         output = analysis_json,
-        content = json.encode(analysis_args),
+        content = json.encode(_inherited(analysis_args)),
     )
+    own_env = {k: v for k, v in analysis_args.items() if k in _STAGE_ONLY_VARIABLES}
     inherited_jsons = ctx.attr.src[OrfsInfo].arguments.to_list()
     extra_arg_files = ctx.files.extra_arguments
     all_jsons = inherited_jsons + [analysis_json] + extra_arg_files
@@ -3804,7 +3814,7 @@ def _make_impl(
     ctx.actions.run_shell(
         arguments = ["--file", ctx.file._makefile.path] + steps,
         command = " && ".join(commands),
-        env = flow_environment(ctx) | config_environment(config) | input_env,
+        env = flow_environment(ctx) | config_environment(config) | input_env | own_env,
         inputs = depset(
             [config] + ctx.files.extra_configs + all_jsons,
             transitive = [
@@ -3829,7 +3839,7 @@ def _make_impl(
     # installed, in src's variant. Only this stage's deployed config says
     # so: it is not inherited, and `next <stage>` installs that stage's
     # own config.
-    short_analysis_args = config_arguments(ctx, hack_away_prefix(all_arguments | stub_arguments, config_short.root.path)) | input_env
+    short_analysis_args = _inherited(config_arguments(ctx, hack_away_prefix(all_arguments | stub_arguments, config_short.root.path)) | input_env)
     short_analysis_json = declare_artifact(ctx, "results", stage + ".short.analysis.json")
     ctx.actions.write(
         output = short_analysis_json,
