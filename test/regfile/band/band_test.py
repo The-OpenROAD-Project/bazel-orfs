@@ -2,8 +2,8 @@
 
 The cells left to placement go to the band of rows around generate_ram's
 FIRM array, so the negotiation legalizer converges in phase 1 and leaves
-no cell to the diamond search (DPL-0700, DPL-0702, DPL-0705) and none
-illegal (DPL-0701).
+no cell to the diamond search (DPL-0700, DPL-0702, DPL-0705, DPL-0706)
+and none illegal (DPL-0701).
 """
 
 import os
@@ -19,7 +19,7 @@ class BandTest(unittest.TestCase):
         with open(LOGS[0]) as f:
             log = f.read()
         self.assertIn("Negotiation phase 1 converged", log)
-        for msg in ("DPL-0700", "DPL-0701", "DPL-0702", "DPL-0705"):
+        for msg in ("DPL-0700", "DPL-0701", "DPL-0702", "DPL-0705", "DPL-0706"):
             self.assertNotIn(msg, log)
 
 

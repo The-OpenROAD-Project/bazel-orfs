@@ -42,24 +42,23 @@ Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
  openroad/rsz/test/BUILD                       | 11 ++++++
  .../test/cpp/TestRepairHoldPrintInterval.cc   | 34 +++++++++++++++++++
  5 files changed, 67 insertions(+), 2 deletions(-)
- create mode 100644 openroad/rsz/test/cpp/TestRepairHoldPrintInterval.cc
 
 diff --git a/openroad/rsz/BUILD b/openroad/rsz/BUILD
-index 6a56915e85..c160a89aa9 100644
+index 7f393e4eb9..f3f70b2735 100644
 --- a/openroad/rsz/BUILD
 +++ b/openroad/rsz/BUILD
-@@ -43,7 +43,6 @@ cc_library(
+@@ -42,7 +42,6 @@ cc_library(
+         "src/RecoverPower.hh",
          "src/RepairDesign.cc",
-         "src/RepairDesign.hh",
          "src/RepairHold.cc",
 -        "src/RepairHold.hh",
          "src/RepairSetupAnalysisReport.cc",
          "src/RepairSetupAnalysisReport.hh",
          "src/RepairSetupAnalysisTarget.cc",
-@@ -158,6 +157,7 @@ cc_library(
-         "src/OptimizerTypes.hh",
+@@ -168,6 +167,7 @@ cc_library(
          "src/PreChecks.hh",
          "src/Rebuffer.hh",
+         "src/RepairDesign.hh",
 +        "src/RepairHold.hh",
          "src/RepairSetupAnalysisTarget.hh",
          "src/RepairSetupContext.hh",
@@ -123,10 +122,10 @@ index e68b776eaa..30cd4077ce 100644
  
  }  // namespace rsz
 diff --git a/openroad/rsz/test/BUILD b/openroad/rsz/test/BUILD
-index 3aae597674..78e7293757 100644
+index 904a8bd2fc..0fd77b1e72 100644
 --- a/openroad/rsz/test/BUILD
 +++ b/openroad/rsz/test/BUILD
-@@ -773,6 +773,17 @@ cc_test(
+@@ -823,6 +823,17 @@ cc_test(
      ],
  )
  

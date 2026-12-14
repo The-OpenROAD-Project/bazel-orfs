@@ -46,12 +46,9 @@ Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
  openroad/dpl/test/BUILD                  |  11 ++
  openroad/dpl/test/diamond_search_test.cc | 160 +++++++++++++++++++++++
  6 files changed, 454 insertions(+), 50 deletions(-)
- create mode 100644 openroad/dpl/src/DiamondSearch.cpp
- create mode 100644 openroad/dpl/src/DiamondSearch.h
- create mode 100644 openroad/dpl/test/diamond_search_test.cc
 
 diff --git a/openroad/dpl/BUILD b/openroad/dpl/BUILD
-index 2d1d9b7130..5778417b19 100644
+index c35a9e80cf..55f0fa128c 100644
 --- a/openroad/dpl/BUILD
 +++ b/openroad/dpl/BUILD
 @@ -17,6 +17,7 @@ cc_library(
@@ -62,17 +59,17 @@ index 2d1d9b7130..5778417b19 100644
          "src/FillerPlacement.cpp",
          "src/LegalSiteFinder.cpp",
          "src/LegalSiteFinder.h",
-@@ -77,6 +78,7 @@ cc_library(
+@@ -75,6 +76,7 @@ cc_library(
      hdrs = [
          "include/dpl/Opendp.h",
          "include/dpl/OptMirror.h",
 +        "src/DiamondSearch.h",
+         "src/PlacementDRC.h",
          "src/graphics/DplObserver.h",
          "src/infrastructure/Coordinates.h",
-         "src/infrastructure/Grid.h",
 diff --git a/openroad/dpl/src/DiamondSearch.cpp b/openroad/dpl/src/DiamondSearch.cpp
 new file mode 100644
-index 0000000000..e7b54ed5ef
+index 0000000000..b5d628fcb8
 --- /dev/null
 +++ b/openroad/dpl/src/DiamondSearch.cpp
 @@ -0,0 +1,100 @@
@@ -144,7 +141,7 @@ index 0000000000..e7b54ed5ef
 +  const int step = distance - last_distance_;
 +  auto fifo = std::ranges::find(fifos_, step, &Fifo::step);
 +  if (fifo == fifos_.end()) {
-+    fifos_.push_back({.step = step});
++    fifos_.push_back({.step = step, .entries = {}, .head = 0});
 +    fifo = fifos_.end() - 1;
 +  }
 +  fifo->entries.push_back({.distance = distance, .sequence = sequence, .p = p});
@@ -472,10 +469,10 @@ index 6cab8c6ccb..05b3d3a1a3 100644
    if (limits_.disallow_one_site_gaps) {
      // here we need to check for abutting first, if there is an abutting
 diff --git a/openroad/dpl/test/BUILD b/openroad/dpl/test/BUILD
-index 1bc9f3bfcc..ce00fa7bdf 100644
+index d1d57db622..1a428511a0 100644
 --- a/openroad/dpl/test/BUILD
 +++ b/openroad/dpl/test/BUILD
-@@ -378,6 +378,17 @@ cc_test(
+@@ -412,6 +412,17 @@ cc_test(
      ],
  )
  

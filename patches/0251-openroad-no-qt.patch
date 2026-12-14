@@ -39,11 +39,9 @@ Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
  openroad/gui/test/BUILD                       |  10 --
  packaging/BUILD.bazel                         |  11 +-
  7 files changed, 14 insertions(+), 382 deletions(-)
- delete mode 100644 bazel/icu-patches/0001-putil-null-check-bazel-runfiles-before-dereference.patch
- delete mode 100644 bazel/icu-patches/BUILD.bazel
 
 diff --git a/BUILD.bazel b/BUILD.bazel
-index 4f8a8c3..6830b51 100644
+index 62cf6c7938..811b43a8f2 100644
 --- a/BUILD.bazel
 +++ b/BUILD.bazel
 @@ -2,7 +2,6 @@
@@ -200,7 +198,7 @@ index 4f8a8c3..6830b51 100644
      name = "workspace_status_test",
      size = "small",
 diff --git a/MODULE.bazel b/MODULE.bazel
-index cc208d5..e434e5a 100644
+index db2403c33f..63ee347dbb 100644
 --- a/MODULE.bazel
 +++ b/MODULE.bazel
 @@ -111,42 +111,6 @@ bazel_dep(name = "cudd", version = "3.0.0.bcr.2")
@@ -260,7 +258,7 @@ index cc208d5..e434e5a 100644
  # from @rules_cc.
 @@ -181,28 +150,6 @@ bazel_dep(name = "tcmalloc", version = "0.0.0-20250927-12f2552")
  bazel_dep(name = "yaml-cpp", version = "0.9.0")
- bazel_dep(name = "zlib", version = "1.3.1.bcr.8")
+ bazel_dep(name = "zlib", version = "1.4")
  
 -# A from source build of QT that allows it to link into OpenROAD.
 -# Building like any other bazel project. scripts in the docker folder
@@ -287,9 +285,9 @@ index cc208d5..e434e5a 100644
  ## Lock the compiler version and avoid any local compiler.
  ## Downstream consumers must configure their own C++ toolchain.
  ##
-@@ -289,57 +236,6 @@ register_toolchains(
-     dev_dependency = True,
+@@ -331,57 +278,6 @@ cc_library(
  )
+ use_repo(mull_crate, "crates")
  
 -# hermetic-llvm ships a minimal macOS SDK subset (frameworks are opt-in).
 -# Qt (qt-bazel) needs the desktop frameworks; the first six entries are
@@ -347,7 +345,7 @@ index cc208d5..e434e5a 100644
  
 diff --git a/bazel/icu-patches/0001-putil-null-check-bazel-runfiles-before-dereference.patch b/bazel/icu-patches/0001-putil-null-check-bazel-runfiles-before-dereference.patch
 deleted file mode 100644
-index f725349..0000000
+index f7253499df..0000000000
 --- a/bazel/icu-patches/0001-putil-null-check-bazel-runfiles-before-dereference.patch
 +++ /dev/null
 @@ -1,24 +0,0 @@
@@ -377,13 +375,13 @@ index f725349..0000000
 -     if(path==nullptr) {
 diff --git a/bazel/icu-patches/BUILD.bazel b/bazel/icu-patches/BUILD.bazel
 deleted file mode 100644
-index d518110..0000000
+index d518110449..0000000000
 --- a/bazel/icu-patches/BUILD.bazel
 +++ /dev/null
 @@ -1 +0,0 @@
 -exports_files(glob(["*.patch"]))
 diff --git a/openroad/gui/BUILD b/openroad/gui/BUILD
-index 192f0f8..d34397f 100644
+index 192f0f867a..d34397f39d 100644
 --- a/openroad/gui/BUILD
 +++ b/openroad/gui/BUILD
 @@ -1,13 +1,7 @@
@@ -546,10 +544,10 @@ index 192f0f8..d34397f 100644
 -    visibility = ["//packaging:__pkg__"],
 -)
 diff --git a/openroad/gui/test/BUILD b/openroad/gui/test/BUILD
-index f2eda53..7cafda6 100644
+index df41d04bc1..63061b0252 100644
 --- a/openroad/gui/test/BUILD
 +++ b/openroad/gui/test/BUILD
-@@ -17,15 +17,6 @@ ALL_TESTS = [
+@@ -18,15 +18,6 @@ ALL_TESTS = [
      "select_name_patterns",
  ]
  
@@ -565,7 +563,7 @@ index f2eda53..7cafda6 100644
  PASSFAIL_TESTS = [
      "clocktree_virtual_clock",
      "display_controls_parity",
-@@ -60,7 +51,6 @@ filegroup(
+@@ -61,7 +52,6 @@ filegroup(
          check_log = False if test_name in PASSFAIL_TESTS else True,
          check_passfail = True if test_name in PASSFAIL_TESTS else False,
          data = [":test_resources"],
@@ -574,7 +572,7 @@ index f2eda53..7cafda6 100644
      )
      for test_name in ALL_TESTS
 diff --git a/packaging/BUILD.bazel b/packaging/BUILD.bazel
-index 7600a6a..3358e0c 100644
+index 7600a6a1c7..3358e0cb4c 100644
 --- a/packaging/BUILD.bazel
 +++ b/packaging/BUILD.bazel
 @@ -10,16 +10,7 @@ sh_binary(

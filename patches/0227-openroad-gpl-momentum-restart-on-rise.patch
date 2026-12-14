@@ -172,7 +172,7 @@ Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
  4 files changed, 384 insertions(+), 1 deletion(-)
 
 diff --git a/openroad/gpl/src/nesterovPlace.cpp b/openroad/gpl/src/nesterovPlace.cpp
-index eb5eab0e26..0adc2d6c19 100644
+index a072be26f3..d664b5c513 100644
 --- a/openroad/gpl/src/nesterovPlace.cpp
 +++ b/openroad/gpl/src/nesterovPlace.cpp
 @@ -681,6 +681,51 @@ void NesterovPlace::runPowerDriven()
@@ -202,7 +202,7 @@ index eb5eab0e26..0adc2d6c19 100644
 +  // that has converged no longer moves, and its phiCoef may be an earlier
 +  // iteration's: it does not count.
 +  if (reset_nesterov_momentum_ || after_routability_pass
-+      || average_overflow_unscaled_ > kRestartOnRiseOverflow) {
++      || average_overflow_ > kRestartOnRiseOverflow) {
 +    return;
 +  }
 +  float phi_coef = 1.0f;
@@ -220,7 +220,7 @@ index eb5eab0e26..0adc2d6c19 100644
 +             "Restarting Nesterov momentum at iter = {}: HPWL rose at "
 +             "overflow {:.4f}, phiCoef {:.4f}.",
 +             iter + 1,
-+             average_overflow_unscaled_,
++             average_overflow_,
 +             phi_coef);
 +}
 +
@@ -247,7 +247,7 @@ index eb5eab0e26..0adc2d6c19 100644
  
    // Unlike a divergence, running out of iterations says nothing about the
 diff --git a/openroad/gpl/src/nesterovPlace.h b/openroad/gpl/src/nesterovPlace.h
-index 391c24b47e..a0ac0ad35e 100644
+index 9dcaa188da..b63719fe25 100644
 --- a/openroad/gpl/src/nesterovPlace.h
 +++ b/openroad/gpl/src/nesterovPlace.h
 @@ -108,6 +108,7 @@ class NesterovPlace
@@ -294,7 +294,7 @@ index 391c24b47e..a0ac0ad35e 100644
    int divergeCode_ = 0;
  
 diff --git a/openroad/gpl/test/end_of_descent_test.cpp b/openroad/gpl/test/end_of_descent_test.cpp
-index b75e983e66..8d82f9caeb 100644
+index b75e983e66..22c85282db 100644
 --- a/openroad/gpl/test/end_of_descent_test.cpp
 +++ b/openroad/gpl/test/end_of_descent_test.cpp
 @@ -4,7 +4,8 @@
@@ -373,7 +373,7 @@ index b75e983e66..8d82f9caeb 100644
 +                         const bool after_routability_pass = false)
 +  {
 +    NesterovPlace& np = *placer.np;
-+    np.average_overflow_unscaled_ = overflow;
++    np.average_overflow_ = overflow;
 +    placer.nb().phiCoef_ = phi_coef;
 +    float cur_a = 2.0f;
 +    np.restartMomentumOnRise(iter, after_routability_pass, cur_a);
@@ -549,7 +549,7 @@ index b75e983e66..8d82f9caeb 100644
 +
  }  // namespace gpl
 diff --git a/openroad/gpl/test/routability_minimum_test.cpp b/openroad/gpl/test/routability_minimum_test.cpp
-index 4ddb8ae58f..ff9f6d6296 100644
+index d59d5e2985..6f000d2ebf 100644
 --- a/openroad/gpl/test/routability_minimum_test.cpp
 +++ b/openroad/gpl/test/routability_minimum_test.cpp
 @@ -7,6 +7,7 @@
@@ -578,7 +578,7 @@ index 4ddb8ae58f..ff9f6d6296 100644
  
    // A gcell's Nesterov state: its coordinates, its look-ahead (SLP)
    // coordinates and the gradients the next step starts from.
-@@ -703,4 +708,80 @@ INSTANTIATE_TEST_SUITE_P(Endings,
+@@ -704,4 +709,80 @@ INSTANTIATE_TEST_SUITE_P(Endings,
                           ::testing::Values(Ending::kNoImprovement,
                                             Ending::kBudgetSpent));
  
@@ -661,3 +661,4 @@ index 4ddb8ae58f..ff9f6d6296 100644
  }  // namespace gpl
 -- 
 2.53.0
+
