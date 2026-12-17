@@ -271,6 +271,15 @@ archive_override(
         # display_option_keys and script_view_test. Not upstreamed; retires
         # at a //:bump onto an OpenROAD that has it.
         "//patches:0257-openroad-web-save-image-renderer-controls.patch",
+        # 0267: global_route -end_incremental -allow_congestion decides that
+        # its congestion is accepted before it saves the routed nets' guides,
+        # not after: a partial bracket (OpenROAD#12488) left them flagged
+        # congested, and a new process reading the database failed
+        # estimate_parasitics -global_routing with EST-0008 (tools/carve's
+        # top level). Test incremental_partial. Not upstreamed; an upstream
+        # candidate (bugfix, a follow-up to OpenROAD#12488); retires at a
+        # //:bump onto an OpenROAD that has it.
+        "//patches:0267-openroad-grt-partial-bracket-accepts-congestion.patch",
     ],
     strip_prefix = "OpenROAD-19d21ae0f7c90ec434739de5e2efe110fa58f007",
     urls = ["https://github.com/The-OpenROAD-Project/OpenROAD/archive/19d21ae0f7c90ec434739de5e2efe110fa58f007.tar.gz"],
