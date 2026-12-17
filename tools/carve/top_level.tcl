@@ -159,7 +159,7 @@ if { "grt" in $todo } {
   # pin access, at pin shape centres if not (XiangShan's skip it, DRT-0073
   # on generated macro pins); on the toy, guides meeting pins they were
   # not routed to cost 3,433 of 10,464 nets their guides
-  if { ![env_var_equals SKIP_PIN_ACCESS 1] } {
+  if { !$::env(SKIP_PIN_ACCESS) } {
     log_cmd pin_access
   }
   # route 0 by default, as the blocks route: the overflow is where the

@@ -1,0 +1,147 @@
+From 714456625f6c470f31151f66e38155a54fd05305 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=C3=98yvind=20Harboe?= <oyvind.harboe@zylin.com>
+Date: Fri, 18 Dec 2026 00:18:35 +0100
+Subject: [PATCH] grt: an incremental bracket accepts its congestion before
+ saving guides
+
+global_route -end_incremental -allow_congestion saved the guides of the
+nets it routed (updateDirtyRoutes) before finishGlobalRouting decided
+that the congestion was accepted (congestion_accepted_). In a process
+that had not routed the design, congestion_accepted_ was still false,
+so the guides were flagged congested. A partial bracket (a design read
+from odb where only some nets have guides, OpenROAD#12488) does not
+save the guides again in finishGlobalRouting, so the flags stayed. A
+new process that read the database back had no usable routes
+(have_routes 0, have_congested_routes 1), and estimate_parasitics
+-global_routing failed with EST-0008, although the bracket was given
+-allow_congestion.
+
+The decision is now made in one place, decideCongestionAccepted, which
+endIncremental calls before updateDirtyRoutes and finishGlobalRouting
+calls as before.
+
+Test incremental_partial: the congested_allowed case writes the
+database, and the new congested_allowed_read case reads it in a new
+process and checks have_routes, have_congested_routes and estimate_parasitics
+-global_routing. Without the fix it fails at have_routes
+(expected 1, got 0).
+
+Not upstreamed: an upstream candidate (bugfix, a follow-up to
+OpenROAD#12488). Retires at a bump onto an OpenROAD that carries it.
+---
+ openroad/grt/include/grt/GlobalRouter.h       |  3 +++
+ openroad/grt/src/GlobalRouter.cpp             | 11 ++++++--
+ openroad/grt/test/incremental_partial.tcl     |  3 ++-
+ .../grt/test/incremental_partial_case.tcl     | 26 ++++++++++++++++++-
+ 4 files changed, 39 insertions(+), 4 deletions(-)
+
+diff --git a/openroad/grt/include/grt/GlobalRouter.h b/openroad/grt/include/grt/GlobalRouter.h
+index d11e2f882a..33efe4f167 100644
+--- a/openroad/grt/include/grt/GlobalRouter.h
++++ b/openroad/grt/include/grt/GlobalRouter.h
+@@ -422,6 +422,9 @@ class GlobalRouter
+ 
+  private:
+   void finishGlobalRouting(bool save_guides = false);
++  // Decides congestion_accepted_ for the routes being made, before their
++  // guides are saved: saveGuides flags them congested unless accepted.
++  void decideCongestionAccepted();
+   void ensureEngineSelected();
+   // DBU coordinate to gcell index, clamped into the (oversized) last gcell.
+   int dbuToTile(int dbu_coord, bool is_x) const;
+diff --git a/openroad/grt/src/GlobalRouter.cpp b/openroad/grt/src/GlobalRouter.cpp
+index b2949aa2b9..be8c8beb02 100644
+--- a/openroad/grt/src/GlobalRouter.cpp
++++ b/openroad/grt/src/GlobalRouter.cpp
+@@ -623,6 +623,8 @@ void GlobalRouter::endIncremental(bool save_guides)
+         addDirtyNet(db_net);
+       }
+     }
++    // updateDirtyRoutes saves the guides of the nets it routes.
++    decideCongestionAccepted();
+     updateDirtyRoutes(save_guides);
+     if (partial) {
+       // With nothing to route there is no run to count the overflow of the
+@@ -890,14 +892,19 @@ void GlobalRouter::globalRoute(bool save_guides)
+   }
+ }
+ 
++void GlobalRouter::decideCongestionAccepted()
++{
++  // A -congestion_only pass measures congestion; finding some is its result.
++  congestion_accepted_ = allow_congestion_ || use_cugr_ || congestion_only_;
++}
++
+ void GlobalRouter::finishGlobalRouting(bool save_guides)
+ {
+   if (!congestion_only_) {
+     updateDbCongestion();
+   }
+   saveCongestion();
+-  // A -congestion_only pass measures congestion; finding some is its result.
+-  congestion_accepted_ = allow_congestion_ || use_cugr_ || congestion_only_;
++  decideCongestionAccepted();
+ 
+   if (verbose_) {
+     reportCongestion();
+diff --git a/openroad/grt/test/incremental_partial.tcl b/openroad/grt/test/incremental_partial.tcl
+index adfa1daa53..b52161b717 100644
+--- a/openroad/grt/test/incremental_partial.tcl
++++ b/openroad/grt/test/incremental_partial.tcl
+@@ -26,7 +26,8 @@ set_routing_layers -signal metal2-metal10
+ global_route -allow_congestion
+ write_db [make_result_file "incremental_partial_congested.odb"]
+ 
+-foreach name {partial abandoned selected uncovered guided congested congested_allowed cugr} {
++foreach name {partial abandoned selected uncovered guided congested congested_allowed \
++  congested_allowed_read cugr} {
+   run_case $name
+ }
+ 
+diff --git a/openroad/grt/test/incremental_partial_case.tcl b/openroad/grt/test/incremental_partial_case.tcl
+index dc80a81239..67a34a8a65 100644
+--- a/openroad/grt/test/incremental_partial_case.tcl
++++ b/openroad/grt/test/incremental_partial_case.tcl
+@@ -67,7 +67,15 @@ proc clear_guides { names } {
+ }
+ 
+ set case $::env(GRT_PARTIAL_CASE)
+-set block_name [expr { [string match congested* $case] ? "congested" : "routed" }]
++if { $case eq "congested_allowed_read" } {
++  # The design the congested_allowed case's bracket routed.
++  read_liberty Nangate45/Nangate45_typ.lib
++  set block_name "congested_allowed"
++} elseif { [string match congested* $case] } {
++  set block_name "congested"
++} else {
++  set block_name "routed"
++}
+ read_db [make_result_file "incremental_partial_${block_name}.odb"]
+ set block [ord::get_db_block]
+ 
+@@ -200,6 +208,22 @@ if { $case eq "partial" } {
+   check "no cell moved" {
+     expr { [locations] eq $placement }
+   } 1
++  write_db [make_result_file "incremental_partial_congested_allowed.odb"]
++} elseif { $case eq "congested_allowed_read" } {
++  # The bracket accepted its congestion, so the guides it saved are not
++  # flagged congested: a new process estimates parasitics from them.
++  check "an accepted bracket's routes are usable after read_db" {
++    grt::have_routes
++  } 1
++  check "an accepted bracket's routes are not reported as congested" {
++    grt::have_congested_routes
++  } 0
++  create_clock [get_ports clk] -name core_clock -period 0.45
++  source Nangate45/Nangate45.rc
++  set_wire_rc -layer metal3
++  check "estimate_parasitics -global_routing uses an accepted bracket's routes" {
++    catch { estimate_parasitics -global_routing }
++  } 0
+ } elseif { $case eq "cugr" } {
+   # The guides were saved by CUGR, which the bracket would route with.
+   clear_guides {_000_}
+-- 
+2.53.0
+

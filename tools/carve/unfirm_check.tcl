@@ -258,8 +258,8 @@ must_raise 6_unrouted FLW-0135 \
 
 # 4. the drivers rule on logs as global placement prints them
 set passes [list \
-  "\[INFO GPL-0040\] Routability pass 1: weighted congestion 0.9500 (target 1.0100),\
-    0 of 195 actionable tiles overflowed (0.0%)." \
+  "\[INFO GPL-0041\] Routability step 1 at overflow 0.179: weighted congestion 0.9500\
+    (target 1.0100), 0 of 195 actionable tiles overflowed." \
   "\[INFO GPL-0100\] Timing-driven iteration 1/2, virtual: true." \
   "\[INFO GPL-1001\] Global placement finished at iteration 412"]
 set both_log [join $passes "\n"]

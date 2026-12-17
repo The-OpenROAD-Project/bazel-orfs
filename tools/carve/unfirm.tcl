@@ -1122,9 +1122,10 @@ proc unfirm::place { } {
 # routability-driven and timing-driven passes ran and an unfirmed cell
 # changed place; else FLW 134, naming what is missing. log: global
 # placement's captured log. In gpl:
-#   GPL-0040 "Routability pass N: weighted congestion C (target T), ..."
-#     is each routability-driven pass's congestion (RouteBase::routability),
-#     printed when the pass ends at once under the target congestion too;
+#   GPL-0041 "Routability step N at overflow O: weighted congestion C
+#     (target T), ..." is each routability-driven step's congestion
+#     (RouteBase::inflateInDescent), printed when the step finds the
+#     congestion under the target too;
 #   GPL-0100 "Timing-driven iteration N/M" opens each timing-driven pass
 #     (NesterovPlace), virtual or not, before the timer is called;
 #   GPL-1001 "Global placement finished at iteration N" ends the placement.
@@ -1136,7 +1137,7 @@ proc unfirm::did_place { log moved unfirmed } {
   set timing 0
   set iterations ""
   foreach line [split $log "\n"] {
-    if { [regexp {\[INFO GPL-0040\][^0-9]*([0-9]+)} $line -> n] } {
+    if { [regexp {\[INFO GPL-0041\][^0-9]*([0-9]+)} $line -> n] } {
       set routability $n
       regexp {weighted congestion ([0-9.]+)} $line -> congestion
     } elseif { [regexp {\[INFO GPL-0100\][^0-9]*([0-9]+)} $line -> n] } {
@@ -1147,7 +1148,7 @@ proc unfirm::did_place { log moved unfirmed } {
   }
   set missing {}
   if { $routability == 0 } {
-    lappend missing "no routability-driven pass ran (no GPL-0040)"
+    lappend missing "no routability-driven pass ran (no GPL-0041)"
   }
   if { $timing == 0 } {
     lappend missing "no timing-driven pass ran (no GPL-0100)"
