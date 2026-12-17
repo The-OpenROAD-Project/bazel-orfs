@@ -42,7 +42,7 @@ Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
  create mode 100644 openroad/ram/test/write_select_mask_asap7.tcl
 
 diff --git a/openroad/ram/include/ram/ram.h b/openroad/ram/include/ram/ram.h
-index 16fa39d4e0..803c6787b1 100644
+index 04d2abac73..1665a7a0b3 100644
 --- a/openroad/ram/include/ram/ram.h
 +++ b/openroad/ram/include/ram/ram.h
 @@ -132,7 +132,8 @@ class RamGen
@@ -55,7 +55,7 @@ index 16fa39d4e0..803c6787b1 100644
  
    void ramPdngen(const char* power_net_name,
                   const char* ground_net_name,
-@@ -435,6 +436,10 @@ class RamGen
+@@ -467,6 +468,10 @@ class RamGen
    // -write_priority or: where ports write the same word in a cycle, the
    // word takes the OR of their data, not the last port's
    bool write_or_{false};
@@ -67,10 +67,10 @@ index 16fa39d4e0..803c6787b1 100644
    // decoders, select buffers, each word's select cell, the input
    // buffers) left for a parent to place; the outline the placed core and
 diff --git a/openroad/ram/src/ram.cpp b/openroad/ram/src/ram.cpp
-index 39383597f6..99cfb39825 100644
+index 82c38f46a1..9eb5a70749 100644
 --- a/openroad/ram/src/ram.cpp
 +++ b/openroad/ram/src/ram.cpp
-@@ -1114,8 +1114,10 @@ std::unique_ptr<Layout> RamGen::makeInverterColumn(
+@@ -1263,8 +1263,10 @@ std::unique_ptr<Layout> RamGen::makeInverterColumn(
  
    for (int bit = num_row_bits - 1; bit >= 0; --bit) {
      for (int p = start_port; p < end_port; ++p) {
@@ -83,7 +83,7 @@ index 39383597f6..99cfb39825 100644
          cell_inv_layout->addCell(nullptr);
          continue;
        }
-@@ -2416,7 +2418,8 @@ void RamGen::generate(const int mask_size,
+@@ -2572,7 +2574,8 @@ void RamGen::generate(const int mask_size,
                        const std::string& wrapper_verilog,
                        const int service_every,
                        const int service_sites,
@@ -93,7 +93,7 @@ index 39383597f6..99cfb39825 100644
  {
    if (banks < 1 || bank_columns < 1) {
      logger_->error(RAM,
-@@ -2468,6 +2471,14 @@ void RamGen::generate(const int mask_size,
+@@ -2624,6 +2627,14 @@ void RamGen::generate(const int mask_size,
    register_read_address_ = register_read_address;
    write_mux_ = write_style == "mux";
    write_or_ = write_priority == "or";
@@ -108,7 +108,7 @@ index 39383597f6..99cfb39825 100644
    periphery_verilog_ = periphery == "verilog";
    periphery_unplaced_ = periphery == "unplaced" || periphery_verilog_;
    wrapper_verilog_ = wrapper_verilog;
-@@ -2893,7 +2904,8 @@ void RamGen::generate(const int mask_size,
+@@ -3058,7 +3069,8 @@ void RamGen::generate(const int mask_size,
        port_prefix = "addr_rw";
        rw_idx++;
      } else if (p < rw_ports + w_ports) {
@@ -118,7 +118,7 @@ index 39383597f6..99cfb39825 100644
        w_idx++;
      } else if (r_idx < r_ports) {
        port_prefix = fmt::format("addr_r{}", r_idx++);
-@@ -2907,7 +2919,12 @@ void RamGen::generate(const int mask_size,
+@@ -3072,7 +3084,12 @@ void RamGen::generate(const int mask_size,
      const int port_bank = p >= rw_ports + w_ports + r_ports
                                ? (p - rw_ports - w_ports - r_ports) % banks_
                                : -1;
@@ -132,7 +132,7 @@ index 39383597f6..99cfb39825 100644
  
      addr_inputs_[p].resize(port_inputs);
      inv_addr_nets[p].resize(port_inputs);
-@@ -2919,7 +2936,9 @@ void RamGen::generate(const int mask_size,
+@@ -3084,7 +3101,9 @@ void RamGen::generate(const int mask_size,
      for (int i = 0; i < port_inputs; ++i) {
        addr_inputs_[p][i]
            = makeBTerm(fmt::format("{}[{}]", port_prefix, i), dbIoType::INPUT);
@@ -143,7 +143,7 @@ index 39383597f6..99cfb39825 100644
          // the flop holds the complement; the inverter makes the address
          addr_flop_out_[p][i] = inv_addr_nets[p][i]
              = makeNet(port_prefix, fmt::format("inv_addr[{}]", i));
-@@ -2947,6 +2966,10 @@ void RamGen::generate(const int mask_size,
+@@ -3112,6 +3131,10 @@ void RamGen::generate(const int mask_size,
              literals.clear();  // a word of another bank: no decoder
              continue;
            }
@@ -154,7 +154,7 @@ index 39383597f6..99cfb39825 100644
            // a banked read port decodes the word's index in its bank
            const int word = port_bank >= 0 ? indexInBank(row) : wordAt(row, w);
            literals.resize(port_inputs);
-@@ -3030,8 +3053,19 @@ void RamGen::generate(const int mask_size,
+@@ -3185,8 +3208,19 @@ void RamGen::generate(const int mask_size,
  
      // output nets of each port decoder
      const int num_selects = banked_ ? num_rows * column_mux_ratio : num_rows;
@@ -176,7 +176,7 @@ index 39383597f6..99cfb39825 100644
      // output nets of each decoder buffers
      // the write-capable ports first: the read-write port, then the
      // write ports
-@@ -3574,7 +3608,10 @@ void RamGen::generate(const int mask_size,
+@@ -3729,7 +3763,10 @@ void RamGen::generate(const int mask_size,
                         banked_ ? column_mux_ratio : 1);
      }
  
@@ -188,7 +188,7 @@ index 39383597f6..99cfb39825 100644
      if (banked_) {
        makeWordDecoderColumn(fmt::format("decoder_p{}", p),
                              num_rows,
-@@ -4292,7 +4329,7 @@ void RamGen::writeBehavioralVerilog(const std::string& filename,
+@@ -4448,7 +4485,7 @@ void RamGen::writeBehavioralVerilog(const std::string& filename,
      port_list += ",\n  addr_rw";
    } else {
      for (int w = 0; w < w_ports; ++w) {
@@ -197,7 +197,7 @@ index 39383597f6..99cfb39825 100644
      }
    }
    for (int i = 0; i < r_ports; i++) {
-@@ -4329,8 +4366,12 @@ void RamGen::writeBehavioralVerilog(const std::string& filename,
+@@ -4485,8 +4522,12 @@ void RamGen::writeBehavioralVerilog(const std::string& filename,
          += fmt::format("  input [{}:0] addr_rw;\n", address_width - 1);
    } else {
      for (int w = 0; w < w_ports; ++w) {
@@ -212,7 +212,7 @@ index 39383597f6..99cfb39825 100644
      }
    }
    for (int i = 0; i < r_ports; i++) {
-@@ -4454,41 +4495,60 @@ void RamGen::writeBehavioralVerilog(const std::string& filename,
+@@ -4610,41 +4651,60 @@ void RamGen::writeBehavioralVerilog(const std::string& filename,
    std::string data_declarations;
    std::string enable_declarations;
    std::string write_logic;
@@ -288,7 +288,7 @@ index 39383597f6..99cfb39825 100644
    }
  
    std::string reset_declaration;
-@@ -4524,7 +4584,7 @@ void RamGen::writeBehavioralVerilog(const std::string& filename,
+@@ -4680,7 +4740,7 @@ void RamGen::writeBehavioralVerilog(const std::string& filename,
    reg [{}:0] mem[0:{}];
  
    // write logic
@@ -297,7 +297,7 @@ index 39383597f6..99cfb39825 100644
  {}{}  end
  
    // read logic
-@@ -4540,6 +4600,7 @@ endmodule
+@@ -4696,6 +4756,7 @@ endmodule
                                           enable_declarations,
                                           word_size_bit - 1,
                                           num_words - 1,
@@ -471,12 +471,12 @@ index 433a03c9c4..1826b6965d 100644
      lappend args -name [dict get $spec name]
    }
 diff --git a/openroad/ram/test/BUILD b/openroad/ram/test/BUILD
-index 7b55339c37..7f8cc67882 100644
+index a93245571f..3217210aed 100644
 --- a/openroad/ram/test/BUILD
 +++ b/openroad/ram/test/BUILD
-@@ -42,6 +42,7 @@ PASSFAIL_TESTS = [
-     "fold_odd_groups_asap7",
-     "read_drive_asap7",
+@@ -47,6 +47,7 @@ PASSFAIL_TESTS = [
+     "decoder_predecode_sky130",
+     "decoder_and3_sky130",
      "generate_array_asap7",
 +    "write_select_mask_asap7",
  ]
@@ -510,7 +510,7 @@ index 2cdeab158c..48ceb079a0 100644
    set args [dict merge $base $options]
    if { ![catch { generate_ram {*}$args } message] } {
 diff --git a/openroad/ram/test/ram_sim.tcl b/openroad/ram/test/ram_sim.tcl
-index 9191b4066f..df99ae7d2a 100644
+index 8c970cf0af..cf64a529aa 100644
 --- a/openroad/ram/test/ram_sim.tcl
 +++ b/openroad/ram/test/ram_sim.tcl
 @@ -388,6 +388,8 @@ proc ram_sim::check { condition message } {
@@ -620,5 +620,3 @@ index 0000000000..0b7a02a587
 +}
 +
 +puts "pass"
--- 
-2.53.0

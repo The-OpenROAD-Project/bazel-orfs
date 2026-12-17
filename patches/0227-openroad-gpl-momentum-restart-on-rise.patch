@@ -89,20 +89,18 @@ descent a plain gradient descent while they last, with the controller
 lowering the penalty in each.
 
 0.2 is where checkDivergence() starts to read a rising HPWL as a
-divergence (GPL-0323). It is below the routability check overflow (0.3
-by default): a descent between routability passes gets there only while
-a pass waits for its cells to settle (GPL-0099), and a restart there
-usually ends the wait on the next iteration (GPL-0103), as a non-virtual
-repair's restart already does. Not the lowest timing-driven overflow:
+divergence (GPL-0323). Routability's inflation steps run below it
+(-routability_inflation_overflow, 0.18 down to 0.105 by default). Not
+the lowest timing-driven overflow:
 the repairs are not what makes the motion run away, and a list of
 overflows a user sets should not move it.
 
 What else owns an iteration:
 - A non-virtual timing-driven repair on it restarts the momentum itself;
   that restart (GPL-0111) is the only one and the only log line.
-- A routability pass on it may revert the placement whose HPWL was
-  measured (GPL-0087, -0089, -0125) or change its cells' sizes; no
-  restart, the next iteration measures its own rise.
+- A routability inflation step on it changes its cells' sizes; the
+  iteration ends before the restart decision, and the next iteration
+  measures its own rise.
 - A divergence revert (GPL-0112, -0998) skips the rest of the iteration
   and restarts the momentum itself.
 - The restart comes after the convergence test: an iteration on which
@@ -140,24 +138,23 @@ Tests:
   after 316 and on the last.
 - end_of_descent_test MomentumRestartsOnlyOnARiseNearTheEnd: the
   decision for overflows 0.5 to 0.05 and phiCoef 0.95 to 1.04, and none
-  with a repair restarting, a routability pass, or only a converged
-  region's phiCoef.
-- routability_minimum_test MomentumRestartStandsAsideOnAPassIteration:
-  a routability-driven descent of gcd with its passes at overflow 0.2,
-  RUDY reading congestion and the 5,000 DBU reference: six passes, each
-  reverting, five of them on an iteration whose HPWL rose; no restart
-  on a pass's iteration, 17 after the phase, converged at 9,076.
-Without the restart the first, the third and the fourth fail (the
-fourth: no restart in the descent); restarting at every iteration at or
-below 0.2 fails the first three, and the change before this one's two;
-once per descent, the first and the third; with the restart logged but
-curA not reset, the first and the third; without the overflow level,
-the first and the third; without the repair guard or with a converged
-region's phiCoef read, the third; without the routability pass guard,
-the third and the fourth (a restart on six passes' iterations); with
-the call site never reporting a pass, the fourth. The repair guard is
+  with a repair restarting or only a converged region's phiCoef.
+Without the restart the first and the third fail; restarting at every
+iteration at or below 0.2 fails the first three, and the change before
+this one's two; once per descent, the first and the third; with the
+restart logged but curA not reset, the first and the third; without the
+overflow level, the first and the third; without the repair guard or
+with a converged region's phiCoef read, the third. The repair guard is
 tested on the decision only: no test design rises near its end with a
 non-virtual repair.
+
+Rebased onto OpenROAD's new routability (#12684, no more reverts): an
+iteration with a routability inflation step ends (continue) before the
+restart decision, so the routability pass guard and its test
+(routability_minimum_test MomentumRestartStandsAsideOnAPassIteration)
+are gone. The inflation steps now run at overflows 0.18 to 0.105, under
+the 0.2 restart level; how the restart and that schedule interact on a
+large design is not measured yet.
 
 Carried in bazel-orfs, not upstreamed; retires with the //:bump onto an
 OpenROAD that has it.
@@ -165,23 +162,20 @@ OpenROAD that has it.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
 ---
- openroad/gpl/src/nesterovPlace.cpp            |  50 ++++
- openroad/gpl/src/nesterovPlace.h              |  22 ++
- openroad/gpl/test/end_of_descent_test.cpp     | 232 +++++++++++++++++-
- .../gpl/test/routability_minimum_test.cpp     |  81 ++++++
- 4 files changed, 384 insertions(+), 1 deletion(-)
+ openroad/gpl/src/nesterovPlace.cpp        |  45 +++++
+ openroad/gpl/src/nesterovPlace.h          |  19 ++
+ openroad/gpl/test/end_of_descent_test.cpp | 223 +++++++++++++++++++++-
+ 3 files changed, 286 insertions(+), 1 deletion(-)
 
 diff --git a/openroad/gpl/src/nesterovPlace.cpp b/openroad/gpl/src/nesterovPlace.cpp
-index a072be26f3..d664b5c513 100644
+index 0cf77c6e11..41126ab907 100644
 --- a/openroad/gpl/src/nesterovPlace.cpp
 +++ b/openroad/gpl/src/nesterovPlace.cpp
-@@ -681,6 +681,51 @@ void NesterovPlace::runPowerDriven()
+@@ -672,6 +672,49 @@ void NesterovPlace::runPowerDriven()
    refreshCurGradients();
  }
  
-+void NesterovPlace::restartMomentumOnRise(const int iter,
-+                                          const bool after_routability_pass,
-+                                          float& curA)
++void NesterovPlace::restartMomentumOnRise(const int iter, float& curA)
 +{
 +  // Late in a long descent the momentum coefficient is about 0.997 and
 +  // nothing damps the motion, while the density penalty under it changes
@@ -196,12 +190,12 @@ index a072be26f3..d664b5c513 100644
 +  // momentum up again and rises again restarts again.
 +  //
 +  // A non-virtual repair on this iteration restarts the momentum itself
-+  // (GPL-0111), and that is the only restart. A routability pass on this
-+  // iteration may have reverted the placement whose HPWL was measured, or
-+  // changed its cells' sizes; the next iteration measures its own. A region
-+  // that has converged no longer moves, and its phiCoef may be an earlier
-+  // iteration's: it does not count.
-+  if (reset_nesterov_momentum_ || after_routability_pass
++  // (GPL-0111), and that is the only restart. An iteration with a
++  // routability step, which changes its cells' sizes, never gets here; the
++  // next iteration measures its own rise. A region that has converged no
++  // longer moves, and its phiCoef may be an earlier iteration's: it does not
++  // count.
++  if (reset_nesterov_momentum_
 +      || average_overflow_ > kRestartOnRiseOverflow) {
 +    return;
 +  }
@@ -227,52 +221,41 @@ index a072be26f3..d664b5c513 100644
  // Evaluate every gradient at curSLP on the repaired
  // netlist, in the same order as init().
  void NesterovPlace::refreshCurGradients()
-@@ -1654,6 +1699,7 @@ PlaceResult NesterovPlace::doNesterovPlace(int start_iter)
-                         routability_driven_revert_count,
-                         timing_driven_count);
- 
-+    const int routability_passes = routability_driven_revert_count;
-     runRoutability(nesterov_iter,
-                    timing_driven_count,
-                    routability_driven_dir,
-@@ -1664,6 +1710,10 @@ PlaceResult NesterovPlace::doNesterovPlace(int start_iter)
+@@ -1361,6 +1404,8 @@ PlaceResult NesterovPlace::doNesterovPlace(int start_iter)
        stop = PlaceStop::kConverged;
        break;
      }
 +
-+    restartMomentumOnRise(nesterov_iter,
-+                          routability_driven_revert_count != routability_passes,
-+                          curA);
++    restartMomentumOnRise(nesterov_iter, curA);
    }
  
    // Unlike a divergence, running out of iterations says nothing about the
 diff --git a/openroad/gpl/src/nesterovPlace.h b/openroad/gpl/src/nesterovPlace.h
-index 9dcaa188da..b63719fe25 100644
+index aca385182c..6d9376b2f8 100644
 --- a/openroad/gpl/src/nesterovPlace.h
 +++ b/openroad/gpl/src/nesterovPlace.h
 @@ -108,6 +108,7 @@ class NesterovPlace
+ 
   private:
    friend class TimingRepairIntegrationTest;
-   friend class RoutabilityMinimumTest;
 +  friend class EndOfDescentTest;
  
    void updateIterGraphics(int iter,
                            const std::string& reports_dir,
-@@ -126,6 +127,13 @@ class NesterovPlace
+@@ -125,6 +126,12 @@ class NesterovPlace
    // Re-evaluate every GCell's current gradient at curSLP, so that the next
    // step length estimate compares gradients of the same objective.
    void refreshCurGradients();
 +  // Restarts the momentum on an iteration whose HPWL rose by more than the
 +  // density penalty controller's reference (phiCoef below 1), once the
 +  // overflow is at or below kRestartOnRiseOverflow, unless a timing-driven
-+  // repair is restarting it or a routability pass ran on the iteration.
-+  void restartMomentumOnRise(int iter,
-+                             bool after_routability_pass,
-+                             float& curA);
++  // repair is restarting it. An iteration with a routability step ends
++  // before it is called.
++  void restartMomentumOnRise(int iter, float& curA);
    enum class DivergeAction
    {
      kNone,
-@@ -284,6 +292,20 @@ class NesterovPlace
+@@ -256,6 +263,18 @@ class NesterovPlace
    // trajectory into the changed objective and diverge the placement.
    bool reset_nesterov_momentum_ = false;
  
@@ -280,21 +263,19 @@ index 9dcaa188da..b63719fe25 100644
 +  // (restartMomentumOnRise()). Above it the cells are spreading, the HPWL
 +  // rises because they spread, and the controller easing the penalty is the
 +  // whole response. 0.2 is where checkDivergence() starts to read a rising
-+  // HPWL as a divergence (GPL-0323). It is below the routability check
-+  // overflow (0.3 by default), so a descent between routability passes gets
-+  // there only while a pass waits for its cells to settle (GPL-0099); a
-+  // restart then usually ends the wait on the next iteration (GPL-0103), as
-+  // a non-virtual repair's restart does. A constant, not the lowest
-+  // timing-driven overflow (timingNetWeightOverflows): the repairs are not
-+  // what makes the motion run away, and a list of overflows a user sets
-+  // should not move it.
++  // HPWL as a divergence (GPL-0323). Routability's inflation steps run
++  // below it (-routability_inflation_overflow, 0.18 down to 0.105 by
++  // default), and an iteration with a step does not restart. A constant,
++  // not the lowest timing-driven overflow (timingNetWeightOverflows): the
++  // repairs are not what makes the motion run away, and a list of overflows
++  // a user sets should not move it.
 +  static constexpr float kRestartOnRiseOverflow = 0.2f;
 +
    std::string divergeMsg_;
    int divergeCode_ = 0;
  
 diff --git a/openroad/gpl/test/end_of_descent_test.cpp b/openroad/gpl/test/end_of_descent_test.cpp
-index b75e983e66..22c85282db 100644
+index ecccaa9cbd..d5c29b7621 100644
 --- a/openroad/gpl/test/end_of_descent_test.cpp
 +++ b/openroad/gpl/test/end_of_descent_test.cpp
 @@ -4,7 +4,8 @@
@@ -307,7 +288,7 @@ index b75e983e66..22c85282db 100644
  //
  // Each iteration takes a gradient step from the look-ahead v_k to the
  // iterate u_(k+1), then extrapolates the look-ahead
-@@ -183,6 +184,75 @@ class EndOfDescentTest : public tst::Fixture
+@@ -193,6 +194,74 @@ class EndOfDescentTest : public tst::Fixture
      return apart;
    }
  
@@ -369,21 +350,20 @@ index b75e983e66..22c85282db 100644
 +  static bool restartsAt(Placer& placer,
 +                         const int iter,
 +                         const float overflow,
-+                         const float phi_coef,
-+                         const bool after_routability_pass = false)
++                         const float phi_coef)
 +  {
 +    NesterovPlace& np = *placer.np;
 +    np.average_overflow_ = overflow;
 +    placer.nb().phiCoef_ = phi_coef;
 +    float cur_a = 2.0f;
-+    np.restartMomentumOnRise(iter, after_routability_pass, cur_a);
++    np.restartMomentumOnRise(iter, cur_a);
 +    return cur_a == 1.0f;
 +  }
 +
    PlaceOptions options_;
    PlaceResult twin_result_;
  };
-@@ -247,4 +317,164 @@ TEST_F(EndOfDescentTest, TraceEndsOnTheIterate)
+@@ -257,4 +326,156 @@ TEST_F(EndOfDescentTest, TraceEndsOnTheIterate)
        << look_ahead_hpwl << ")";
  }
  
@@ -480,9 +460,9 @@ index b75e983e66..22c85282db 100644
 +// overflow, on an HPWL rise (phiCoef below 1), and not when something else
 +// owns the iteration. A non-virtual timing-driven repair on it restarts the
 +// momentum itself, and its GPL-0111 is the only restart and the only log
-+// line; a routability pass on it has reverted or inflated the placement
-+// the rise was measured on (routability_minimum_test runs that in a
-+// descent); and a region that has converged no longer moves.
++// line; and a region that has converged no longer moves. An iteration with
++// a routability inflation step ends before the restart decision in
++// doNesterovPlace(), so it never reaches it.
 +TEST_F(EndOfDescentTest, MomentumRestartsOnlyOnARiseNearTheEnd)
 +{
 +  const std::unique_ptr<Placer> placer = makePlacer(options_);
@@ -531,14 +511,6 @@ index b75e983e66..22c85282db 100644
 +  EXPECT_EQ(logger_.redirectStringEnd().find("GPL-0126"), std::string::npos);
 +
 +  startIteration(*placer);
-+  EXPECT_FALSE(restartsAt(*placer,
-+                          iter,
-+                          0.1f,
-+                          0.95f,
-+                          /* after_routability_pass = */ true))
-+      << "a routability pass has reverted or inflated the placement";
-+
-+  startIteration(*placer);
 +  setConverged(*placer);
 +  EXPECT_FALSE(restartsAt(*placer, iter, 0.1f, 0.95f))
 +      << "a converged region no longer moves: its phiCoef does not count";
@@ -548,117 +520,3 @@ index b75e983e66..22c85282db 100644
 +}
 +
  }  // namespace gpl
-diff --git a/openroad/gpl/test/routability_minimum_test.cpp b/openroad/gpl/test/routability_minimum_test.cpp
-index d59d5e2985..6f000d2ebf 100644
---- a/openroad/gpl/test/routability_minimum_test.cpp
-+++ b/openroad/gpl/test/routability_minimum_test.cpp
-@@ -7,6 +7,7 @@
- #include <cstdint>
- #include <map>
- #include <memory>
-+#include <sstream>
- #include <string>
- #include <string_view>
- #include <vector>
-@@ -24,6 +25,7 @@
- #include "openroad/gpl/src/point.h"
- #include "openroad/gpl/src/routeBase.h"
- #include "tst/IntegratedFixture.h"
-+#include "utl/Logger.h"
- 
- namespace gpl {
- 
-@@ -49,6 +51,9 @@ class RoutabilityMinimumTest : public tst::IntegratedFixture
-   // The look-ahead coordinates are this many sites right of the coordinates,
-   // so that a test can tell which of the two the cells are on.
-   static constexpr int kSlpShift = 1;
-+  // At or below it an HPWL rise restarts the momentum.
-+  static constexpr float kRestartOverflow
-+      = NesterovPlace::kRestartOnRiseOverflow;
- 
-   // A gcell's Nesterov state: its coordinates, its look-ahead (SLP)
-   // coordinates and the gradients the next step starts from.
-@@ -704,4 +709,80 @@ INSTANTIATE_TEST_SUITE_P(Endings,
-                          ::testing::Values(Ending::kNoImprovement,
-                                            Ending::kBudgetSpent));
- 
-+// A routability pass owns the iteration it runs on: it may revert the
-+// placement whose HPWL the iteration measured, or resize its cells, so the
-+// momentum restart on an HPWL rise (NesterovPlace::restartMomentumOnRise())
-+// stands aside there, and the next iteration measures its own rise. A whole
-+// routability-driven descent of gcd, from the core's center: the passes
-+// gated at the restart overflow, so that each runs where a rise restarts the
-+// momentum; RUDY reading the placements as congested, so that the phase
-+// runs several passes and reverts to the snapshot after each; a reference
-+// of 5,000 DBU, so that gcd's rises register (end_of_descent_test explains
-+// it); and a target density of 0.9 with an inflation budget of 9 %, which
-+// leave the inflated cells room to come back down to the gate. A descent
-+// that stalls above the routability check overflow does not end: those
-+// iterations do not count toward the iteration limit.
-+TEST_F(RoutabilityMinimumTest, MomentumRestartStandsAsideOnAPassIteration)
-+{
-+  options_.routabilityCheckOverflow = kRestartOverflow;
-+  options_.referenceHpwl = 5000;
-+  options_.density = 0.9f;
-+  options_.routabilityMaxInflationTotal = 0.09f;
-+  makePlacer();
-+  grt_.getRudy()->setWireWidth(2 * kWidth);
-+  // Each iteration's measurement opens with PreviousHPWL and reads PhiCoef,
-+  // the density penalty controller's reading of the HPWL change, and the
-+  // overflow; a pass (GPL-0040) and a restart (GPL-0126) come later in the
-+  // same iteration.
-+  logger_.setDebugLevel(utl::GPL, "updateNextIter", 1);
-+  logger_.redirectStringBegin();
-+  const PlaceResult result = np_->doNesterovPlace();
-+  const std::string log = logger_.redirectStringEnd();
-+  logger_.setDebugLevel(utl::GPL, "updateNextIter", 0);
-+  ASSERT_EQ(result.stop, PlaceStop::kConverged);
-+
-+  struct Iteration
-+  {
-+    float phi_coef = 1.0f;
-+    float overflow = 1.0f;
-+    bool pass = false;
-+    bool restart = false;
-+  };
-+  std::vector<Iteration> iterations;
-+  std::istringstream lines(log);
-+  for (std::string line; std::getline(lines, line);) {
-+    if (line.find("PreviousHPWL: ") != std::string::npos) {
-+      iterations.emplace_back();
-+    } else if (iterations.empty()) {
-+      continue;
-+    } else if (const size_t at = line.find("PhiCoef: ");
-+               at != std::string::npos) {
-+      iterations.back().phi_coef = std::stof(line.substr(at + 9));
-+    } else if (const size_t at = line.find("] Overflow: ");
-+               at != std::string::npos) {
-+      iterations.back().overflow = std::stof(line.substr(at + 12));
-+    } else if (line.find("GPL-0040]") != std::string::npos) {
-+      iterations.back().pass = true;
-+    } else if (line.find("GPL-0126]") != std::string::npos) {
-+      iterations.back().restart = true;
-+    }
-+  }
-+
-+  int rising_passes = 0;
-+  int restarts = 0;
-+  for (size_t i = 0; i < iterations.size(); ++i) {
-+    const Iteration& iteration = iterations[i];
-+    rising_passes += iteration.pass && iteration.phi_coef < 1.0f
-+                     && iteration.overflow <= kRestartOverflow;
-+    restarts += iteration.restart;
-+    EXPECT_FALSE(iteration.pass && iteration.restart)
-+        << "iteration " << i << ": a routability pass ran on it, and the "
-+        << "momentum must not be restarted there";
-+  }
-+  ASSERT_GT(rising_passes, 0)
-+      << "a pass must run on an iteration whose HPWL rose at or below the "
-+         "restart overflow, or the test says nothing about the pass";
-+  EXPECT_GT(restarts, 0) << "the restart must be live in this descent";
-+}
-+
- }  // namespace gpl
--- 
-2.53.0
-

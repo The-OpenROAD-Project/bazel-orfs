@@ -13,7 +13,8 @@ dissolve_probe.tcl counts what is there; this asserts what should be:
 - the core's flops are not dont_touch (CTS rewires their clock pins),
   some of its other cells and nets are;
 - every core cell has its supply pins on the supply nets, dont_touch
-  or not (global_connect skips dont_touch instances; ORFS patch 0124);
+  or not (regfile_dissolve.tcl connects them before marking the core
+  dont_touch, ORFS#4935);
 - the periphery, the address decode, is left unplaced for global
   placement, none of it FIRM.
 """

@@ -35,8 +35,9 @@ macro origin snapped to it, so the blocks' tracks are the parent's.
 When it also names the global router's gcell (gcell_um, asap7: 0.57 um),
 the lattice is the common multiple of both, so a block's gcells are the
 parent's: guides a block was routed with then fall on the top level's
-gcells and cover its pins (global_route -unguided_only, patch 0147),
-where an origin or edge between gcells would leave a pin a gcell away.
+gcells and cover its pins (global_route -start_incremental,
+OpenROAD#12488), where an origin or edge between gcells would leave a pin
+a gcell away.
 
 --emit DIR writes what the flows consume: per block <name>_pins.tcl (an
 IO_CONSTRAINTS script putting every signal pin on the planned side; with

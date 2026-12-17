@@ -31,18 +31,18 @@ Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
  3 files changed, 25 insertions(+)
 
 diff --git a/docs/user/FlowVariables.md b/docs/user/FlowVariables.md
-index a1c830d..16d83d0 100644
+index 3e334aed1..7c8f3bc3d 100644
 --- a/docs/user/FlowVariables.md
 +++ b/docs/user/FlowVariables.md
-@@ -133,6 +133,7 @@ configuration file.
+@@ -136,6 +136,7 @@ configuration file.
  | <a name="CTS_BUF_LIST"></a>CTS_BUF_LIST| List of cells used to construct the clock tree. Overrides buffer inference.| |
  | <a name="CTS_CLUSTER_DIAMETER"></a>CTS_CLUSTER_DIAMETER| Maximum diameter (in microns) of sink cluster.| |
  | <a name="CTS_CLUSTER_SIZE"></a>CTS_CLUSTER_SIZE| Maximum number of sinks per cluster.| |
 +| <a name="CTS_LATENCY_OFFSETS"></a>CTS_LATENCY_OFFSETS| Pairs of a hard block instance and an offset in the platform's time unit: CTS's latency balancer clocks the block that much later than balanced, earlier for a negative offset. Block-granular useful skew, or a parasitic drift between CTS and global route made up for.| |
  | <a name="CTS_LIB_NAME"></a>CTS_LIB_NAME| Name of the Liberty library to use in selecting the clock buffers.| |
  | <a name="CTS_USEFUL_SKEW"></a>CTS_USEFUL_SKEW| Enable useful skew during the CTS balancing phase.| 0|
- | <a name="DESIGN_NAME"></a>DESIGN_NAME| The name of the top-level module of the design.| |
-@@ -557,6 +558,7 @@ configuration file.
+ | <a name="DESIGN_NAME"></a>DESIGN_NAME| The name of the top-level module of the design. In the 3D flow, where there is no top-level module, the name of the design: it names the directories the flow writes to and the data set YAP simulates.| |
+@@ -591,6 +592,7 @@ configuration file.
  - [CTS_BUF_LIST](#CTS_BUF_LIST)
  - [CTS_CLUSTER_DIAMETER](#CTS_CLUSTER_DIAMETER)
  - [CTS_CLUSTER_SIZE](#CTS_CLUSTER_SIZE)
@@ -51,7 +51,7 @@ index a1c830d..16d83d0 100644
  - [CTS_USEFUL_SKEW](#CTS_USEFUL_SKEW)
  - [DETAILED_METRICS](#DETAILED_METRICS)
 diff --git a/flow/scripts/cts.tcl b/flow/scripts/cts.tcl
-index 1e6fb55..b626dc6 100644
+index 1e6fb5561..b626dc616 100644
 --- a/flow/scripts/cts.tcl
 +++ b/flow/scripts/cts.tcl
 @@ -27,6 +27,20 @@ if { $::env(CTS_ARGS) ne "" } {
@@ -76,10 +76,10 @@ index 1e6fb55..b626dc6 100644
  
  if { $::env(DETAILED_METRICS) } {
 diff --git a/flow/scripts/variables.yaml b/flow/scripts/variables.yaml
-index 3bf4dff..64e2825 100644
+index 7a3df9373..8fd3ac16c 100644
 --- a/flow/scripts/variables.yaml
 +++ b/flow/scripts/variables.yaml
-@@ -1474,6 +1474,15 @@ CTS_CLUSTER_SIZE:
+@@ -1513,6 +1513,15 @@ CTS_CLUSTER_SIZE:
      - cts
    tunable: 1
    type: int
@@ -95,5 +95,3 @@ index 3bf4dff..64e2825 100644
  CTS_LIB_NAME:
    description: |
      Name of the Liberty library to use in selecting the clock buffers.
--- 
-2.53.0

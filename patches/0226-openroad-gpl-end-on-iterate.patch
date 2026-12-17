@@ -30,11 +30,10 @@ NesterovBase::settleOnIterate() measures the iterate's overflow, and
 convergence is judged by that. When it is at the target, the region
 moves onto its iterate: the look-ahead is set to it, and the bins, pins,
 overflow and HPWL are the iterate's. The run converges there, so the
-placement written, the final table row, the trace's last entry and
-routability's pass at the target overflow (GPL-0124) all describe the
-iterate. No step is taken from a settled region, so its gradients are
-left as they were: it converges in that iteration, unless a revert later
-in it (routability, divergence) replaces its state with a snapshot's.
+placement written, the final table row and the trace's last entry all
+describe the iterate. No step is taken from a settled region, so its
+gradients are left as they were: it converges in that iteration, unless
+a divergence revert later in it replaces its state with a snapshot's.
 
 Until the region settles, the unscaled overflow is the iterate's while
 the bins, the scaled overflow and the HPWL stay the look-ahead's, which
@@ -86,38 +85,41 @@ Tests:
   iterate's. Without this change the placement sits 569 DBU from the
   iterate and within 1 DBU of the look-ahead, and the last row reads
   the look-ahead's 5,193,967 DBU instead of the iterate's 5,190,358.
-- routability_minimum_test FirstPassAtTargetIsTheIterate: a region that
-  settles on its iterate at the target, with a settle wait open, runs
-  pass 1 there (GPL-0124); a phase whose minimum is that pass ends on it
-  (GPL-0125) with the density on the iterate and converges. With the
-  look-ahead left where it was when the region settles, the phase ends
-  with 317 gcells' density on the look-ahead.
 
-Carried in bazel-orfs, not upstreamed; retires with the //:bump onto an
-OpenROAD that has it.
+Rebased onto OpenROAD's new routability (#12684, no more reverts): the
+routability pass at the target overflow and the phase's minimum are
+gone, and with them routability_minimum_test's
+FirstPassAtTargetIsTheIterate. Convergence held for a pending
+routability step reads the iterate's overflow, as convergence does.
+end_of_descent_test gives its placer a RouteBase, which the descent
+now reads on every iteration, with no global router: routability is
+off.
+
+Carried in bazel-orfs; upstream pull request OpenROAD#12491. Retires
+with the //:bump onto an OpenROAD that has it.
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
 ---
- openroad/gpl/src/nesterovBase.cpp             |  45 ++++
- openroad/gpl/src/nesterovBase.h               |  25 ++
- openroad/gpl/src/nesterovPlace.cpp            |   1 +
- openroad/gpl/test/BUILD                       |  21 ++
- openroad/gpl/test/end_of_descent_test.cpp     | 250 ++++++++++++++++++
- .../gpl/test/routability_minimum_test.cpp     | 123 +++++++++
- 6 files changed, 465 insertions(+)
+ openroad/gpl/src/nesterovBase.cpp         |  45 ++++
+ openroad/gpl/src/nesterovBase.h           |  26 +++
+ openroad/gpl/src/nesterovPlace.cpp        |   1 +
+ openroad/gpl/test/BUILD                   |  21 ++
+ openroad/gpl/test/end_of_descent_test.cpp | 260 ++++++++++++++++++++++
+ 5 files changed, 353 insertions(+)
+ create mode 100644 openroad/gpl/test/end_of_descent_test.cpp
 
 diff --git a/openroad/gpl/src/nesterovBase.cpp b/openroad/gpl/src/nesterovBase.cpp
-index d0f7dd80fa..17c22e84ed 100644
+index bf598065a0..eb03beebae 100644
 --- a/openroad/gpl/src/nesterovBase.cpp
 +++ b/openroad/gpl/src/nesterovBase.cpp
-@@ -4174,6 +4174,51 @@ bool NesterovBase::isConvergenceDue() const
-              && sum_overflow_ <= npVars_->targetOverflow);
+@@ -4074,6 +4074,51 @@ void NesterovBase::saveSnapshot()
+   }
  }
  
 +void NesterovBase::settleOnIterate(const int iter)
 +{
-+  if (isConverged_ || is_overflow_stale_
++  if (isConverged_
 +      || sum_overflow_ > kIterateWindow * npVars_->targetOverflow) {
 +    return;
 +  }
@@ -141,7 +143,7 @@ index d0f7dd80fa..17c22e84ed 100644
 +
 +  // The gradients stay the ones evaluated at the look-ahead: no step is
 +  // taken from here. The region is at the target and converges in this
-+  // iteration, unless a revert later in it (routability, divergence)
++  // iteration, unless a divergence revert later in it
 +  // replaces its state with a snapshot's.
 +  curSLPCoordi_ = curCoordi_;
 +  sum_overflow_binormal_ = getOverflowAreaBinormal() / denominator;
@@ -160,17 +162,17 @@ index d0f7dd80fa..17c22e84ed 100644
 +#endif
 +}
 +
- bool NesterovBase::checkConvergence(int gpl_iter_count,
-                                     int routability_gpl_iter_count,
-                                     RouteBase* rb)
+ bool NesterovBase::checkConvergence(int gpl_iter_count, RouteBase* rb)
+ {
+   if (isConverged_) {
 diff --git a/openroad/gpl/src/nesterovBase.h b/openroad/gpl/src/nesterovBase.h
-index 2688e5cc32..eb9fd39173 100644
+index 3d3ddb6b16..b1fadb002d 100644
 --- a/openroad/gpl/src/nesterovBase.h
 +++ b/openroad/gpl/src/nesterovBase.h
-@@ -1350,6 +1350,27 @@ class NesterovBase
-                         RouteBase* rb);
-   // True when checkConvergence() would return true; no side effects.
-   bool isConvergenceDue() const;
+@@ -1329,6 +1329,27 @@ class NesterovBase
+   float getStoredGradDistance() const { return gradDistance_; }
+ 
+   bool checkConvergence(int gpl_iter_count, RouteBase* rb);
 +  // The loop measures a placement on its look-ahead coordinates (curSLP),
 +  // where the gradient is evaluated, one momentum step past Nesterov's
 +  // iterate (curCoordi_). Once the look-ahead is within kIterateWindow of
@@ -182,10 +184,10 @@ index 2688e5cc32..eb9fd39173 100644
 +  // the scaled overflow, the HPWL and minSumOverflow_ stay the look-ahead's,
 +  // which the next step and the penalty schedule are computed from.
 +  // Whatever compares the overflow with the target (convergence, the
-+  // routability wait that convergence ends, GPL-0124, the trace) must read
-+  // the iterate's, so that it reads at the target only once the region sits
-+  // on it. The divergence checks and snapshot, the incremental penalty guard
-+  // and the routability gates read it next to the look-ahead's HPWL; the two
++  // routability step that convergence waits for, the trace) must read the
++  // iterate's, so that it reads at the target only once the region sits on
++  // it. The divergence checks and snapshot and the routability gates read
++  // it next to the look-ahead's HPWL; the two
 +  // overflows differ by one momentum step (0.0014 median at the stop on
 +  // synthetic designs, 0.008 in a runaway). The table row printed every 10
 +  // iterations is printed before this, so it shows the look-ahead's
@@ -195,29 +197,30 @@ index 2688e5cc32..eb9fd39173 100644
    void resetConverged() { isConverged_ = false; }
  
    bool checkDivergence();
-@@ -1452,6 +1473,7 @@ class NesterovBase
+@@ -1418,6 +1439,7 @@ class NesterovBase
+ 
   private:
    friend class TimingRepairIntegrationTest;
-   friend class RoutabilityMinimumTest;
 +  friend class EndOfDescentTest;
  
    NesterovBaseVars nbVars_;
    std::shared_ptr<PlacerBase> pb_;
-@@ -1573,6 +1595,9 @@ class NesterovBase
-   // carries no bin size, no DBU constant, and no dependence on the penalty
-   // schedule's rate.
-   static constexpr float kSettleFraction = 0.6f;
+@@ -1501,6 +1523,10 @@ class NesterovBase
+   float coordiDistance_ = 0;
+   float gradDistance_ = 0;
+ 
 +  // How far above the target overflow the look-ahead may be for the
 +  // iterate's overflow to be measured: the two differ by one momentum step.
 +  static constexpr float kIterateWindow = 1.25f;
- 
++
    // Nesterov loop data for each region, using parallel vectors
    // SLP is Step Length Prediction.
+   std::vector<FloatPoint> curSLPCoordi_;
 diff --git a/openroad/gpl/src/nesterovPlace.cpp b/openroad/gpl/src/nesterovPlace.cpp
-index 3fc8f5befc..a072be26f3 100644
+index c803fed051..0cf77c6e11 100644
 --- a/openroad/gpl/src/nesterovPlace.cpp
 +++ b/openroad/gpl/src/nesterovPlace.cpp
-@@ -1766,6 +1766,7 @@ void NesterovPlace::updateNextIter(int iter)
+@@ -1463,6 +1463,7 @@ void NesterovPlace::updateNextIter(int iter)
    for (auto& nb : nbVec_) {
      const bool updates = !nb->isConverged();
      nb->updateNextIter(iter);
@@ -226,10 +229,10 @@ index 3fc8f5befc..a072be26f3 100644
        updated_hpwl = nb->getIterHpwl();
      }
 diff --git a/openroad/gpl/test/BUILD b/openroad/gpl/test/BUILD
-index 3e4dd94f58..085efc87cb 100644
+index 29315d6fb4..1d94e858bc 100644
 --- a/openroad/gpl/test/BUILD
 +++ b/openroad/gpl/test/BUILD
-@@ -406,6 +406,27 @@ cc_test(
+@@ -435,6 +435,27 @@ cc_test(
      ],
  )
  
@@ -259,10 +262,10 @@ index 3e4dd94f58..085efc87cb 100644
      srcs = ["overflow_test.cpp"],
 diff --git a/openroad/gpl/test/end_of_descent_test.cpp b/openroad/gpl/test/end_of_descent_test.cpp
 new file mode 100644
-index 0000000000..b75e983e66
+index 0000000000..ecccaa9cbd
 --- /dev/null
 +++ b/openroad/gpl/test/end_of_descent_test.cpp
-@@ -0,0 +1,250 @@
+@@ -0,0 +1,260 @@
 +// SPDX-License-Identifier: BSD-3-Clause
 +// Copyright (c) 2026, The OpenROAD Authors
 +
@@ -297,6 +300,7 @@ index 0000000000..b75e983e66
 +#include "openroad/gpl/src/nesterovBase.h"
 +#include "openroad/gpl/src/nesterovPlace.h"
 +#include "openroad/gpl/src/placerBase.h"
++#include "openroad/gpl/src/routeBase.h"
 +#include "openroad/gpl/src/point.h"
 +#include "tst/fixture.h"
 +#include "utl/deleter.h"
@@ -317,6 +321,9 @@ index 0000000000..b75e983e66
 +    std::shared_ptr<NesterovBaseCommon> nbc;
 +    std::vector<std::shared_ptr<PlacerBase>> pb_vec;
 +    std::vector<std::shared_ptr<NesterovBase>> nb_vec;
++    // Global placement always has one; with routability off nothing reaches
++    // its global router, so it has none.
++    std::shared_ptr<RouteBase> rb;
 +    std::unique_ptr<NesterovPlace> np;
 +
 +    NesterovBase& nb() const { return *nb_vec.front(); }
@@ -366,6 +373,12 @@ index 0000000000..b75e983e66
 +        nb_vars, placer->pbc, &logger_, /* num_threads = */ 1, Clusters{});
 +    placer->nb_vec.push_back(std::make_shared<NesterovBase>(
 +        nb_vars, placer->pb_vec[0], placer->nbc, &logger_));
++    placer->rb = std::make_shared<RouteBase>(RouteBaseVars(options),
++                                             placer->db.get(),
++                                             /* grouter = */ nullptr,
++                                             placer->nbc,
++                                             placer->nb_vec,
++                                             &logger_);
 +    const NesterovPlaceVars np_vars(options, placer->nbc->getHpwl());
 +    placer->np
 +        = std::make_unique<NesterovPlace>(np_vars,
@@ -373,7 +386,7 @@ index 0000000000..b75e983e66
 +                                          placer->nbc,
 +                                          placer->pb_vec,
 +                                          placer->nb_vec,
-+                                          /* rb = */ nullptr,
++                                          placer->rb,
 +                                          /* tb = */ nullptr,
 +                                          /* cb = */ nullptr,
 +                                          /* pwb = */ nullptr,
@@ -513,161 +526,3 @@ index 0000000000..b75e983e66
 +}
 +
 +}  // namespace gpl
-diff --git a/openroad/gpl/test/routability_minimum_test.cpp b/openroad/gpl/test/routability_minimum_test.cpp
-index 069811d771..d59d5e2985 100644
---- a/openroad/gpl/test/routability_minimum_test.cpp
-+++ b/openroad/gpl/test/routability_minimum_test.cpp
-@@ -167,6 +167,43 @@ class RoutabilityMinimumTest : public tst::IntegratedFixture
-     region.updateDensityFieldBin();
-   }
- 
-+  // Every gcell, standard cells and fillers, on a uniform grid over the core,
-+  // where the density is about the target everywhere and the overflow low.
-+  // The look-ahead and the rest of the Nesterov state as placeCells(0) sets
-+  // them.
-+  void spreadCells()
-+  {
-+    NesterovBase& region = nb();
-+    const odb::Rect core = block_->getCoreArea();
-+    std::vector<size_t> placed;
-+    for (size_t i = 0; i < region.nb_gcells_.size(); ++i) {
-+      if (region.nb_gcells_[i]->isStdInstance()
-+          || region.nb_gcells_[i]->isFiller()) {
-+        placed.push_back(i);
-+      }
-+    }
-+    const int columns = static_cast<int>(std::ceil(
-+        std::sqrt(placed.size() * static_cast<double>(core.dx()) / core.dy())));
-+    const int rows = static_cast<int>((placed.size() + columns - 1) / columns);
-+    const float value = 10.0f;
-+    for (size_t k = 0; k < placed.size(); ++k) {
-+      const size_t i = placed[k];
-+      const FloatPoint coordi(
-+          core.xMin() + (k % columns + 0.5f) * core.dx() / columns,
-+          core.yMin() + (k / columns + 0.5f) * core.dy() / rows);
-+      region.curCoordi_[i] = coordi;
-+      region.curSLPCoordi_[i]
-+          = FloatPoint(coordi.x + kSlpShift * kSiteWidth, coordi.y);
-+      region.curSLPSumGrads_[i] = FloatPoint(value, 2 * value);
-+      region.prevSLPSumGrads_[i] = FloatPoint(3 * value, 4 * value);
-+    }
-+    region.densityPenalty_ = 1e-4f * value;
-+    region.stepLength_ = 0.5f * value;
-+    region.prev_hpwl_ = 1000000 * static_cast<int64_t>(value);
-+    region.updateGCellDensityCenterLocation(region.curSLPCoordi_);
-+    region.updateDensityFieldBin();
-+  }
-+
-   // What the iteration's updateNextIter() measures, set by hand: the overflow
-   // of the placement as it now is.
-   void measure(const float overflow)
-@@ -181,6 +218,24 @@ class RoutabilityMinimumTest : public tst::IntegratedFixture
-     np_->overflow_update_is_stale_ = false;
-   }
- 
-+  // What the iteration's updateNextIter() measures near the target overflow:
-+  // the look-ahead's overflow, set by hand, then the iterate's, which
-+  // NesterovBase::settleOnIterate() measures on the cells, and the average
-+  // NesterovPlace::updateNextIter() takes from the regions after it.
-+  void measureNearTarget(const float look_ahead_overflow)
-+  {
-+    measure(look_ahead_overflow);
-+    float sum = 0;
-+    float sum_unscaled = 0;
-+    for (const auto& region : nb_vec_) {
-+      region->settleOnIterate(iter_);
-+      sum += region->getSumOverflowBinormal();
-+      sum_unscaled += region->getSumOverflow();
-+    }
-+    np_->average_overflow_binormal_ = sum / nb_vec_.size();
-+    np_->average_overflow_ = sum_unscaled / nb_vec_.size();
-+  }
-+
-   // Cells moving at the given fraction of their peak displacement.
-   void setDisplacementRatio(const float ratio)
-   {
-@@ -267,6 +322,15 @@ class RoutabilityMinimumTest : public tst::IntegratedFixture
-     });
-   }
- 
-+  // Where the density would see each gcell on its iterate.
-+  std::map<std::string, odb::Point> iterateCenters() const
-+  {
-+    return perGCell<odb::Point>([this](const size_t i) {
-+      const FloatPoint& coordi = nb().curCoordi_[i];
-+      return odb::Point(static_cast<int>(coordi.x), static_cast<int>(coordi.y));
-+    });
-+  }
-+
-   std::map<std::string, CellState> cellStates() const
-   {
-     return perGCell<CellState>([this](const size_t i) {
-@@ -449,6 +513,65 @@ TEST_F(RoutabilityMinimumTest, FirstPassMinimumAtTargetEndsOnItsPlacement)
-   EXPECT_FLOAT_EQ(rb_->getRudyAverage(), first_pass_rc);
- }
- 
-+// Near the target overflow an iteration measures Nesterov's iterate, and at
-+// the target the region moves onto it (NesterovBase::settleOnIterate()). A
-+// settle wait still open there ends by convergence (GPL-0124); pass 1, the
-+// snapshot of it and the end of a phase whose minimum is that pass
-+// (GPL-0125) are all of the iterate, and the placement converges on it.
-+TEST_F(RoutabilityMinimumTest, FirstPassAtTargetIsTheIterate)
-+{
-+  // A target the iterate below reaches: on a uniform grid the overflow is
-+  // about 0.12, from the bins' sampling of the cells' sizes.
-+  options_.overflow = 0.2f;
-+  makePlacer();
-+  float current_a = 1.0f;
-+  ASSERT_NO_FATAL_FAILURE(saveRoutabilitySnapshot(current_a));
-+
-+  // The iterate spread over the core and the look-ahead a site right of it,
-+  // with the density on the look-ahead, which reads within the window above
-+  // the target.
-+  spreadCells();
-+  const auto iterate_centers = iterateCenters();
-+  ASSERT_NE(countDiffering(centers(), iterate_centers), 0)
-+      << "the density must start on the look-ahead";
-+  measureNearTarget(1.2f * options_.overflow);
-+  ASSERT_LE(nb().getSumOverflow(), options_.overflow)
-+      << "the iterate must be at the target for the region to settle on it";
-+  ASSERT_EQ(countDiffering(centers(), iterate_centers), 0)
-+      << "the region must settle on its iterate";
-+  const auto first_pass_cells = cellStates();
-+  const RegionState first_pass_region = regionState();
-+  const int64_t first_pass_hpwl = nb().getIterHpwl();
-+  ASSERT_EQ(first_pass_hpwl, nbc_->getHpwl());
-+  const float first_pass_overflow = nb().getSumOverflow();
-+
-+  // The cells still moving: the wait that opens ends by convergence, and
-+  // pass 1 runs on the iterate.
-+  setDisplacementRatio(1.0f);
-+  logger_.teeStringBegin();
-+  ASSERT_FALSE(runIteration(kWidth, current_a));
-+  ASSERT_EQ(passes_, 1);
-+  ASSERT_TRUE(rb_->isMinRc());
-+  ASSERT_TRUE(routabilityNeeded());
-+
-+  const bool converged = runPassesWithoutImprovement(current_a);
-+  const std::string log = logger_.teeStringEnd();
-+  ASSERT_FALSE(routabilityNeeded());
-+  ASSERT_NE(log.find("GPL-0124"), std::string::npos);
-+  ASSERT_NE(log.find("GPL-0054"), std::string::npos);
-+  EXPECT_NE(log.find("GPL-0125"), std::string::npos);
-+
-+  EXPECT_EQ(countDiffering(centers(), iterate_centers), 0)
-+      << "the phase must end with the density on the iterate pass 1 measured";
-+  expectNesterovState(first_pass_cells, first_pass_region);
-+  EXPECT_EQ(countDiffering(withoutFillers(cellStates()),
-+                           withoutFillers(first_pass_cells)),
-+            0);
-+  EXPECT_FLOAT_EQ(nb().getSumOverflow(), first_pass_overflow);
-+  EXPECT_EQ(nb().getIterHpwl(), first_pass_hpwl);
-+  EXPECT_TRUE(converged) << "the iterate pass 1 measured must converge";
-+}
-+
- // Above the target overflow, a phase whose minimum is its first pass goes on
- // from that pass's placement, with the overflow measured there and the
- // Nesterov state the loop had there, not from the routability snapshot.
--- 
-2.53.0
-

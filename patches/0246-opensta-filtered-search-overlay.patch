@@ -89,12 +89,20 @@ Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
  test/write_timing_model10.tcl |   9 +
  test/write_timing_model10.v   |   6 +
  15 files changed, 711 insertions(+), 71 deletions(-)
+ create mode 100644 test/write_timing_model10.ok
+ create mode 100644 test/write_timing_model10.tcl
+ create mode 100644 test/write_timing_model10.v
 
 diff --git a/openroad/sta/graph/Graph.cc b/openroad/sta/graph/Graph.cc
 index 235d4348..4d61c264 100644
 --- a/openroad/sta/graph/Graph.cc
 +++ b/openroad/sta/graph/Graph.cc
-@@ -1113,6 +1113,8 @@ Vertex::init(Pin *pin,
+@@ -1108,16 +1108,18 @@ Vertex::init(Pin *pin,
+              bool is_reg_clk)
+ {
+   pin_ = pin;
+   in_edges_ = edge_id_null;
+   out_edges_ = edge_id_null;
    slews_ = nullptr;
    paths_ = nullptr;
    tag_group_index_ = tag_group_index_max;
@@ -103,7 +111,17 @@ index 235d4348..4d61c264 100644
    is_bidirect_drvr_ = is_bidirect_drvr;
    is_reg_clk_ = is_reg_clk;
    slew_annotated_ = false;
-@@ -1141,6 +1143,8 @@ Vertex::clear()
+   has_noise_slew_annotation_ = false;
+   has_checks_ = false;
+   is_check_clk_ = false;
+   has_downstream_clk_pin_ = false;
+   visited1_ = false;
+@@ -1136,16 +1138,18 @@ Vertex::~Vertex()
+ 
+ void
+ Vertex::clear()
+ {
+   delete [] slews_;
    slews_ = nullptr;
    delete [] paths_;
    paths_ = nullptr;
@@ -112,7 +130,17 @@ index 235d4348..4d61c264 100644
  }
  
  void
-@@ -1288,6 +1292,29 @@ Vertex::deletePaths()
+ Vertex::setObjectIdx(ObjectIdx idx)
+ {
+   object_idx_ = idx;
+ }
+ 
+@@ -1283,16 +1287,39 @@ Vertex::setPaths(Path *paths)
+ void
+ Vertex::deletePaths()
+ {
+   delete [] paths_;
+   paths_ = nullptr;
    tag_group_index_ = tag_group_index_max;
  }
  
@@ -142,11 +170,21 @@ index 235d4348..4d61c264 100644
  bool
  Vertex::hasFanin() const
  {
+   return in_edges_ != edge_id_null;
+ }
+ 
+ bool
+ Vertex::hasFanout() const
 diff --git a/openroad/sta/include/sta/Graph.hh b/openroad/sta/include/sta/Graph.hh
 index 3266210e..a4eb0975 100644
 --- a/openroad/sta/include/sta/Graph.hh
 +++ b/openroad/sta/include/sta/Graph.hh
-@@ -89,6 +89,7 @@ public:
+@@ -84,16 +84,17 @@ public:
+                      const std::function<void(Vertex*)> &func) const;
+   // Driver vertex for bidirects.
+   Vertex *pinDrvrVertex(const Pin *pin) const;
+   // Load vertex for bidirects.
+   Vertex *pinLoadVertex(const Pin *pin) const;
    void deleteVertex(Vertex *vertex);
    bool hasFaninOne(Vertex *vertex) const;
    VertexId vertexCount() { return vertices_->size(); }
@@ -154,7 +192,17 @@ index 3266210e..a4eb0975 100644
  
    void visitFanouts(Vertex *vertex,
                      SearchPred *pred,
-@@ -273,6 +274,13 @@ public:
+                     const VertexFn &fn);
+   void visitFanins(Vertex *vertex,
+                    SearchPred *pred,
+                    const VertexFn &fn);
+   void visitFanoutEdges(Vertex *vertex,
+@@ -268,16 +269,23 @@ public:
+   [[nodiscard]] bool hasFanin() const;
+   [[nodiscard]] bool hasFanout() const;
+   Path *paths() const { return paths_; }
+   Path *makePaths(uint32_t count);
+   void setPaths(Path *paths);
    void deletePaths();
    TagGroupIndex tagGroupIndex() const;
    void setTagGroupIndex(TagGroupIndex tag_index);
@@ -168,7 +216,17 @@ index 3266210e..a4eb0975 100644
    // True when set_assigned_transition recorded a slew for this pin.
    bool slewAnnotated() const { return slew_annotated_; }
    void setSlewAnnotated(bool annotated);
-@@ -323,10 +331,12 @@ protected:
+   void removeSlewAnnotated();
+   bool hasNoiseSlewAnnotation() const { return has_noise_slew_annotation_; }
+   void setHasNoiseSlewAnnotation(bool annotated);
+   // Constant zero/one from simulation.
+   bool isConstant() const;
+@@ -318,20 +326,22 @@ protected:
+   Pin *pin_;
+   EdgeId in_edges_;             // Edges to this vertex.
+   EdgeId out_edges_;            // Edges from this vertex.
+ 
+   // Delay calc
    float *slews_;
    // Search
    Path *paths_;
@@ -181,11 +239,21 @@ index 3266210e..a4eb0975 100644
    uint32_t object_idx_;
    // Each bit corresponds to a different BFS queue.
    std::atomic<uint8_t> bfs_in_queue_; // 8
+ 
+   // Bidirect pins have two vertices.
+   // This flag distinguishes the driver and load vertices.
+   unsigned int is_bidirect_drvr_:1;
+   unsigned int is_reg_clk_:1;
 diff --git a/openroad/sta/include/sta/ObjectTable.hh b/openroad/sta/include/sta/ObjectTable.hh
 index b1568b93..f215f172 100644
 --- a/openroad/sta/include/sta/ObjectTable.hh
 +++ b/openroad/sta/include/sta/ObjectTable.hh
-@@ -57,6 +57,8 @@ public:
+@@ -52,16 +52,18 @@ class ObjectTable
+ public:
+   ~ObjectTable();
+   TYPE *make();
+   void destroy(TYPE *object);
+   TYPE *pointer(ObjectId id) const;
    TYPE &ref(ObjectId id) const;
    ObjectId objectId(const TYPE *object);
    size_t size() const { return size_; }
@@ -194,11 +262,21 @@ index b1568b93..f215f172 100644
    void clear();
  
    // Objects are allocated in blocks of 128.
+   static constexpr int idx_bits = 7;
+   static constexpr int block_object_count = (1 << idx_bits);
+   static constexpr int block_id_max = 1 << (object_id_bits - idx_bits);
+ 
+ private:
 diff --git a/openroad/sta/include/sta/Path.hh b/openroad/sta/include/sta/Path.hh
 index d04f9827..c7cdb432 100644
 --- a/openroad/sta/include/sta/Path.hh
 +++ b/openroad/sta/include/sta/Path.hh
-@@ -215,6 +215,8 @@ private:
+@@ -210,12 +210,14 @@ private:
+   const Search *search_;
+   const Scene *scene_;
+   const MinMax *min_max_;
+   const RiseFall *rf_;
+   bool filtered_;
    Path *paths_;
    size_t path_count_;
    size_t path_index_;
@@ -207,11 +285,17 @@ index d04f9827..c7cdb432 100644
    Path *next_;
  };
  
+ } // namespace sta
 diff --git a/openroad/sta/include/sta/Search.hh b/openroad/sta/include/sta/Search.hh
-index 9338b64e..3cb18e2f 100644
+index 3adfaefd..7718daf9 100644
 --- a/openroad/sta/include/sta/Search.hh
 +++ b/openroad/sta/include/sta/Search.hh
-@@ -272,6 +272,31 @@ public:
+@@ -270,16 +270,41 @@ public:
+                                         Path *from_path);
+   void seedClkArrivals(const Pin *pin,
+                        const Mode *mode,
+                        TagGroupBldr *tag_bldr);
+   void setVertexArrivals(Vertex *vertex,
                           TagGroupBldr *tag_bldr,
                           TagGroupSet *tag_group_cache = nullptr,
                           VertexSeq *filtered_arrivals = nullptr);
@@ -243,7 +327,17 @@ index 9338b64e..3cb18e2f 100644
    void insertFilteredArrivals(const VertexSeq &vertices);
    void tnsInvalid(Vertex *vertex);
    [[nodiscard]] bool arrivalsChanged(Vertex *vertex,
-@@ -608,6 +633,17 @@ protected:
+                                      TagGroupBldr *tag_bldr);
+   BfsFwdIterator *arrivalIterator() const { return arrival_iter_; }
+   BfsBkwdIterator *requiredIterator() const { return required_iter_; }
+   // Used by OpenROAD.
+   bool makeUnclkedPaths(Vertex *vertex,
+@@ -606,16 +631,27 @@ protected:
+ 
+   // Some arrivals exist.
+   bool arrivals_exist_{false};
+   // Arrivals at start points have been initialized.
+   bool arrivals_seeded_{false};
    // Vertices with invalid arrival times to update and search from.
    // OpenROAD fork: lazy-indexed invalid vertex queue.
    InvalidVertexQueue *invalid_arrivals_;
@@ -261,7 +355,17 @@ index 9338b64e..3cb18e2f 100644
    BfsFwdIterator *arrival_iter_;
    ArrivalVisitor *arrival_visitor_;
  
-@@ -761,6 +797,8 @@ protected:
+   // Some requireds exist.
+   bool requireds_exist_{false};
+   // Requireds have been seeded by searching arrivals to all endpoints.
+   bool requireds_seeded_{false};
+   // Vertices with invalid required times to update and search from.
+@@ -761,16 +797,18 @@ public:
+ 
+ protected:
+   // Return false to stop visiting.
+   virtual bool visitEdge(const Pin *from_pin,
+                          Vertex *from_vertex,
                           Edge *edge,
                           const Pin *to_pin,
                           Vertex *to_vertex);
@@ -270,7 +374,17 @@ index 9338b64e..3cb18e2f 100644
    // Return false to stop visiting.
    [[nodiscard]] bool visitArc(const Pin *from_pin,
                                Vertex *from_vertex,
-@@ -826,6 +864,13 @@ public:
+                               const RiseFall *from_rf,
+                               Path *from_path,
+                               Edge *edge,
+                               TimingArc *arc,
+                               const Pin *to_pin,
+@@ -826,27 +864,37 @@ public:
+                        Tag *to_tag,
+                        Arrival &to_arrival,
+                        const MinMax *min_max) override;
+   void setAlwaysToEndpoints(bool to_endpoints);
+   TagGroupBldr *tagBldr() const { return tag_bldr_; }
  
  protected:
    void init0();
@@ -284,7 +398,11 @@ index 9338b64e..3cb18e2f 100644
    void seedArrivals(Vertex *vertex);
    void pruneCrprArrivals();
    void constrainedRequiredsInvalid(Vertex *vertex,
-@@ -837,6 +882,9 @@ protected:
+                                    bool is_clk);
+   bool hasPendingLoopPaths(Edge *edge) const;
+ 
+   bool always_to_endpoints_{false};
+   bool always_save_prev_paths_{false};
    bool clks_only_{false};
    TagGroupBldr *tag_bldr_{nullptr};
    TagGroupBldr *tag_bldr_no_crpr_{nullptr};
@@ -294,11 +412,21 @@ index 9338b64e..3cb18e2f 100644
    // Tag groups this thread has found, so that it takes tag_group_lock_
    // only for a group it has not seen. Copies made for a parallel visit
    // have one; tag groups are not deleted while they live.
+   TagGroupSet *tag_group_cache_{nullptr};
+   // Vertices with a filter tag this thread set arrivals on, added to
+   // Search's filtered arrivals when the copy is deleted, after the visit.
+   VertexSeq *filtered_arrivals_{nullptr};
+   SearchPred *search_adj_{nullptr};
 diff --git a/openroad/sta/search/MakeTimingModel.cc b/openroad/sta/search/MakeTimingModel.cc
-index d104aaac..4d9ecb55 100644
+index 81297e09..3534c991 100644
 --- a/openroad/sta/search/MakeTimingModel.cc
 +++ b/openroad/sta/search/MakeTimingModel.cc
-@@ -1331,6 +1331,12 @@ MakeTimingModel::findTimingFromInputs()
+@@ -1326,42 +1326,45 @@ MakeTimingModel::findTimingFromInputs()
+     search_->arrivalsInvalid();
+     search_->findAllArrivals();
+   }
+   std::unordered_set<const Pin *> searched;
+   if (flat_ok)
      searched.insert(fallback_pins.begin(), fallback_pins.end());
    else
      searched.insert(input_pins.begin(), input_pins.end());
@@ -311,7 +439,12 @@ index d104aaac..4d9ecb55 100644
    for (const Pin *input_pin : input_pins) {
      if (searched.contains(input_pin))
        findTimingFromInput(input_pin);
-@@ -1343,6 +1349,7 @@ MakeTimingModel::findTimingFromInputs()
+     else {
+       auto margins_itr = margins.find(input_pin);
+       if (margins_itr != margins.end())
+         makeSetupHoldTimingArcs(input_pin, margins_itr->second);
+       else
+         makeSetupHoldTimingArcs(input_pin, ClockEdgeDelays());
        makeInputOutputTimingArcs(input_pin, output_delays[input_pin]);
      }
    }
@@ -319,7 +452,10 @@ index d104aaac..4d9ecb55 100644
  }
  
  void
-@@ -1353,10 +1360,6 @@ MakeTimingModel::findTimingFromInput(const Pin *input_pin)
+ MakeTimingModel::findTimingFromInput(const Pin *input_pin)
+ {
+   {
+     MakeEndTimingArcs end_visitor(sta_);
      OutputPinDelays output_delays;
      for (const RiseFall *input_rf : RiseFall::range()) {
        const RiseFallBoth *input_rf1 = input_rf->asRiseFallBoth();
@@ -330,7 +466,17 @@ index d104aaac..4d9ecb55 100644
        PinSet *from_pins = new PinSet(network_);
        from_pins->insert(input_pin);
        ExceptionFrom *from = sta_->makeExceptionFrom(from_pins, nullptr,
-@@ -1392,10 +1395,6 @@ MakeTimingModel::findTimingFromInput(const Pin *input_pin)
+                                                     nullptr, input_rf1, sdc_);
+       search_->findFilteredArrivals(from, nullptr, nullptr, false, false);
+ 
+       end_visitor.setInputRf(input_rf);
+       VertexSeq endpoints = search_->filteredEndpoints();
+@@ -1387,20 +1390,16 @@ MakeTimingModel::findTimingFromInput(const Pin *input_pin)
+           });
+         }
+         dispatch_queue_->finishTasks();
+         for (const MakeEndTimingArcs &visitor : end_visitors)
+           end_visitor.mergeMargins(visitor);
        }
        findOutputDelays(input_rf, endpoints, output_delays);
        search_->deleteFilteredArrivals();
@@ -341,11 +487,21 @@ index d104aaac..4d9ecb55 100644
      }
      makeSetupHoldTimingArcs(input_pin, end_visitor.margins());
      makeInputOutputTimingArcs(input_pin, output_delays);
+   }
+ }
+ 
+ void
+ MakeTimingModel::findOutputDelays(const RiseFall *input_rf,
 diff --git a/openroad/sta/search/Path.cc b/openroad/sta/search/Path.cc
 index 45d93556..ded339ac 100644
 --- a/openroad/sta/search/Path.cc
 +++ b/openroad/sta/search/Path.cc
-@@ -292,7 +292,12 @@ Path::pathIndex(const StaState *sta) const
+@@ -287,17 +287,22 @@ Path::tagIndex(const StaState *) const
+   return tag_index_;
+ }
+ 
+ size_t
+ Path::pathIndex(const StaState *sta) const
  {
    Vertex *vertex = this->vertex(sta);
    Path *paths = vertex->paths();
@@ -359,7 +515,17 @@ index 45d93556..ded339ac 100644
  }
  
  const ClkInfo *
-@@ -532,6 +537,17 @@ Path::vertexPath(const Vertex *vertex,
+ Path::clkInfo(const StaState *sta) const
+ {
+   return tag(sta)->clkInfo();
+ }
+ 
+@@ -527,16 +532,27 @@ Path::vertexPath(const Vertex *vertex,
+     tag_group->pathIndex(tag, path_index, exists);
+     if (exists) {
+       Path *paths = vertex->paths();
+       Path &src_vpath = paths[path_index];
+       if (!src_vpath.isNull())
          return &src_vpath;
      }
    }
@@ -377,7 +543,17 @@ index 45d93556..ded339ac 100644
    return nullptr;
  }
  
-@@ -723,13 +739,20 @@ VertexPathIterator::VertexPathIterator(Vertex *vertex,
+ int
+ Path::cmpPinTrClk(const Path *path1,
+                   const Path *path2,
+                   const StaState *sta)
+ {
+@@ -718,72 +734,103 @@ VertexPathIterator::VertexPathIterator(Vertex *vertex,
+   search_(sta->search()),
+   scene_(nullptr),
+   min_max_(nullptr),
+   rf_(nullptr),
+   filtered_(false),
    paths_(vertex->paths()),
    path_count_(0),
    path_index_(0),
@@ -400,7 +576,15 @@ index 45d93556..ded339ac 100644
  }
  
  VertexPathIterator::VertexPathIterator(Vertex *vertex,
-@@ -745,13 +768,20 @@ VertexPathIterator::VertexPathIterator(Vertex *vertex,
+                                        const Scene *scene,
+                                        const MinMax *min_max,
+                                        const RiseFall *rf,
+                                        const StaState *sta) :
+   search_(sta->search()),
+   scene_(scene),
+   min_max_(min_max),
+   rf_(rf),
+   filtered_(true),
    paths_(vertex->paths()),
    path_count_(0),
    path_index_(0),
@@ -423,7 +607,14 @@ index 45d93556..ded339ac 100644
  }
  
  VertexPathIterator::VertexPathIterator(Vertex *vertex,
-@@ -766,19 +796,36 @@ VertexPathIterator::VertexPathIterator(Vertex *vertex,
+                                        const RiseFall *rf,
+                                        const MinMax *min_max,
+                                        const StaState *sta) :
+   search_(sta->search()),
+   scene_(nullptr),
+   min_max_(min_max),
+   rf_(rf),
+   filtered_(true),
    paths_(vertex->paths()),
    path_count_(0),
    path_index_(0),
@@ -463,11 +654,21 @@ index 45d93556..ded339ac 100644
      Path *path = &paths_[path_index_++];
      if (filtered_) {
        const Tag *tag = path->tag(search_);
+       if ((scene_ == nullptr || path->scene(search_) == scene_)
+           && (rf_ == nullptr || tag->rfIndex() == rf_->index())
+           && (min_max_ == nullptr || path->minMax(search_) == min_max_)) {
+         next_ = path;
+         return;
 diff --git a/openroad/sta/search/PathEnum.cc b/openroad/sta/search/PathEnum.cc
-index 6959973c..12fea284 100644
+index f222c4ba..1b942dc8 100644
 --- a/openroad/sta/search/PathEnum.cc
 +++ b/openroad/sta/search/PathEnum.cc
-@@ -420,8 +420,7 @@ PathEnumFaninVisitor::visitEdge(const Pin *from_pin,
+@@ -510,18 +510,17 @@ bool
+ PathEnumFaninVisitor::visitEdge(const Pin *from_pin,
+                                 Vertex *from_vertex,
+                                 Edge *edge,
+                                 const Pin *to_pin,
+                                 Vertex *to_vertex)
  {
    const bool debug_pe3 = debug_->check("path_enum", 3);
    if (!unique_pins_ || from_vertex != prev_vertex_ || debug_pe3) {
@@ -477,11 +678,21 @@ index 6959973c..12fea284 100644
        TimingArcSet *arc_set = edge->timingArcSet();
        VertexPathIterator from_iter(from_vertex, scene_, min_max_, nullptr, search_);
        while (from_iter.hasNext()) {
+         Path *from_path = from_iter.next();
+         const Mode *mode = from_path->mode(this);
+         const Sdc *sdc = mode->sdc();
+         if (pred_->searchFrom(from_vertex, mode)
+             && pred_->searchThru(edge, mode)
 diff --git a/openroad/sta/search/Search.cc b/openroad/sta/search/Search.cc
-index 779a20f4..9c9405ab 100644
+index e65cc15b..ea845a45 100644
 --- a/openroad/sta/search/Search.cc
 +++ b/openroad/sta/search/Search.cc
-@@ -83,6 +83,7 @@
+@@ -78,16 +78,17 @@
+ #include "TimingRole.hh"
+ #include "Variables.hh"
+ #include "VertexVisitor.hh"
+ #include "VisitPathEnds.hh"
+ #include "WorstSlack.hh"
  
  namespace sta {
  
@@ -489,7 +700,17 @@ index 779a20f4..9c9405ab 100644
  ////////////////////////////////////////////////////////////////
  
  EvalPred::EvalPred(const StaState *sta) :
-@@ -455,6 +456,67 @@ Search::deletePaths(Vertex *vertex)
+   SearchPred0(sta)
+ {
+ }
+ 
+ void
+@@ -452,16 +453,77 @@ Search::deletePaths(Vertex *vertex)
+ {
+   debugPrint(debug_, "search", 4, "delete paths {}",
+              vertex->to_string(this));
+   TagGroup *tag_group = tagGroup(vertex);
+   if (tag_group) {
      vertex->deletePaths();
      tag_group->decrRefCount();
    }
@@ -557,7 +778,17 @@ index 779a20f4..9c9405ab 100644
  }
  
  ////////////////////////////////////////////////////////////////
-@@ -549,25 +611,28 @@ Search::deleteFilteredArrivals()
+ 
+ // from/thrus/to are owned and deleted by Search.
+ // Returned sequence is owned by the caller.
+ // PathEnds are owned by Search PathGroups and deleted on next call.
+ PathEndSeq
+@@ -546,35 +608,38 @@ Search::findFilteredArrivals(ExceptionFrom *from,
+ // exception state.
+ void
+ Search::deleteFilteredArrivals()
+ {
+   if (have_filter_) {
      ExceptionThruSeq *thrus = filter_thrus_;
      if ((filter_from_ && (filter_from_->pins() || filter_from_->instances()))
          || thrus) {
@@ -602,7 +833,17 @@ index 779a20f4..9c9405ab 100644
        filtered_arrivals_.clear();
        deleteFilterTagGroups();
        deleteFilterTags();
-@@ -646,6 +711,28 @@ Search::findFilteredArrivals(bool thru_latches)
+       deleteFilterClkInfos();
+     }
+   }
+   // Delete filter_from/thru/to even if there is no filter_.
+   deleteFilter();
+@@ -643,16 +708,38 @@ void
+ Search::findFilteredArrivals(bool thru_latches)
+ {
+   // Search always_to_endpoint to search from exisiting arrivals at
+   // fanin startpoints to reach -thru/-to endpoints.
+   arrival_visitor_->init(true, false, eval_pred_);
    arrival_iter_->ensureSize();
  
    filtered_arrivals_.clear();
@@ -631,7 +872,17 @@ index 779a20f4..9c9405ab 100644
    findArrivalsSeed();
    seedFilterStarts();
  
-@@ -670,6 +757,7 @@ Search::findFilteredArrivals(bool thru_latches)
+   Level max_level = levelize_->maxLevel();
+   bool have_pending_arrivals = false;
+   for (int pass = 1;
+        pass == 1 || (thru_latches && have_pending_arrivals);
+        pass++) {
+@@ -667,16 +754,17 @@ Search::findFilteredArrivals(bool thru_latches)
+     // Disabled loop edges propagate pending loop paths here.
+     have_pending_arrivals = !pending_arrivals_.empty();
+     for (Vertex *vertex : pending_arrivals_)
+       arrival_visitor_->visit(vertex, true);
+     pending_arrivals_.clear();
  
      deleteTagsPrev();
    }
@@ -639,7 +890,17 @@ index 779a20f4..9c9405ab 100644
  }
  
  // Delete stale tag arrarys.
-@@ -752,7 +840,7 @@ SeedFaninsThruHierPin::visit(const Pin *drvr,
+ void
+ Search::deleteTagsPrev()
+ {
+   for (Tag **tags : tags_prev_)
+     delete[] tags;
+@@ -749,17 +837,17 @@ SeedFaninsThruHierPin::SeedFaninsThruHierPin(Graph *graph,
+ {
+ }
+ 
+ void
+ SeedFaninsThruHierPin::visit(const Pin *drvr,
                               const Pin *)
  {
    graph_->verticesApply(drvr, [this] (Vertex *vertex) {
@@ -648,7 +909,17 @@ index 779a20f4..9c9405ab 100644
    });
  }
  
-@@ -773,7 +861,7 @@ Search::seedFilterStarts()
+ void
+ Search::seedFilterStarts()
+ {
+   ExceptionPt *first_pt = nullptr;
+   if (filter_from_)
+@@ -770,17 +858,17 @@ Search::seedFilterStarts()
+     PinSet first_pins = first_pt->allPins(network_);
+     for (const Pin *pin : first_pins) {
+       if (network_->isHierarchical(pin)) {
+         SeedFaninsThruHierPin visitor(graph_, this);
+         visitDrvrLoadsThruHierPin(pin, network_, &visitor);
        }
        else {
          graph_->verticesApply(pin, [this] (Vertex *vertex) {
@@ -657,7 +928,17 @@ index 779a20f4..9c9405ab 100644
          });
        }
      }
-@@ -1156,6 +1244,8 @@ ArrivalVisitor::init0()
+   }
+ }
+ 
+ ////////////////////////////////////////////////////////////////
+ 
+@@ -1158,16 +1246,18 @@ ArrivalVisitor::ArrivalVisitor(const ArrivalVisitor &arrival_visitor) :
+        arrival_visitor.pred_);
+ }
+ 
+ void
+ ArrivalVisitor::init0()
  {
    tag_bldr_ = new TagGroupBldr(true, this);
    tag_bldr_no_crpr_ = new TagGroupBldr(false, this);
@@ -666,7 +947,17 @@ index 779a20f4..9c9405ab 100644
    search_adj_ = new SearchAdjLoop(this);
  }
  
-@@ -1187,6 +1277,8 @@ ArrivalVisitor::~ArrivalVisitor()
+ void
+ ArrivalVisitor::init(bool always_to_endpoints,
+                      bool clks_only,
+                      SearchPred *pred)
+ {
+@@ -1189,16 +1279,18 @@ ArrivalVisitor::copyState(const StaState *sta)
+   StaState::copyState(sta);
+   search_adj_->copyState(sta);
+ }
+ 
+ ArrivalVisitor::~ArrivalVisitor()
  {
    delete tag_bldr_;
    delete tag_bldr_no_crpr_;
@@ -675,7 +966,17 @@ index 779a20f4..9c9405ab 100644
    delete tag_group_cache_;
    if (filtered_arrivals_) {
      search_->insertFilteredArrivals(*filtered_arrivals_);
-@@ -1210,10 +1302,25 @@ ArrivalVisitor::visit(Vertex *vertex)
+     delete filtered_arrivals_;
+   }
+   delete search_adj_;
+ }
+ 
+@@ -1212,20 +1304,35 @@ void
+ ArrivalVisitor::visit(Vertex *vertex)
+ {
+   if (network_->isLatchOutput(vertex->pin()))
+     search_->postponeArrivals(vertex);
+   else
      visit(vertex, false);
  }
  
@@ -701,7 +1002,17 @@ index 779a20f4..9c9405ab 100644
    debugPrint(debug_, "search", 2, "find arrivals {}",
               vertex->to_string(this));
  
-@@ -1234,34 +1341,189 @@ ArrivalVisitor::visit(Vertex *vertex,
+   Pin *pin = vertex->pin();
+   tag_bldr_->init(vertex);
+   has_fanin_one_ = graph_->hasFaninOne(vertex);
+   if (crpr_active_ && !has_fanin_one_)
+     tag_bldr_no_crpr_->init(vertex);
+@@ -1236,59 +1343,216 @@ ArrivalVisitor::visit(Vertex *vertex,
+       // No crpr for ideal clocks.
+       && tag_bldr_->hasPropagatedClk() && !has_fanin_one_)
+     pruneCrprArrivals();
+ 
+   // Insert paths that originate here.
    seedArrivals(vertex);
  
    bool is_clk = tag_bldr_->hasClkTag();
@@ -906,7 +1217,8 @@ index 779a20f4..9c9405ab 100644
  }
  
  bool
-@@ -1270,13 +1532,15 @@ ArrivalVisitor::hasPendingLoopPaths(Edge *edge) const
+ ArrivalVisitor::hasPendingLoopPaths(Edge *edge) const
+ {
    if (tag_bldr_ && tag_bldr_->hasLoopTag()) {
      Vertex *from_vertex = edge->from(graph_);
      TagGroup *prev_tag_group = search_->tagGroup(from_vertex);
@@ -923,7 +1235,17 @@ index 779a20f4..9c9405ab 100644
            return true;
        }
      }
-@@ -1368,13 +1632,26 @@ ArrivalVisitor::constrainedRequiredsInvalid(Vertex *vertex,
+   }
+   return false;
+ }
+ 
+ void
+@@ -1370,23 +1634,36 @@ ArrivalVisitor::constrainedRequiredsInvalid(Vertex *vertex,
+         PinSet enable_pins = search_->gatedClk()->gatedClkEnables(vertex, mode);
+         for (const Pin *enable : enable_pins)
+           search_->requiredInvalid(enable);
+       }
+     }
    }
  }
  
@@ -952,7 +1274,17 @@ index 779a20f4..9c9405ab 100644
      if (tag_group == nullptr || tag_group->pathCount() != tag_bldr->pathCount())
        return true;
      for (auto const [tag1, path_index1] : *tag_group->pathIndexMap()) {
-@@ -2181,12 +2458,13 @@ PathVisitor::visitEdge(const Pin *from_pin,
+       Path *path1 = &paths1[path_index1];
+       Path *path2 = tag_bldr->tagMatchPath(tag1);
+       if (path2 == nullptr
+           || path1->tag(this) != path2->tag(this)
+           || !delayEqual(path1->arrival(), path2->arrival(), this)
+@@ -2183,22 +2460,23 @@ PathVisitor::visitFanoutPaths(Vertex *from_vertex)
+ bool
+ PathVisitor::visitEdge(const Pin *from_pin,
+                        Vertex *from_vertex,
+                        Edge *edge,
+                        const Pin *to_pin,
                         Vertex *to_vertex)
  {
    TagGroup *from_tag_group = search_->tagGroup(from_vertex);
@@ -970,7 +1302,17 @@ index 779a20f4..9c9405ab 100644
        const Mode *mode = from_path->mode(this);
        if (mode == prev_mode
            || (pred_->searchFrom(from_vertex, mode)
-@@ -2204,6 +2482,22 @@ PathVisitor::visitEdge(const Pin *from_pin,
+               && pred_->searchThru(edge, mode)
+               && pred_->searchTo(to_vertex, mode))) {
+         prev_mode = mode;
+         const MinMax *min_max = from_path->minMax(this);
+         const RiseFall *from_rf = from_path->transition(this);
+@@ -2206,16 +2484,32 @@ PathVisitor::visitEdge(const Pin *from_pin,
+         arc_set->arcsFrom(from_rf, arc1, arc2);
+         if (!visitArc(from_pin, from_vertex, from_rf, from_path, edge, arc1, to_pin,
+                       to_vertex, min_max, mode))
+           return false;
+         if (!visitArc(from_pin, from_vertex, from_rf, from_path, edge, arc2, to_pin,
                        to_vertex, min_max, mode))
            return false;
        }
@@ -993,7 +1335,17 @@ index 779a20f4..9c9405ab 100644
      }
    }
    return true;
-@@ -2977,6 +3271,41 @@ Search::setVertexArrivals(Vertex *vertex,
+ }
+ 
+ bool
+ PathVisitor::visitArc(const Pin *from_pin,
+                       Vertex *from_vertex,
+@@ -2979,16 +3273,51 @@ Search::setVertexArrivals(Vertex *vertex,
+       else {
+         LockGuard lock(filtered_arrivals_lock_);
+         filtered_arrivals_.insert(vertex);
+       }
+     }
    }
  }
  
@@ -1035,7 +1387,17 @@ index 779a20f4..9c9405ab 100644
  void
  Search::insertFilteredArrivals(const VertexSeq &vertices)
  {
-@@ -3687,12 +4016,24 @@ RequiredCmp::requiredsInit(Vertex *vertex,
+   LockGuard lock(filtered_arrivals_lock_);
+   filtered_arrivals_.insert(vertices.begin(), vertices.end());
+ }
+ 
+ void
+@@ -3689,22 +4018,34 @@ isIdealRegClkPath(const Vertex *vertex,
+ // ---- OpenROAD fork: ideal clock network requireds (end) ----
+ 
+ void
+ RequiredCmp::requiredsInit(Vertex *vertex,
+                            const StaState *sta)
  {
    Search *search = sta->search();
    TagGroup *tag_group = search->tagGroup(vertex);
@@ -1066,7 +1428,17 @@ index 779a20f4..9c9405ab 100644
      }
    }
    else
-@@ -3819,11 +4160,10 @@ RequiredVisitor::visitFromToPath(const Pin *,
+     requireds_.clear();
+   have_requireds_ = false;
+ }
+ 
+ void
+@@ -3821,21 +4162,20 @@ RequiredVisitor::visitFromToPath(const Pin *,
+   // Don't propagate required times through latch D->Q edges.
+   if (!edge->role()->isLatchDtoQ()) {
+     debugPrint(debug_, "search", 3, "  {} -> {} {}", from_rf->shortName(),
+                to_rf->shortName(), min_max->to_string());
+     debugPrint(debug_, "search", 3, "  from tag {:2}: {}", from_tag->index(),
                 from_tag->to_string(this));
      size_t path_index = from_path->pathIndex(this);
      const MinMax *req_min = min_max->opposite();
@@ -1081,11 +1453,21 @@ index 779a20f4..9c9405ab 100644
        const Required &to_required = to_path.required();
        Required from_required = delayDiff(to_required, arc_delay, this);
        debugPrint(debug_, "search", 3, "  to tag   {:2}: {}",
+                  to_tag->index(),
+                  to_tag->to_string(this));
+       debugPrint(debug_, "search", 3, "  {} - {} = {} {} {}",
+                  delayAsString(to_required, this),
+                  delayAsString(arc_delay, this),
 diff --git a/openroad/sta/search/Sta.cc b/openroad/sta/search/Sta.cc
-index 9d5ac74e..c75f670e 100644
+index 1e938a26..1e279e70 100644
 --- a/openroad/sta/search/Sta.cc
 +++ b/openroad/sta/search/Sta.cc
-@@ -4068,11 +4068,14 @@ Sta::maxPathCountVertex() const
+@@ -4170,21 +4170,24 @@ Sta::maxPathCountVertex() const
+     }
+   }
+   return max_vertex;
+ }
+ 
  int
  Sta::vertexPathCount(Vertex *vertex) const
  {
@@ -1103,11 +1485,21 @@ index 9d5ac74e..c75f670e 100644
  }
  
  int
+ Sta::pathCount() const
+ {
+   int count = 0;
+   VertexIterator vertex_iter(graph_);
+   while (vertex_iter.hasNext()) {
 diff --git a/openroad/sta/search/TagGroup.cc b/openroad/sta/search/TagGroup.cc
 index b5f28e28..0877549d 100644
 --- a/openroad/sta/search/TagGroup.cc
 +++ b/openroad/sta/search/TagGroup.cc
-@@ -213,6 +213,12 @@ TagGroupBldr::tagMatchPath(Tag *tag,
+@@ -208,16 +208,22 @@ TagGroupBldr::tagMatchPath(Tag *tag,
+   if (exists)
+     match = &paths_[path_index];
+   else {
+     match = nullptr;
+     path_index = 0;
    }
  }
  
@@ -1120,11 +1512,21 @@ index b5f28e28..0877549d 100644
  Arrival
  TagGroupBldr::arrival(size_t path_index) const
  {
+   return paths_[path_index].arrival();
+ }
+ 
+ void
+ TagGroupBldr::setArrival(Tag *tag,
 diff --git a/openroad/sta/search/TagGroup.hh b/openroad/sta/search/TagGroup.hh
 index 90fb611a..3837a8c1 100644
 --- a/openroad/sta/search/TagGroup.hh
 +++ b/openroad/sta/search/TagGroup.hh
-@@ -127,6 +127,7 @@ public:
+@@ -122,16 +122,17 @@ public:
+   bool hasLoopTag() const { return has_loop_tag_; }
+   bool hasPropagatedClk() const { return has_propagated_clk_; }
+   Path *tagMatchPath(Tag *tag);
+   void tagMatchPath(Tag *tag,
+                     // Return values.
                      Path *&match,
                      size_t &path_index);
    Arrival arrival(size_t path_index) const;
@@ -1132,6 +1534,11 @@ index 90fb611a..3837a8c1 100644
    // prev_path == hull
    void setArrival(Tag *tag,
                    const Arrival &arrival);
+   void setMatchPath(Path *match,
+                     size_t path_index,
+                     Tag *tag,
+                     Arrival arrival,
+                     Path *prev_path,
 diff --git a/openroad/sta/test/write_timing_model10.ok b/openroad/sta/test/write_timing_model10.ok
 new file mode 100644
 index 00000000..681eb148
@@ -1306,6 +1713,3 @@ index 00000000..869e2ea7
 +  DFF_X1 r1 (.D(a), .CK(clk), .Q(q));
 +  AND2_X1 u1 (.A1(q), .A2(b), .ZN(y));
 +endmodule
--- 
-2.53.0
-

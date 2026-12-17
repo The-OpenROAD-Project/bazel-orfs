@@ -166,13 +166,20 @@ if { "grt" in $todo } {
   # macros' own kept guides meet (XSTile: 4,200 to 7,200 on edges of 4,000
   # along Bpu's and Ftq's row), which no rip-up of the top level's nets
   # moves; 30 iterations would take hours on it
-  # the Top never reroutes incrementally; GLOBAL_ROUTE_ARGS is not
-  # substituted here, so the backing file is named in the call itself
-  log_cmd global_route -congestion_iterations $::env(TOP_GRT_ITERATIONS) -no_incremental \
-    -backing_file $::env(OBJECTS_DIR)/grt.grid {*}$::env(GLOBAL_ROUTE_ARGS)
+  # the macros' guides kept and only the nets without guides routed, the
+  # clock tree and the stitches: -start_incremental on a partially guided
+  # design restores every guided net with the resources it uses and queues
+  # the others, -end_incremental routes them around the kept routes
+  # (OpenROAD#12488). Every global_route call sets the backing file and
+  # the flags, so both get them; GLOBAL_ROUTE_ARGS is not substituted
+  # here, so the backing file is named in the calls themselves
+  set grt_args [list -congestion_iterations $::env(TOP_GRT_ITERATIONS) -no_incremental \
+    -backing_file $::env(OBJECTS_DIR)/grt.grid {*}$::env(GLOBAL_ROUTE_ARGS)]
+  log_cmd global_route -start_incremental {*}$grt_args
+  log_cmd global_route -end_incremental {*}$grt_args
   top_checkpoint grt 5_top_grt.odb
   # the unfirm dropped the route of every net on an unfirmed cell; global
-  # route, routing the nets without guides (-unguided_only), routes each
+  # route, routing the nets without guides (-end_incremental), routes each
   if { $unfirm ne "" } {
     unfirm::unrouted
   }

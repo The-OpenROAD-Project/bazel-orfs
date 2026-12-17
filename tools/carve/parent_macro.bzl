@@ -457,9 +457,10 @@ def _top_level(pm, budget_ps, max_skew_ps, plan_budget, top_level_arguments, top
         # (test/parent_macro) clusters of 10 sinks took the setup skew
         # from 37.4 to 17.9 ps, the default's 30 left it at 37.4
         "CTS_CLUSTER_SIZE": "10",
-        # the macros' routes kept, the clock tree and the stitches routed
-        # (patch 0173)
-        "GLOBAL_ROUTE_ARGS": "-allow_congestion -verbose -unguided_only",
+        # the macros' routes kept, the clock tree and the stitches routed:
+        # top_level.tcl brackets global route with -start_incremental and
+        # -end_incremental (OpenROAD#12488)
+        "GLOBAL_ROUTE_ARGS": "-allow_congestion -verbose",
     } | top_level_arguments
     unfirm_tcl = {"UNFIRM_TCL": ["@bazel-orfs//tools/carve:unfirm.tcl"]}
     ends = ":%s/ends.tsv" % pm
