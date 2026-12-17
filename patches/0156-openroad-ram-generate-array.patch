@@ -152,13 +152,13 @@ index 6ddc93c6d0..433a03c9c4 100644
 +
 +}
 diff --git a/openroad/ram/test/BUILD b/openroad/ram/test/BUILD
-index 6efd352357..7b55339c37 100644
+index 9f97db3e68..a93245571f 100644
 --- a/openroad/ram/test/BUILD
 +++ b/openroad/ram/test/BUILD
-@@ -41,6 +41,7 @@ PASSFAIL_TESTS = [
-     "fold_ten_groups_asap7",
-     "fold_odd_groups_asap7",
+@@ -46,6 +46,7 @@ PASSFAIL_TESTS = [
      "read_drive_asap7",
+     "decoder_predecode_sky130",
+     "decoder_and3_sky130",
 +    "generate_array_asap7",
  ]
  
@@ -223,5 +223,3 @@ index 0000000000..90fc554d4f
 +}
 +
 +puts "pass"
--- 
-2.53.0

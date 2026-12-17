@@ -64,10 +64,16 @@ after the other carried OpenROAD patches (last, after 0240); retires at
 a //:bump onto an OpenROAD that has it, or is dropped if the
 measurements do not hold.
 
+Rebased onto OpenROAD's new routability (#12684) and Kokkos gpl: the
+force is added inside the Kokkos gradient loop, @boost.json goes on the
+GPU-only library too, and cohesion_test gives its placer a RouteBase,
+which the descent now reads on every iteration, with no global router
+(routability is off), in place of the min-RC cell sizes #12684 removed.
+
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
 ---
- openroad/gpl/BUILD                  |   1 +
+ openroad/gpl/BUILD                  |   2 +
  openroad/gpl/README.md              |   2 +
  openroad/gpl/include/gpl/Replace.h  |   4 +
  openroad/gpl/src/nesterovBase.cpp   | 257 +++++++++++++++
@@ -75,14 +81,24 @@ Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
  openroad/gpl/src/replace.i          |   3 +
  openroad/gpl/src/replace.tcl        |   2 +
  openroad/gpl/test/BUILD             |  21 ++
- openroad/gpl/test/cohesion_test.cpp | 477 ++++++++++++++++++++++++++++
- 9 files changed, 797 insertions(+)
+ openroad/gpl/test/cohesion_test.cpp | 484 ++++++++++++++++++++++++++++
+ 9 files changed, 805 insertions(+)
+ create mode 100644 openroad/gpl/test/cohesion_test.cpp
 
 diff --git a/openroad/gpl/BUILD b/openroad/gpl/BUILD
-index 8dbc86e4b9..a78115abaf 100644
+index 6564f80b71..2a8681aa15 100644
 --- a/openroad/gpl/BUILD
 +++ b/openroad/gpl/BUILD
-@@ -192,6 +192,7 @@ cc_library(
+@@ -192,24 +192,25 @@ cc_library(
+         ":gpl_kokkos",
+         ":gpl_private_hdrs",
+         "//openroad/dbSta",
+         "//openroad/dbSta:dbNetwork",
+         "//openroad/grt",
+         "//openroad/odb/src/db",
+         "//openroad/ppl",
+         "//openroad/rsz",
+         "//openroad/sta:opensta_lib",
          "//openroad/utl",
          "//third-party/core-math",
          "@abseil-cpp//absl/container:inlined_vector",
@@ -90,31 +106,111 @@ index 8dbc86e4b9..a78115abaf 100644
          "@boost.polygon",
          "@boost.random",
          "@boost.scope_exit",
+         "@boost.unordered",
+         "@coin-or-lemon//:lemon",
+         "@eigen",
+         "@kokkos",
+         "@or-tools//ortools/linear_solver",
+         "@or-tools//ortools/linear_solver:linear_solver_base",
+         "@or-tools//ortools/sat:cp_model",
+         "@or-tools//ortools/util:sorted_interval_list",
+     ] + select({
+@@ -306,24 +307,25 @@ cc_library(
+         "//bazel/kokkos",
+         "//openroad/cts",
+         "//openroad/dbSta",
+         "//openroad/dbSta:dbNetwork",
+         "//openroad/grt",
+         "//openroad/odb/src/db",
+         "//openroad/ppl",
+         "//openroad/rsz",
+         "//openroad/sta:opensta_lib",
+         "//openroad/utl",
+         "//third-party/core-math",
+         "@abseil-cpp//absl/container:inlined_vector",
++        "@boost.json",
+         "@boost.polygon",
+         "@boost.random",
+         "@boost.scope_exit",
+         "@boost.unordered",
+         "@coin-or-lemon//:lemon",
+         "@eigen",
+         "@or-tools//ortools/linear_solver",
+         "@or-tools//ortools/linear_solver:linear_solver_base",
+         "@or-tools//ortools/sat:cp_model",
+         "@or-tools//ortools/util:sorted_interval_list",
+     ] + select({
+         "//:gpu_cuda": [
 diff --git a/openroad/gpl/README.md b/openroad/gpl/README.md
-index 8af9b82728..f9f654492c 100644
+index 32df0892ad..921d4550dc 100644
 --- a/openroad/gpl/README.md
 +++ b/openroad/gpl/README.md
-@@ -120,6 +120,7 @@ global_placement
+@@ -112,24 +112,25 @@ global_placement
+     [-initial_place_max_fanout initial_place_max_fanout]\
+     [-routability_use_grt]\
+     [-routability_target_rc_metric routability_target_rc_metric]\
+     [-routability_max_density routability_max_density]\
+     [-routability_inflation_ratio_coef routability_inflation_ratio_coef]\
      [-routability_max_inflation_ratio routability_max_inflation_ratio]\
+     [-routability_min_congestion_for_inflation routability_min_congestion_for_inflation]\
+     [-routability_max_inflation_total routability_max_inflation_total]\
+     [-routability_inflation_overflow routability_inflation_overflow]\
+     [-routability_max_inflation_step routability_max_inflation_step]\
      [-routability_rc_coefficients routability_rc_coefficients]\
      [-keep_resize_below_overflow keep_resize_below_overflow]\
 +    [-clusters_file clusters_file]\
      [-timing_driven_net_reweight_overflow timing_driven_net_reweight_overflow]\
      [-timing_driven_net_weight_max timing_driven_net_weight_max]\
      [-timing_driven_nets_percentage timing_driven_nets_percentage]\
-@@ -168,6 +169,7 @@ global_placement
+     [-timing_driven_repair_timing]\
+     [-timing_driven_repair_tns_end_percent timing_driven_repair_tns_end_percent]\
+     [-power_driven_net_weight power_driven_net_weight]\
+     [-power_driven_clock_leaf_overflow power_driven_clock_leaf_overflow]\
+     [-custom_net_weights custom_net_weights]\
+     [-pad_left pad_left]\
+     [-pad_right pad_right]\
+     [-disable_revert_if_diverge]\
+     [-disable_pin_density_adjust]\
+@@ -162,24 +163,25 @@ global_placement
+ | `-pad_left` | Set left padding in terms of number of sites. The default value is `0`, and the allowed values are integers `[0, MAX_INT]` |
+ | `-pad_right` | Set right padding in terms of number of sites. The default value is `0`, and the allowed values are integers `[0, MAX_INT]` |
+ | `-skip_io` | Flag to ignore the IO ports when computing wirelength during placement. The default value is False, allowed values are boolean. |
+ | `-place_ios` | Flag to co-optimize movable IO pins with cells in the same placement solve. Pins move along the die perimeter, or in 2D inside their region when `set_io_pin_constraint -region up:` puts them on a `define_pin_shape_pattern` grid. The pin layers and spacing come from `set_placer_config`, which must set both the horizontal and the vertical layers. The pins are legalized with the pin placer at the end, so the separate `place_pins` step can be skipped. Not supported on a rectilinear die. Cannot be combined with `-incremental`, `-skip_io`, or `-skip_nesterov_place`. The default value is False, allowed values are boolean. |
+ | `-disable_revert_if_diverge` | Flag to make gpl store the placement state along iterations, if a divergence is detected, gpl reverts to the snapshot state. The default value is disabled. |
+ | `-disable_pin_density_adjust` | Flag to disable instance pin density area adjustment. The pin density area adjustment is enabled by default. |
+ | `-enable_routing_congestion` | Flag to run global routing after global placement, enabling the Routing Congestion Heatmap.|
+ | `-virtual_cts` | Flag to build a lightweight virtual clock tree during global placement. Clock tree is used to compute clock network latency per clock sink to model clock skew during timing-driven placement. Virtual CTS runs before each timing-driven iteration. |
  | `-virtual_cts_max_skew_fraction` | Set max insertion delay as fraction of clock period. Valid range is [0, 1]; out-of-range values are clamped. Default is 0.10 (10%). |
  | `-random_seed` | Set random seed for placement perturbation. Perturbation shifts standard cells by random offsets drawn from a 2D circular Gaussian distribution at the start of global placement to explore layout variations. Default is `1`. |
+ | `-custom_net_weights` | Multiply the wirelength weight of the given nets during Nesterov placement, as a Tcl list of net name and weight pairs, e.g. `{net1 2.0 net2 0.5}`. The weight stacks with the timing-driven and power-driven weights; nets not listed keep `1`. Allowed weights are positive floats. |
  | `-perturb_dist` | Set the perturbation distance (radius) in nanometers. Under a 2D circular Gaussian distribution, 99.5% of the cell perturbations will fall within this radius. If not provided (or <= 0), it defaults to 0.5 microns or one standard cell height (row height), whichever is smaller. |
 +| `-clusters_file` | A JSON file naming groups of cells by instance-name prefix (a prefix matches the instance of that name and every instance under it, `prefix/...`; the longest matching prefix wins). During Nesterov placement each group's cells are pulled toward the group's `anchor_um` or, without one, its own centroid, with a force scaled so that a cell one RMS radius from the centroid is pulled with `weight` times the mean wirelength gradient. With `tau_iter` > 0 the pull fades as exp(-iteration / `tau_iter`); `0` holds the groups to the end. Example: `{"tau_iter": 0, "clusters": [{"name": "ctrl", "prefixes": ["core/ctrl"], "weight": 1.0}]}`. Not supported on the GPU. Off by default. |
  
  #### Initial-Placement Arguments
  
+ | Switch Name | Description |
+ | ----- | ----- |
+ | `-initial_place_max_iter` | Set maximum iterations in the initial place. The default value is `20`. Allowed values are integers `[0, MAX_INT]`. |
+ | `-initial_place_max_fanout` | Set net escape condition in initial place when $fanout \geq initial\_place\_max\_fanout$. The default value is 200. Allowed values are integers `[1, MAX_INT]`. |
+ 
+ #### Routability-Driven Arguments
+ 
+ | Switch Name | Description |
+ | ----- | ----- |
 diff --git a/openroad/gpl/include/gpl/Replace.h b/openroad/gpl/include/gpl/Replace.h
-index 12615d100d..93f8d7c78f 100644
+index 387304bca0..aa33c7e99d 100644
 --- a/openroad/gpl/include/gpl/Replace.h
 +++ b/openroad/gpl/include/gpl/Replace.h
-@@ -140,6 +140,10 @@ struct PlaceOptions
+@@ -135,24 +135,28 @@ struct PlaceOptions
+   std::vector<int> timingNetWeightOverflows{64, 20};
+   float timingNetWeightMax = 5;
+   bool powerDrivenMode = false;
+   float powerDrivenNetWeight = 1;
+   std::vector<int> powerDrivenClockLeafOverflows{64, 20};
+   // User-given wirelength weight multipliers; nets not listed stay at 1.
+   std::vector<std::pair<odb::dbNet*, float>> customNetWeights{};
+   float timingDrivenNetsPercentage = 10;
+   float overflow = 0.1;
    int nesterovPlaceMaxIter = 5000;
    // timing driven check overflow to keep resizer changes (non-virtual resizer)
    float keepResizeBelowOverflow = 1.0;
@@ -125,19 +221,38 @@ index 12615d100d..93f8d7c78f 100644
    bool routabilityUseRudy = true;
    bool disableRevertIfDiverge = false;
    bool disablePinDensityAdjust = false;
+   bool enable_routing_congestion = false;
+   bool virtualCtsMode = false;
+   // Maximum clock insertion delay as a fraction of the clock period.
+   // The MST leaf farthest from the virtual clock root gets this delay;
+   // all others are scaled proportionally.  Default: 10% of the period.
+   float virtualCtsMaxSkewFraction = 0.10f;
+   float minPhiCoef = 0.95;
+   float maxPhiCoef = 1.05;
+   float initDensityPenaltyFactor = 0.00008;
 diff --git a/openroad/gpl/src/nesterovBase.cpp b/openroad/gpl/src/nesterovBase.cpp
-index 17c22e84ed..01db7e6bba 100644
+index eb03beebae..9f23d1729d 100644
 --- a/openroad/gpl/src/nesterovBase.cpp
 +++ b/openroad/gpl/src/nesterovBase.cpp
-@@ -16,6 +16,7 @@
+@@ -9,32 +9,34 @@
+ #include <climits>
+ #include <cmath>
+ #include <cstddef>
+ #include <cstdint>
+ #include <cstdlib>
+ #include <fstream>
+ #include <iostream>
+ #include <iterator>
  #include <map>
  #include <memory>
+ #include <numbers>
  #include <optional>
 +#include <stdexcept>
  #include <string>
  #include <tuple>
  #include <unordered_map>
-@@ -24,6 +25,7 @@
+ #include <unordered_set>
+ #include <utility>
  #include <vector>
  
  #include "backendContext.h"
@@ -145,15 +260,51 @@ index 17c22e84ed..01db7e6bba 100644
  #include "boost/polygon/polygon.hpp"
  #include "boost/random/normal_distribution.hpp"
  #include "boost/random/uniform_int_distribution.hpp"
-@@ -1220,6 +1222,7 @@ NesterovPlaceVars::NesterovPlaceVars(const PlaceOptions& options,
-       routability_end_overflow(options.routabilityCheckOverflow),
-       routability_snapshot_overflow(options.routabilitySnapshotOverflow),
+ #include "densityGradientBackend.h"
+ #include "erff.h"
+ #include "fft.h"
+ #include "gpl/Replace.h"
+ #include "hpwlBackend.h"
+ #include "ioPinBase.h"
+ #include "kokkosRuntime.h"
+ #include "nesterovPlace.h"
+ #include "odb/db.h"
+@@ -1166,24 +1168,25 @@ NesterovBaseVars::NesterovBaseVars(const PlaceOptions& options)
+ NesterovPlaceVars::NesterovPlaceVars(const PlaceOptions& options,
+                                      int64_t design_hpwl)
+     : maxNesterovIter(options.nesterovPlaceMaxIter),
+       initDensityPenalty(options.initDensityPenaltyFactor),
+       initWireLengthCoef(options.initWireLengthCoef),
+       targetOverflow(options.overflow),
+       referenceHpwl(options.referenceHpwl > 0
+                         ? options.referenceHpwl
+                         : std::max(kReferenceHpwlFloor,
+                                    kReferenceHpwlFraction
+                                        * static_cast<float>(design_hpwl))),
        keepResizeBelowOverflow(options.keepResizeBelowOverflow),
 +      clustersFile(options.clustersFile),
        timingDrivenMode(options.timingDrivenMode),
        timingDrivenRepairTiming(options.timingDrivenRepairTiming),
        timingDrivenRepairTnsEndPercent(options.timingDrivenRepairTnsEndPercent),
-@@ -3668,6 +3671,9 @@ void NesterovBase::updateGradients(std::vector<FloatPoint>& sumGrads,
+       powerDrivenClockLeafOverflows(options.powerDrivenClockLeafOverflows),
+       routability_driven_mode(options.routabilityDrivenMode),
+       disableRevertIfDiverge(options.disableRevertIfDiverge),
+       routabilityInflationOverflows(options.routabilityInflationOverflows),
+       routabilityMaxInflationStep(options.routabilityMaxInflationStep)
+ {
+ }
+ 
+ ////////////////////////////////////////////////
+@@ -3581,24 +3584,27 @@ void NesterovBase::updateGradients(std::vector<FloatPoint>& sumGrads,
+   wireLengthGradSum_ = 0;
+   densityGradSum_ = 0;
+ 
+   float gradSum = 0;
+ 
+   debugPrint(
+       log_, GPL, "updateGrad", 1, "DensityPenalty: {:g}", densityPenalty_);
+ 
+   (void) wlCoeffX;
    (void) wlCoeffY;
  
  #ifdef ENABLE_GPU
@@ -163,7 +314,25 @@ index 17c22e84ed..01db7e6bba 100644
    if (nb_device_ctx_) {
      SumGradSlot target = SumGradSlot::Cur;
      SlpSlot coord_slot = SlpSlot::Cur;
-@@ -3721,6 +3727,16 @@ void NesterovBase::updateGradients(std::vector<FloatPoint>& sumGrads,
+     if (&sumGrads == &prevSLPSumGrads_) {
+       target = SumGradSlot::Prev;
+       coord_slot = SlpSlot::Prev;
+     } else if (&sumGrads == &nextSLPSumGrads_) {
+       target = SumGradSlot::Next;
+       coord_slot = SlpSlot::Next;
+     }
+ 
+     if (use_device_density_) {
+@@ -3634,38 +3640,52 @@ void NesterovBase::updateGradients(std::vector<FloatPoint>& sumGrads,
+     debugPrint(
+         log_, GPL, "updateGrad", 1, "DensityGradSum: {:g}", densityGradSum_);
+     return;
+   }
+ #endif
+ 
+   // Bulk-fetch all per-cell wirelength gradients in one backend call.
+   // CPU backend: sequential per-cell pass. updateWireLengthForceWA is
+   // expected to have already run.
    nbc_->getAllWireLengthGradientsWA(nb_gcells_, wireLengthGrads);
    density_grad_backend_->getCellGradients(nb_gcells_, densityGrads);
  
@@ -180,18 +349,43 @@ index 17c22e84ed..01db7e6bba 100644
    // Two-phase: parallel per-cell compute, then deterministic serial reduce.
  
    const size_t numGCells = nb_gcells_.size();
-@@ -3730,6 +3746,10 @@ void NesterovBase::updateGradients(std::vector<FloatPoint>& sumGrads,
+   const auto& kokkos_ctx = nbc_->getKokkosContext();
+   Kokkos::parallel_for(
+       "gpl::updateGradients",
+       HostRange(kokkos_ctx.space, 0, numGCells),
+       [&](size_t i) {
+         GCell* gCell = nb_gcells_[i];
  
-     sumGrads[i].x = wireLengthGrads[i].x + densityPenalty_ * densityGrads[i].x;
-     sumGrads[i].y = wireLengthGrads[i].y + densityPenalty_ * densityGrads[i].y;
-+    if (!cohesion_force_.empty()) {
-+      sumGrads[i].x += cohesion_force_[i].x;
-+      sumGrads[i].y += cohesion_force_[i].y;
-+    }
+         sumGrads[i].x
+             = wireLengthGrads[i].x + densityPenalty_ * densityGrads[i].x;
+         sumGrads[i].y
+             = wireLengthGrads[i].y + densityPenalty_ * densityGrads[i].y;
++        if (!cohesion_force_.empty()) {
++          sumGrads[i].x += cohesion_force_[i].x;
++          sumGrads[i].y += cohesion_force_[i].y;
++        }
  
-     FloatPoint wireLengthPreCondi = nbc_->getWireLengthPreconditioner(gCell);
-     FloatPoint densityPrecondi = getDensityPreconditioner(gCell);
-@@ -3898,6 +3918,8 @@ void NesterovBase::updateNextIter(const int iter)
+         FloatPoint wireLengthPreCondi
+             = nbc_->getWireLengthPreconditioner(gCell);
+         FloatPoint densityPrecondi = getDensityPreconditioner(gCell);
+ 
+         FloatPoint sumPrecondi(
+             wireLengthPreCondi.x + (densityPenalty_ * densityPrecondi.x),
+             wireLengthPreCondi.y + (densityPenalty_ * densityPrecondi.y));
+ 
+         sumPrecondi.x
+             = std::max(sumPrecondi.x, NesterovPlaceVars::minPreconditioner);
+         sumPrecondi.y
+@@ -3801,24 +3821,26 @@ float NesterovBase::getOverflowDenominator(const int iter) const
+ 
+ float NesterovBase::getCurrentSumOverflow(const int iter) const
+ {
+   return getOverflowArea() / getOverflowDenominator(iter);
+ }
+ 
+ void NesterovBase::updateNextIter(const int iter)
+ {
+   if (isConverged_) {
      return;
    }
  
@@ -199,24 +393,78 @@ index 17c22e84ed..01db7e6bba 100644
 +
    // swap vector pointers
    std::swap(prevSLPCoordi_, curSLPCoordi_);
-   std::swap(prevSLPWireLengthGrads_, curSLPWireLengthGrads_);
-@@ -5492,6 +5514,7 @@ void NesterovBase::swapAndPopParallelVectors(size_t remove_index,
+   std::swap(prevSLPSumGrads_, curSLPSumGrads_);
+ 
+   // Prevent locked instances from moving
+   const auto& kokkos_ctx = nbc_->getKokkosContext();
+   Kokkos::parallel_for(
+       "gpl::preserveLockedCoordinates",
+       HostRange(kokkos_ctx.space, 0, nb_gcells_.size()),
+       [&](size_t k) {
+         if (nb_gcells_[k]->isInstance() && nb_gcells_[k]->isLocked()) {
+           nextSLPCoordi_[k] = curSLPCoordi_[k];
+@@ -5124,24 +5146,25 @@ void NesterovBase::swapAndPopParallelVectors(size_t remove_index,
+     swapAndPop(snapshotSLPSumGrads_, remove_index, last_index);
+   }
+   swapAndPop(curSLPCoordi_, remove_index, last_index);
+   swapAndPop(curSLPSumGrads_, remove_index, last_index);
+   swapAndPop(nextSLPCoordi_, remove_index, last_index);
+   swapAndPop(nextSLPSumGrads_, remove_index, last_index);
+   swapAndPop(prevSLPCoordi_, remove_index, last_index);
+   swapAndPop(prevSLPSumGrads_, remove_index, last_index);
+   swapAndPop(wireLengthGrads_, remove_index, last_index);
+   swapAndPop(densityGrads_, remove_index, last_index);
    swapAndPop(curCoordi_, remove_index, last_index);
    swapAndPop(nextCoordi_, remove_index, last_index);
-   swapAndPop(initCoordi_, remove_index, last_index);
 +  cohesion_groups_stale_ = true;
  }
  
  void NesterovBase::rebindHandleIndex(size_t nb_index)
-@@ -5563,6 +5586,7 @@ void NesterovBase::appendParallelVectors()
+ {
+   // Which map to touch follows from the storage the handle names, not from what
+   // the GCell happens to hold. The handle is already registered, so a missing
+   // key is a bug: report it instead of inserting a second entry, which would
+   // later resolve to a popped nb_gcells_ slot.
+   GCellHandle& handle = nb_gcells_[nb_index];
+   const size_t stor_index = handle.getStorageIndex();
+ 
+   if (handle.isNesterovBaseCommon()) {
+@@ -5185,24 +5208,25 @@ void NesterovBase::appendParallelVectors()
+     snapshotSLPSumGrads_.emplace_back();
+   }
+   curSLPCoordi_.emplace_back();
+   curSLPSumGrads_.emplace_back();
+   nextSLPCoordi_.emplace_back();
+   nextSLPSumGrads_.emplace_back();
+   prevSLPCoordi_.emplace_back();
+   prevSLPSumGrads_.emplace_back();
+   wireLengthGrads_.emplace_back();
+   densityGrads_.emplace_back();
    curCoordi_.emplace_back();
    nextCoordi_.emplace_back();
-   initCoordi_.emplace_back();
 +  cohesion_groups_stale_ = true;
  }
  
  void NesterovBaseCommon::printGCells()
-@@ -5815,4 +5839,237 @@ static float getSecondNorm(const std::vector<FloatPoint>& a)
+ {
+   log_->report("gCellStor_.size():{}", gCellStor_.size());
+   for (size_t i = 0; i < gCellStor_.size(); ++i) {
+     log_->reportLiteral(fmt::format("idx:{}", i));
+     gCellStor_[i].print(log_);
+   }
+ }
+ 
+ void NesterovBaseCommon::printGPins()
+@@ -5431,13 +5455,246 @@ static float getDistance(const std::vector<FloatPoint>& a,
+ 
+   return std::sqrt(sumDistance / (2.0 * a.size()));
+ }
+ 
+ static float getSecondNorm(const std::vector<FloatPoint>& a)
+ {
+   float norm = 0;
+   for (auto& coordi : a) {
+     norm += coordi.x * coordi.x + coordi.y * coordi.y;
    }
    return std::sqrt(norm / (2.0 * a.size()));
  }
@@ -455,18 +703,45 @@ index 17c22e84ed..01db7e6bba 100644
 +
  }  // namespace gpl
 diff --git a/openroad/gpl/src/nesterovBase.h b/openroad/gpl/src/nesterovBase.h
-index eb9fd39173..a5586042c5 100644
+index b1fadb002d..d5a187d948 100644
 --- a/openroad/gpl/src/nesterovBase.h
 +++ b/openroad/gpl/src/nesterovBase.h
-@@ -869,6 +869,7 @@ struct NesterovPlaceVars
-   const float routability_end_overflow;
-   const float routability_snapshot_overflow;
+@@ -862,24 +862,25 @@ struct NesterovPlaceVars
+   const float referenceHpwl;                       // refDeltaHpwl
+ 
+   // Floor for a derived referenceHpwl, the value this was hard-coded to
+   // before it was derived at all. Designs at or below this scale keep exactly
+   // the controller they had.
+   static constexpr float kReferenceHpwlFloor = 446000000.0f;
+ 
+   // Fraction of the design's HPWL a derived referenceHpwl spans. A wirelength
+   // change of this size is what pulls the penalty ramp from its maximum to its
+   // minimum, so it sets the controller's headroom before it saturates.
+   static constexpr float kReferenceHpwlFraction = 0.01f;
    const float keepResizeBelowOverflow;
 +  const std::string clustersFile;
  
    static constexpr int maxRecursionWlCoef = 10;
    static constexpr int maxRecursionInitSLPCoef = 10;
-@@ -1312,6 +1313,14 @@ class NesterovBase
+ 
+   bool timingDrivenMode;
+   bool timingDrivenRepairTiming;
+   float timingDrivenRepairTnsEndPercent;
+   int timingDrivenIterCounter = 0;
+   const std::vector<int> powerDrivenClockLeafOverflows;
+   int powerDrivenIterCounter = 0;
+   const bool routability_driven_mode;
+   const bool disableRevertIfDiverge;
+@@ -1299,24 +1300,32 @@ class NesterovBase
+   void setNpVars(const NesterovPlaceVars* npVars) { npVars_ = npVars; }
+   void setMaxPhiCoefChanged(bool maxPhiCoefChanged)
+   {
+     nbVars_.isMaxPhiCoefChanged = maxPhiCoefChanged;
+   }
+ 
+   void updateGradients(std::vector<FloatPoint>& sumGrads,
+                        std::vector<FloatPoint>& wireLengthGrads,
+                        std::vector<FloatPoint>& densityGrads,
                         float wlCoeffX,
                         float wlCoeffY);
  
@@ -481,15 +756,51 @@ index eb9fd39173..a5586042c5 100644
    void nbUpdatePrevGradient(float wlCoeffX, float wlCoeffY);
    void nbUpdateCurGradient(float wlCoeffX, float wlCoeffY);
    void nbUpdateNextGradient(float wlCoeffX, float wlCoeffY);
-@@ -1474,6 +1483,7 @@ class NesterovBase
+ 
+   void updateInitialPrevSLPCoordi();
+ 
+   float getStepLength(const std::vector<FloatPoint>& prevSLPCoordi_,
+                       const std::vector<FloatPoint>& prevSLPSumGrads_,
+                       const std::vector<FloatPoint>& curSLPCoordi_,
+                       const std::vector<FloatPoint>& curSLPSumGrads_);
+ 
+   void updateNextIter(int iter);
+@@ -1431,24 +1440,25 @@ class NesterovBase
+   std::pair<int, int> calculatePlacementPerturbationOffset(
+       int dbu_per_micron) const;
+ 
+   void updateDbIoPins();
+   void refreshIoPins();
+   // Null unless this region places the IO pins (-place_ios).
+   IoPinBase* getIoPins() const { return io_.get(); }
+   void setIoPins(std::unique_ptr<IoPinBase> io_pins);
+ 
+  private:
    friend class TimingRepairIntegrationTest;
-   friend class RoutabilityMinimumTest;
    friend class EndOfDescentTest;
 +  friend class CohesionTest;
  
    NesterovBaseVars nbVars_;
    std::shared_ptr<PlacerBase> pb_;
-@@ -1687,6 +1697,26 @@ class NesterovBase
+   std::shared_ptr<NesterovBaseCommon> nbc_;
+   utl::Logger* log_ = nullptr;
+   mutable boost::random::mt19937 generator_;
+ 
+   // Build (or rebuild) the GPU Nesterov device context against the current
+   // nb_gcells_ size and sync host coords/grads into it. Called from
+   // initDensity1 for the initial construction and from cutFillerCells after it
+   // resizes nb_gcells_. No-op on CPU builds and on GPU builds without a
+   // DeviceState (CPU runtime fallback).
+@@ -1576,24 +1586,44 @@ class NesterovBase
+   // phi is described in ePlace paper.
+   float sum_overflow_binormal_ = 0;
+   float sum_overflow_ = 0;
+   float prev_reported_overflow_ = 0;
+ 
+   // half-parameter-wire-length
+   int64_t prev_hpwl_ = 0;
+   int64_t prev_reported_hpwl_ = 0;
+ 
    bool isDiverged_ = false;
  
    const NesterovPlaceVars* npVars_ = nullptr;
@@ -516,11 +827,29 @@ index eb9fd39173..a5586042c5 100644
  
    float minSumOverflow_ = 1e30;
    float hpwlWithMinSumOverflow_ = 1e30;
+   bool isConverged_ = false;
+   bool reprint_iter_header_ = false;
+ 
+   void initFillerGCells();
+ 
+   std::unique_ptr<IoPinBase> io_;
+ };
+ 
+ inline std::vector<Bin>& NesterovBase::getBins()
 diff --git a/openroad/gpl/src/replace.i b/openroad/gpl/src/replace.i
-index 17329977f9..2dd4aa88c9 100644
+index 0330f10cfd..c01e4a5d82 100644
 --- a/openroad/gpl/src/replace.i
 +++ b/openroad/gpl/src/replace.i
-@@ -89,6 +89,9 @@ static gpl::PlaceOptions getOptions(
+@@ -77,24 +77,27 @@ static gpl::PlaceOptions getOptions(
+                     options.routabilityRcK4));
+   checkKey(keys,
+            "-timing_driven_net_reweight_overflow",
+            options.timingNetWeightOverflows);
+   checkKey(keys, "-overflow", options.overflow);
+   checkKey(keys, "-timing_driven_net_weight_max", options.timingNetWeightMax);
+   checkKey(keys, "-power_driven_net_weight", options.powerDrivenNetWeight);
+   checkKey(keys,
+            "-power_driven_clock_leaf_overflow",
             options.powerDrivenClockLeafOverflows);
    checkKey(
        keys, "-keep_resize_below_overflow", options.keepResizeBelowOverflow);
@@ -530,19 +859,55 @@ index 17329977f9..2dd4aa88c9 100644
    checkKey(keys,
             "-virtual_cts_max_skew_fraction",
             options.virtualCtsMaxSkewFraction);
+   checkKey(keys, "-timing_driven_nets_percentage", options.timingDrivenNetsPercentage);
+   checkKey(keys, "-min_phi_coef", options.minPhiCoef);
+   checkKey(keys, "-max_phi_coef", options.maxPhiCoef);
+   checkKey(keys, "-init_density_penalty", options.initDensityPenaltyFactor);
+   checkKey(keys, "-init_wirelength_coef", options.initWireLengthCoef);
+   checkKey(keys, "-reference_hpwl", options.referenceHpwl);
+   checkKey(keys,
+            "-timing_driven_repair_tns_end_percent",
+            options.timingDrivenRepairTnsEndPercent);
 diff --git a/openroad/gpl/src/replace.tcl b/openroad/gpl/src/replace.tcl
-index 4e0393b74a..983b25dace 100644
+index 059286d600..73a275e04f 100644
 --- a/openroad/gpl/src/replace.tcl
 +++ b/openroad/gpl/src/replace.tcl
-@@ -36,6 +36,7 @@ sta::define_cmd_args "global_placement" {\
-     [-routability_congested_nets_percentage routability_congested_nets_percentage]\
+@@ -25,24 +25,25 @@ sta::define_cmd_args "global_placement" {\
+     [-initial_place_max_fanout initial_place_max_fanout]\
+     [-routability_use_grt]\
+     [-routability_target_rc_metric routability_target_rc_metric]\
+     [-routability_max_density routability_max_density]\
+     [-routability_inflation_ratio_coef routability_inflation_ratio_coef]\
+     [-routability_max_inflation_ratio routability_max_inflation_ratio]\
+     [-routability_min_congestion_for_inflation routability_min_congestion_for_inflation]\
+     [-routability_max_inflation_total routability_max_inflation_total]\
+     [-routability_inflation_overflow routability_inflation_overflow]\
+     [-routability_max_inflation_step routability_max_inflation_step]\
      [-routability_rc_coefficients routability_rc_coefficients]\
      [-keep_resize_below_overflow keep_resize_below_overflow]\
 +    [-clusters_file clusters_file]\
      [-timing_driven_net_reweight_overflow timing_driven_net_reweight_overflow]\
      [-timing_driven_net_weight_max timing_driven_net_weight_max]\
      [-timing_driven_nets_percentage timing_driven_nets_percentage]\
-@@ -74,6 +75,7 @@ proc global_placement { args } {
+     [-virtual_cts_max_skew_fraction virtual_cts_max_skew_fraction]\
+     [-timing_driven_repair_tns_end_percent timing_driven_repair_tns_end_percent]\
+     [-pad_left pad_left]\
+     [-pad_right pad_right]\
+     [-disable_revert_if_diverge]\
+     [-disable_pin_density_adjust]\
+     [-random_seed random_seed]\
+     [-perturb_dist perturb_dist]\
+     [-enable_routing_congestion]\
+@@ -63,24 +64,25 @@ proc global_placement { args } {
+       -routability_inflation_ratio_coef \
+       -routability_max_inflation_ratio \
+       -routability_min_congestion_for_inflation \
+       -routability_max_inflation_total \
+       -routability_inflation_overflow \
+       -routability_max_inflation_step \
+       -routability_rc_coefficients \
+       -timing_driven_net_reweight_overflow \
+       -timing_driven_net_weight_max \
        -timing_driven_nets_percentage \
        -timing_driven_repair_tns_end_percent \
        -keep_resize_below_overflow \
@@ -550,11 +915,29 @@ index 4e0393b74a..983b25dace 100644
        -virtual_cts_max_skew_fraction \
        -random_seed \
        -perturb_dist \
+       -pad_left -pad_right \
+       -power_driven_net_weight \
+       -power_driven_clock_leaf_overflow \
+       -custom_net_weights} \
+     flags {-skip_initial_place \
+       -force_center_initial_place \
+       -skip_nesterov_place \
+       -timing_driven \
+       -timing_driven_repair_timing \
 diff --git a/openroad/gpl/test/BUILD b/openroad/gpl/test/BUILD
-index 085efc87cb..f26444373d 100644
+index 1d94e858bc..18f45d3da3 100644
 --- a/openroad/gpl/test/BUILD
 +++ b/openroad/gpl/test/BUILD
-@@ -427,6 +427,27 @@ cc_test(
+@@ -447,24 +447,45 @@ cc_test(
+     deps = [
+         "//openroad/gpl:gpl_impl",
+         "//openroad/odb/src/db",
+         "//openroad/odb/src/defin",
+         "//openroad/odb/src/lefin",
+         "//openroad/tst",
+         "//openroad/utl",
+         "@googletest//:gtest",
+         "@googletest//:gtest_main",
      ],
  )
  
@@ -582,12 +965,21 @@ index 085efc87cb..f26444373d 100644
  cc_test(
      name = "overflow_test",
      srcs = ["overflow_test.cpp"],
+     env = GPU_ENV_OFF,
+     deps = [
+         "//openroad/gpl:gpl_impl",
+         "//openroad/odb/src/db",
+         "//openroad/utl",
+         "@googletest//:gtest",
+         "@googletest//:gtest_main",
+     ],
+ )
 diff --git a/openroad/gpl/test/cohesion_test.cpp b/openroad/gpl/test/cohesion_test.cpp
 new file mode 100644
-index 0000000000..6b279ac31a
+index 0000000000..664741cad5
 --- /dev/null
 +++ b/openroad/gpl/test/cohesion_test.cpp
-@@ -0,0 +1,477 @@
+@@ -0,0 +1,484 @@
 +// SPDX-License-Identifier: BSD-3-Clause
 +// Copyright (c) 2026, The OpenROAD Authors
 +
@@ -615,6 +1007,7 @@ index 0000000000..6b279ac31a
 +#include "openroad/gpl/src/nesterovBase.h"
 +#include "openroad/gpl/src/nesterovPlace.h"
 +#include "openroad/gpl/src/placerBase.h"
++#include "openroad/gpl/src/routeBase.h"
 +#include "openroad/gpl/src/point.h"
 +#include "tst/fixture.h"
 +#include "utl/deleter.h"
@@ -633,6 +1026,9 @@ index 0000000000..6b279ac31a
 +    std::shared_ptr<NesterovBaseCommon> nbc;
 +    std::vector<std::shared_ptr<PlacerBase>> pb_vec;
 +    std::vector<std::shared_ptr<NesterovBase>> nb_vec;
++    // Global placement always has one; with routability off nothing reaches
++    // its global router, so it has none.
++    std::shared_ptr<RouteBase> rb;
 +    std::unique_ptr<NesterovPlace> np;
 +
 +    NesterovBase& nb() const { return *nb_vec.front(); }
@@ -685,11 +1081,14 @@ index 0000000000..6b279ac31a
 +    const NesterovBaseVars nb_vars(options);
 +    placer->nbc = std::make_shared<NesterovBaseCommon>(
 +        nb_vars, placer->pbc, &logger_, /* num_threads = */ 1, Clusters{});
-+    // As the RouteBase that a placement without one does not have: the
-+    // callbacks that create and destroy gcells keep it in step.
-+    placer->nbc->resizeMinRcCellSize();
 +    placer->nb_vec.push_back(std::make_shared<NesterovBase>(
 +        nb_vars, placer->pb_vec[0], placer->nbc, &logger_));
++    placer->rb = std::make_shared<RouteBase>(RouteBaseVars(options),
++                                             placer->db.get(),
++                                             /* grouter = */ nullptr,
++                                             placer->nbc,
++                                             placer->nb_vec,
++                                             &logger_);
 +    const NesterovPlaceVars np_vars(options, placer->nbc->getHpwl());
 +    placer->np
 +        = std::make_unique<NesterovPlace>(np_vars,
@@ -697,7 +1096,7 @@ index 0000000000..6b279ac31a
 +                                          placer->nbc,
 +                                          placer->pb_vec,
 +                                          placer->nb_vec,
-+                                          /* rb = */ nullptr,
++                                          placer->rb,
 +                                          /* tb = */ nullptr,
 +                                          /* cb = */ nullptr,
 +                                          /* pwb = */ nullptr,
@@ -1065,6 +1464,3 @@ index 0000000000..6b279ac31a
 +}
 +
 +}  // namespace gpl
--- 
-2.53.0
-

@@ -23,17 +23,17 @@ the //:bump onto an OpenROAD that has it.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
 ---
- openroad/grt/src/GlobalRouter.cpp                |  4 ++
- openroad/grt/src/fastroute/include/FastRoute.h   |  3 ++
- openroad/grt/src/fastroute/include/FileBacking.h | 19 ++++---
- openroad/grt/src/fastroute/src/FileBacking.cpp   | 64 ++++++++++++++++--------
+ openroad/grt/src/GlobalRouter.cpp             |  4 ++
+ .../grt/src/fastroute/include/FastRoute.h     |  3 +
+ .../grt/src/fastroute/include/FileBacking.h   | 19 ++++--
+ .../grt/src/fastroute/src/FileBacking.cpp     | 64 +++++++++++++------
  4 files changed, 64 insertions(+), 26 deletions(-)
 
 diff --git a/openroad/grt/src/GlobalRouter.cpp b/openroad/grt/src/GlobalRouter.cpp
-index 0651fc6451..b0d62954ba 100644
+index 3e0d063638..fd864c3e9b 100644
 --- a/openroad/grt/src/GlobalRouter.cpp
 +++ b/openroad/grt/src/GlobalRouter.cpp
-@@ -272,8 +272,12 @@ std::vector<Net*> GlobalRouter::initFastRoute(int min_routing_layer,
+@@ -289,8 +289,12 @@ std::vector<Net*> GlobalRouter::initFastRoute(int min_routing_layer,
      fastroute_->clearEdgesCapacityPerLayer();
    }
  
@@ -47,10 +47,10 @@ index 0651fc6451..b0d62954ba 100644
    initialized_ = true;
    return nets;
 diff --git a/openroad/grt/src/fastroute/include/FastRoute.h b/openroad/grt/src/fastroute/include/FastRoute.h
-index e855e66bbc..2a69aaf66d 100644
+index 8568f4eab5..292c92ff0c 100644
 --- a/openroad/grt/src/fastroute/include/FastRoute.h
 +++ b/openroad/grt/src/fastroute/include/FastRoute.h
-@@ -304,6 +304,9 @@ class FastRouteCore
+@@ -422,6 +422,9 @@ class FastRouteCore
    {
      route_finisher_ = std::move(finisher);
    }
@@ -58,8 +58,8 @@ index e855e66bbc..2a69aaf66d 100644
 +  void pageOutGrid() { backing_.pageOut(); }
 +  void prefetchGrid() { backing_.willNeed(); }
    int totalOverflow() const { return total_overflow_; }
-   bool has2Doverflow() const { return has_2D_overflow_; }
-   void setCongestionOnly(bool congestion_only)
+   // Recomputes totalOverflow() from the edge usage, also from demand added
+   // without a run.
 diff --git a/openroad/grt/src/fastroute/include/FileBacking.h b/openroad/grt/src/fastroute/include/FileBacking.h
 index 158270e41f..9624337082 100644
 --- a/openroad/grt/src/fastroute/include/FileBacking.h
@@ -111,7 +111,7 @@ index 158270e41f..9624337082 100644
  
  }  // namespace grt
 diff --git a/openroad/grt/src/fastroute/src/FileBacking.cpp b/openroad/grt/src/fastroute/src/FileBacking.cpp
-index 9a8263b694..207106a178 100644
+index 890d39019e..f28fa0422e 100644
 --- a/openroad/grt/src/fastroute/src/FileBacking.cpp
 +++ b/openroad/grt/src/fastroute/src/FileBacking.cpp
 @@ -26,6 +26,7 @@ void FileBacking::reserve(utl::Logger* logger,
@@ -222,5 +222,3 @@ index 9a8263b694..207106a178 100644
  size_t FileBacking::pageSlack()
  {
    return 2 * sysconf(_SC_PAGESIZE);
--- 
-2.53.0

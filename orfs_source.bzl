@@ -107,12 +107,6 @@ ORFS_PATCHES = [
     # 0099: asap7/tinyRocket-regfile: Rocket's register file, inline in
     # Rocket, moved by surgery into Rocket_rf and generated.
     Label("//patches:0099-orfs-tinyrocket-regfile.patch"),
-    # global_connect skips dont_touch instances, and AUTO_MEMORIES_REGFILES marks the
-    # dissolved register files' cores dont_touch before the PDN step, so
-    # their supply pins stayed on no net. The PDN step connects them.
-    # Not upstreamed -- retire with the regfile drafts at a bump onto an
-    # ORFS that connects them.
-    Label("//patches:0124-orfs-pdn-dont-touch-supplies.patch"),
     # 0139: gui_<stage> opens the web viewer, qt_<stage> the Qt GUI
     # (web_<stage> goes), so a GUI needs no Qt build; bazel-orfs runs
     # gui_ through the odb-debug daemon and refuses qt_ (make.tpl). Not upstreamed; retires at a

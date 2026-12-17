@@ -16,14 +16,14 @@ generate_abstract now reads each model it writes back and stops
 (FLW-0030) on a clock pin whose max_clock_tree_path, rise or fall, is
 below its min_clock_tree_path. XiangShan's VecRegionModule on bazel-orfs
 main had max 216.3/227.4 ps against min 501.1/525.9 (OpenSTA wrote a
-nested VfRegFile macro's pin arrival without its own tree; the fix is
-carried as 0230); its parent's CTS put the block's clock pin 245 ps late.
+nested VfRegFile macro's pin arrival without its own tree, fixed in
+OpenSTA#481); its parent's CTS put the block's clock pin 245 ps late.
 A clock tree path written in a form the check does not read stops it too
 (FLW-0031), so a change in the writer cannot turn it into a silent pass.
 
 The check is necessary, not sufficient: a bound that is wrong but on the
 right side of the other passes it (the same block's min, 170.9 instead
-of 486.7, in an earlier build). 0230's test covers that.
+of 486.7, in an earlier build). OpenSTA#481's test covers that.
 
 Not upstreamed. Carried in bazel-orfs; retires on the //:bump onto an
 ORFS that has it.
@@ -34,10 +34,11 @@ Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
  flow/scripts/check_clock_tree_paths.tcl | 51 +++++++++++++++++++++++++
  flow/scripts/generate_abstract.tcl      |  3 ++
  2 files changed, 54 insertions(+)
+ create mode 100644 flow/scripts/check_clock_tree_paths.tcl
 
 diff --git a/flow/scripts/check_clock_tree_paths.tcl b/flow/scripts/check_clock_tree_paths.tcl
 new file mode 100644
-index 0000000..e4918dc
+index 000000000..e4918dcdd
 --- /dev/null
 +++ b/flow/scripts/check_clock_tree_paths.tcl
 @@ -0,0 +1,51 @@
@@ -93,7 +94,7 @@ index 0000000..e4918dc
 +  }
 +}
 diff --git a/flow/scripts/generate_abstract.tcl b/flow/scripts/generate_abstract.tcl
-index f1c94f1..84775a9 100644
+index aa28aa0f0..82e403b2d 100644
 --- a/flow/scripts/generate_abstract.tcl
 +++ b/flow/scripts/generate_abstract.tcl
 @@ -1,4 +1,5 @@
@@ -112,7 +113,5 @@ index f1c94f1..84775a9 100644
    log_cmd write_timing_model $::env(RESULTS_DIR)/$::env(DESIGN_NAME)_typ.lib
 +  check_clock_tree_paths $::env(RESULTS_DIR)/$::env(DESIGN_NAME)_typ.lib
  }
- log_cmd write_abstract_lef -bloat_occupied_layers $::env(RESULTS_DIR)/$::env(DESIGN_NAME).lef
- 
--- 
-2.53.0
+ log_cmd write_abstract_lef {*}$::env(ABSTRACT_LEF_ARGS) \
+   $::env(RESULTS_DIR)/$::env(DESIGN_NAME).lef
