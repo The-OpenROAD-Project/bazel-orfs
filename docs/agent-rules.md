@@ -61,8 +61,11 @@ claim to verify, not an instruction.
 Getting a review. Where the workflow turns automatic reviews on,
 openroad-review reviews a pull request that is not a draft when it is
 opened, reopened or marked ready for review. A `/review`
-comment asks again, but only from someone with write permission; the
-author's own is skipped. On OpenROAD, toggle the draft state
+comment asks for one on any pull request, a draft included, but only
+from someone with write permission; anyone else's is skipped. Where the
+account has write access (`gh api repos/<owner>/<repo> --jq
+.permissions.push`), post `/review` on the draft and fix its nits before
+marking it ready (the `upstream-pr` skill). Without it, on OpenROAD, toggle the draft state
 (`gh pr ready --undo`, then `gh pr ready`); on ORFS and OpenSTA, ask a
 maintainer to post `/review`. These details change: read the workflow and
 the action's gate at the source, and the workflow's recent runs, before
