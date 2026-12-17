@@ -39,7 +39,7 @@ Iterate a block to done before building the parent on it. Do not add machinery t
 
 ## 4. A design README says what is
 
-A design's README gives the current number and the current problems. History (was, fell from, fixed in) lives in PR bodies, the KPI series and its plot, and the `ideas/` inventory. A fixed problem leaves the README, and a figure drawn for it is re-rendered to match.
+A design's README gives the current number and the current problems. History (was, fell from, fixed in) lives in PR bodies, the KPI series and its plot, and the `ideas/` inventory. A fixed problem leaves the README, and a figure drawn for it is re-rendered to match. When an upstream issue or pull request holds a problem's story, the README keeps a link to it, plus the carried patch or test, never a second copy of the story.
 
 ## 5. A test in a public PR tests the intended behaviour
 
