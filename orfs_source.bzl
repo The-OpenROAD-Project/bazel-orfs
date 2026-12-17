@@ -179,6 +179,13 @@ ORFS_PATCHES = [
     # boundary groups; hold after. test/reg2reg_first. Not upstreamed;
     # retires at a bump onto an ORFS that carries it.
     Label("//patches:0255-orfs-setup-repair-reg2reg-first.patch"),
+    # 0266: AUTO_MEMORIES finds the parameters to drop from a black-boxed
+    # memory's instances with `dump -readable`. Since yosys 0.71 plain
+    # dump prints a name that is not a built-in IdString as a handle, so
+    # AW was left on asap7/cva6's SRAMs and abc_new's box_derive stopped
+    # on it. test/yosys_drop_parameters. Not upstreamed; retires at a
+    # bump onto an ORFS that carries it.
+    Label("//patches:0266-orfs-memories-dump-readable.patch"),
 ]
 
 # Generate the BUILD file for any design directory that has a config.mk
