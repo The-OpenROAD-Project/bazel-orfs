@@ -12,7 +12,7 @@ Every carried patch is friction on every bump, but the ways to shed one cost ver
 
 1. **Drop it**: nothing uses it any more. A pull request here.
 2. **Bump**: upstream already carries it. A pull request here, and no maintainer's attention spent.
-3. **Upstream it**: a pull request upstream, and the maintainers' attention it costs. The human orders it (CLAUDE.md, "Upstream repositories"); the `upstream-pr` skill does it.
+3. **Upstream it**: a pull request upstream, and the maintainers' attention it costs. The human orders it (`docs/agent-rules.md`, "Upstream repositories are read-only"); the `upstream-pr` skill does it.
 
 Go down a rung only when the one above it cannot shed the patch.
 

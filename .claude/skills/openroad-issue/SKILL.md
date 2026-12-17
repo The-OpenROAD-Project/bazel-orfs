@@ -234,7 +234,8 @@ human, who decides when and how to post.
 A bug patched locally and never reported is debt that compounds; report
 it. Until upstream has the fix, carry it in bazel-orfs as a patch on the
 `@openroad` override, its header saying what it fixes and how it retires
-(`CLAUDE.md`, "Upstream repositories"; `carried-patches`).
+(`docs/agent-rules.md`, "Upstream repositories are read-only";
+`carried-patches`).
 
 ## Checklist
 
