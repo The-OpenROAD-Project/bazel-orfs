@@ -27,22 +27,44 @@ the description edited, the commits reworded and force-pushed.
 
 ## Review bots: trust, but verify
 
-Every OpenROAD project, ORFS, OpenROAD and OpenSTA among them, has its
-pull requests reviewed by Gemini Code Assist, and it is not to be
-particularly trusted: a nit is a claim to verify, not an instruction.
-For each one, on any pull request, ours or upstream:
+Pull requests on OpenROAD, ORFS and OpenSTA are reviewed by
+openroad-review[bot] (each repository's `.github/workflows/openroad-review.yml`,
+which runs The-OpenROAD-Project/OpenROAD-review), and Gemini Code Assist
+may review as well. Neither is to be particularly trusted: a finding is a
+claim to verify, not an instruction.
+
+Getting a review. Where the workflow turns automatic reviews on,
+openroad-review reviews a pull request that is not a draft when it is
+opened, reopened or marked ready for review. A `/review`
+comment asks again, but only from someone with write permission; the
+author's own is skipped. On OpenROAD, toggle the draft state
+(`gh pr ready --undo`, then `gh pr ready`); on ORFS and OpenSTA, ask a
+maintainer to post `/review`. These details change: read the workflow and
+the action's gate at the source, and the workflow's recent runs, before
+relying on them, rather than a copy here.
+
+Reading a review. openroad-review numbers its findings F1, F2, ... in a
+table in the review body, and posts most of them as inline threads too. A
+finding outside the diff exists only in the body.
+
+For each finding, on any pull request, ours or upstream, and the same for
+Gemini's:
 
 - check it against the code: does the problem exist, does the suggestion
   fix it, does it hold for every caller;
+- take a real bug, and a change that turns a silent failure loud;
 - reject a suggestion that turns a hard failure into a silent fallback (a
-  quashed null, a default that hides a missing input): the change fails
-  early and loudly on purpose;
-- take it, or don't;
-- reply on the thread, "Taken: <what changed>" or "Not taken: <why>", and
-  resolve it.
+  quashed null, a null guard, a default that hides a missing input): the
+  change fails early and loudly on purpose;
+- a finding about code the pull request does not make worse is
+  "Not taken: pre-existing";
+- answer an inline thread with "Taken: <what changed>" or
+  "Not taken: <why>", and resolve it; answer the findings that exist only
+  in the review body in one pull request comment, one line each
+  ("F3 — Taken: <what changed>").
 
-Every thread answered and resolved, so the human reviewer sees none open
-that nobody looked at.
+Every finding answered and every thread resolved, so the human reviewer
+sees none open that nobody looked at.
 
 ## Synthesis frontend
 
