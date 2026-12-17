@@ -3,12 +3,14 @@
 # 3_3_place_gp.log) ran with both its drivers; the counts go to OUT, and a
 # part without either fails.
 #
-# Neither pass says so in the exit status when it does not run. The
-# timing-driven pass prints GPL-0100 per iteration. The routability-driven
-# pass prints GPL-0040 per inflation round only, and none when congestion
-# never asks for inflation (the single top's parent: 62 routability-mode
-# iterations, no inflation); GPL-1017 counts its iterations either way.
-# The pin pull's GPL-0198 is counted, not required.
+# Neither driver says so in the exit status when it does not run. The
+# timing-driven driver prints GPL-0100 ("Timing-driven iteration N/M")
+# at each net reweight, virtual or not. The routability-driven driver
+# prints GPL-0041 ("Routability step N at overflow O: weighted congestion
+# ...") at each step of its schedule, also when the congestion is under
+# the target and no cell is inflated. A placement converges only past the
+# schedule's first overflow, so routability on means one step at least,
+# unless every step is below the target overflow (GPL-0437) and none runs.
 set -eu
 part=$1
 log=$2
@@ -17,11 +19,9 @@ if [ ! -r "$log" ]; then
   echo "$part: no global placement log $log" >&2
   exit 1
 fi
-timing=$(grep -c 'GPL-0100' "$log" || true)
-routability=$(grep -o 'GPL-1017\] Routability mode iteration count: *[0-9]*' "$log" | grep -o '[0-9][0-9]*$' | tail -n 1)
-routability=${routability:-0}
-pull=$(grep -c 'GPL-0198' "$log" || true)
-echo "$part: $timing timing-driven iterations, $routability routability-mode iterations, $pull pin pulls" | tee "$out"
+timing=$(grep -c 'GPL-0100\] Timing-driven iteration' "$log" || true)
+routability=$(grep -c 'GPL-0041\] Routability step' "$log" || true)
+echo "$part: $timing timing-driven iterations, $routability routability steps" | tee "$out"
 if [ "$timing" -gt 0 ] && [ "$routability" -gt 0 ]; then
   exit 0
 fi
