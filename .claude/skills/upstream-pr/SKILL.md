@@ -3,10 +3,10 @@ name: upstream-pr
 description: >-
   Turns fixes carried in bazel-orfs as patches into an upstream pull request (OpenROAD, ORFS, ...)
   a maintainer can review: one commit per concern, written for the upstream reader, linted with
-  upstream's own Bazel-wired tools, a draft force-pushed only until it leaves draft by itself,
-  merge commits after, bot comments answered, the carried patch left alone while it settles. Use
-  only once the human has ordered the upstream pull request, before every push to one, and when
-  its lint or clang-tidy check fails.
+  upstream's own Bazel-wired tools, a draft reviewed with the bot's `/review` where available and
+  force-pushed only until it leaves draft by itself, merge commits after, bot comments answered,
+  the carried patch left alone while it settles. Use only once the human has ordered the upstream
+  pull request, before every push to one, and when its lint or clang-tidy check fails.
 ---
 
 > **Repo**: Run from the bazel-orfs root, with a clone of the upstream repository (OpenROAD, ORFS, ...) in `tmp/`. Applies only once the human has ordered the upstream pull request; until then the change is a carried patch (`docs/agent-rules.md`, "Upstream repositories are read-only").
@@ -39,7 +39,16 @@ Lint with the tools upstream wires up, at CI's pins, never with the ones install
 
 **Draft first.** Open the pull request as a draft. Correctness evidence that takes hours can come after it is opened; it may fail, and a draft says that is possible. While it is a draft, rewrite freely and force-push: squash, reorder, fix commits in place, so the series stays one commit per concern.
 
-**Ready by itself.** An ordered pull request leaves draft without waiting for the human once CI is green and every bot thread is answered (§5). It stays a draft only while evidence is pending or while it is stacked on another unmerged pull request (`dogfooding`, rule 6). Leaving draft is also what asks for a bot review where it runs automatically (`docs/agent-rules.md`, "Review bots").
+**`/review` on the draft, where it is available.** The bot reviews the draft before any human reviewer sees it, so its nits are fixed in the commits that own them rather than piled on as papercut commits under review:
+
+1. Open the draft.
+2. Read whether the account may post `/review` there, each time, since access changes: `gh api repos/<owner>/<repo> --jq .permissions.push` is `true` with write access, and openroad-review skips a `/review` from anyone without it, saying so only in its run log (`docs/agent-rules.md`, "Review bots"). Where it is `true`, comment `/review` on the draft; the bot takes it on a draft.
+3. Verify, answer and resolve every finding (§5); a taken one is fixed in the commit that owns it and force-pushed. Post `/review` again only when the fixes changed more than the nits.
+4. Mark it ready (`gh pr ready`) once CI is green and every bot thread is answered.
+
+Where `/review` is not available, skip steps 2 and 3: the draft goes ready on the same condition, and leaving draft is what asks for the bot's review where it runs automatically.
+
+**Ready by itself.** An ordered pull request leaves draft without waiting for the human once CI is green and every bot thread is answered (§5). It stays a draft only while evidence is pending or while it is stacked on another unmerged pull request (`dogfooding`, rule 6).
 
 **Merge commits once it is out of draft.** From then on, new commits only: bring upstream's master in with a merge commit, never a rebase or a force-push, so a reviewer's comments stay attached to what they read.
 
