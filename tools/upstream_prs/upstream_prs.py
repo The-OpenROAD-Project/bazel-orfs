@@ -126,6 +126,28 @@ def parse_iso(ts: str) -> datetime:
     return datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone(timezone.utc)
 
 
+def mark_bots(node: object) -> object:
+    """Give every GraphQL actor of type Bot its ``[bot]`` suffix, in place.
+
+    GraphQL names an app by its bare login (``openroad-review``, not
+    ``openroad-review[bot]``), so a bot outside BOT_LOGINS would pass for a
+    reviewer, and looking it up as a user then fails. The queries ask for
+    each actor's ``__typename``; this marks the bots once, where a response
+    comes in, for is_bot() to see.
+    """
+    if isinstance(node, dict):
+        if node.get("__typename") == "Bot" and node.get("login"):
+            login = str(node["login"])
+            if not login.endswith("[bot]"):
+                node["login"] = login + "[bot]"
+        for value in node.values():
+            mark_bots(value)
+    elif isinstance(node, list):
+        for value in node:
+            mark_bots(value)
+    return node
+
+
 def is_bot(login: Optional[str]) -> bool:
     if not login:
         return True
@@ -500,14 +522,14 @@ fragment PRFields on PullRequest {
   }
   comments(last: 50) {
     nodes {
-      author { login }
+      author { login __typename }
       createdAt
       body
     }
   }
   reviews(last: 50) {
     nodes {
-      author { login }
+      author { login __typename }
       state
       submittedAt
       body
@@ -518,7 +540,7 @@ fragment PRFields on PullRequest {
       isResolved
       comments(last: 10) {
         nodes {
-          author { login }
+          author { login __typename }
           createdAt
           body
         }
@@ -560,9 +582,9 @@ def discover_repo_default_reviewer(
           orderBy: {{field: UPDATED_AT, direction: DESC}}
         ) {{
           nodes {{
-            mergedBy {{ login }}
+            mergedBy {{ login __typename }}
             reviews(last: 10) {{
-              nodes {{ author {{ login }} }}
+              nodes {{ author {{ login __typename }} }}
             }}
           }}
         }}
@@ -571,7 +593,7 @@ def discover_repo_default_reviewer(
     """
     resp = gh_runner(["api", "graphql", "-f", f"query={query}"])
     assert isinstance(resp, dict)
-    nodes = resp["data"]["repository"]["pullRequests"]["nodes"] or []
+    nodes = mark_bots(resp["data"]["repository"]["pullRequests"]["nodes"] or [])
     return top_reviewer_from_merged_prs(nodes, author)
 
 
@@ -647,7 +669,7 @@ def fetch_open_prs(
         repo_node = resp["data"]["repository"]
         for n in batch:
             if repo_node.get(f"pr{n}"):
-                prs.append(repo_node[f"pr{n}"])
+                prs.append(mark_bots(repo_node[f"pr{n}"]))
     return prs
 
 
