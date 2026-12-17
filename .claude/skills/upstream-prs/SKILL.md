@@ -8,7 +8,7 @@ description: >-
   or how long reviewers have been inactive.
 ---
 
-> **Repo**: Run from bazel-orfs or any workspace that depends on it. Every write to an upstream repository still needs the human's explicit order (`CLAUDE.md`, "Upstream repositories").
+> **Repo**: Run from bazel-orfs or any workspace that depends on it. Every write to an upstream repository still needs the human's explicit order (`docs/agent-rules.md`, "Upstream repositories are read-only").
 
 Triage open pull requests across `The-OpenROAD-Project/{OpenROAD, OpenROAD-flow-scripts, OpenSTA}` without hand-assembling GraphQL queries or guessing reviewer schedules.
 

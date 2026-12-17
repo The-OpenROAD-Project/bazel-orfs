@@ -25,6 +25,31 @@ when. `Co-Authored-By` and the "Generated with Claude Code" line stay
 where the repository allows them. A link that slipped in is taken out:
 the description edited, the commits reworded and force-pushed.
 
+## Upstream repositories are read-only
+
+Every repository that is not this workspace's own is read-only for an
+agent unless the human gives an explicit order for a specific change:
+ORFS, OpenROAD, OpenSTA, yosys, the BCR and its modules, bazel-orfs itself
+for a consumer, and every other. That covers every write: opening a pull
+request or issue, commenting on one, pushing a branch to a fork in
+preparation for one, any `gh api` write. A fix being correct, small or
+obviously wanted is not permission; neither is the fix having been
+carried for a while.
+
+A fix needed upstream is carried as a patch on the dependency's override
+instead, its header saying what it fixes, that it is not upstreamed, and
+how it retires (the bump onto an upstream that carries the change).
+Carrying it proves the fix is needed and lets it churn where churn is
+cheap; report carried patches as upstream candidates and do not act on
+them (`carried-patches`).
+
+Whatever leaves the machine on an order, a pull request, an issue, a
+comment or a pushed commit, is purged first: local paths, host and user
+names, employer and private names and addresses, private URLs and internal
+references, Claude session links, secrets and embargoed detail, and any
+hash of these (bazel-orfs's `CLAUDE.md`, "Confidentiality purge", is the
+full list).
+
 ## Review bots: trust, but verify
 
 Pull requests on OpenROAD, ORFS and OpenSTA are reviewed by

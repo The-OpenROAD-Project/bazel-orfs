@@ -8,7 +8,7 @@ description: >-
   upstream-pr and openroad-issue skills.
 ---
 
-> **Repo**: Run from the bazel-orfs root with `gh`. It only reads upstream; writing the issue or pull request still needs the human's order (CLAUDE.md, "Upstream repositories").
+> **Repo**: Run from the bazel-orfs root with `gh`. It only reads upstream; writing the issue or pull request still needs the human's order (`docs/agent-rules.md`, "Upstream repositories are read-only").
 
 Each upstream repository says how it wants
 issues and pull requests written; read it at the source each time, because

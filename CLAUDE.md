@@ -109,22 +109,11 @@ found:
 ## Upstream repositories: moratorium on pull requests
 
 Upstream repositories are **read-only for you** unless the human gives an
-explicit order for a specific change. That covers every write: opening a
-pull request or issue, commenting on one, pushing a branch to a fork in
-preparation for one, any `gh api` write. It applies to ORFS, OpenROAD,
-OpenSTA, yosys, the BCR and its modules, and every other repository that
-is not bazel-orfs. A fix being correct, small, or obviously wanted is not
-permission; neither is the fix having been carried here for a while.
-
-When a fix is needed upstream, **carry it here as a patch**: a
-`patches/00NN-orfs-*.patch` listed in `ORFS_PATCHES` (`orfs_source.bzl`)
-for ORFS, the equivalent override mechanism for other modules. The patch
-header says what it fixes, that it is not upstreamed, and how it retires
-(the `//:bump` onto an upstream that carries the change). Carrying it
-here is what proves the fix is needed and lets it churn where the churn is
-cheap; the human prompts the upstream PR when the fix has settled and the
-timing is right. Report carried patches as candidates for upstreaming;
-do not act on them.
+explicit order for a specific change, and a fix needed upstream is carried
+here as a patch: `docs/agent-rules.md`, "Upstream repositories are
+read-only". In bazel-orfs an ORFS fix is a `patches/00NN-orfs-*.patch`
+listed in `ORFS_PATCHES` (`orfs_source.bzl`); other modules carry theirs
+on their override in `MODULE.bazel`.
 
 When the human orders one, the `upstream-pr` skill turns the carried
 patches into the pull request: one commit per concern, written for the
