@@ -42,5 +42,5 @@ Pass `--markdown` for a GitHub Markdown table.
 
 How reviewer inactivity is measured:
 
-- **Clock start:** After the latest human reviewer event (or PR creation if none), the clock starts at the author's latest non-merge commit, or first prose reply when no code change was needed. `Merge ...` maintenance commits, bot comments, `/gemini review`, and follow-up pings do not reset the wait time.
+- **Clock start:** After the latest human reviewer event (or PR creation if none), the clock starts at the author's latest non-merge commit, or first prose reply when no code change was needed. `Merge ...` maintenance commits, bot comments, slash commands (`/review`, `/gemini review`), and follow-up pings do not reset the wait time.
 - **Empirical active days, not hardcoded calendars:** Over the preceding `--weeks` weeks (default `12`), the tool queries each reviewer's actual review, comment, and merge dates across OpenROAD, ORFS, and OpenSTA to estimate their reaction probability `p[Mon..Sun]` in `[0, 1]`. Regional weekends (such as Friday–Saturday off, Sunday–Thursday active), weekend-active maintainers, and part-time reviewers follow directly from observation. Rows at or above `4.0` expected active days are marked `[PING]`.

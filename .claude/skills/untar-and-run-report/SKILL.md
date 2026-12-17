@@ -14,8 +14,6 @@ and start a debugger, without cloning a repository or reading an
 analysis. Prefer a `git am` patch with a failing test when the
 reproduction is small enough (`openroad-issue`); this is the fallback.
 
-ARGUMENTS: $ARGUMENTS
-
 ## What this skill produces
 
 1. A `.tar.gz` archive (from `make <script>_issue`) that reproduces the bug.

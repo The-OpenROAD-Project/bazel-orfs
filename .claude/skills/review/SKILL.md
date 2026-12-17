@@ -10,8 +10,6 @@ description: >-
 
 Review the changes since main for style, policy and consistency in bazel-orfs.
 
-ARGUMENTS: $ARGUMENTS
-
 ## 1. Gather context
 
 `git fetch origin` and check that `origin/main` is an ancestor of HEAD; if not, warn that a rebase is needed before merging. Read the uncommitted changes, the commits since main, the changed files and `CLAUDE.md`.

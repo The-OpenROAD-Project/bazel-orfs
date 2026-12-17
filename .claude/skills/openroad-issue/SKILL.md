@@ -15,8 +15,6 @@ origin/master, apply the patch, `bazelisk test`, observe the failure.
 Every step here compresses the reproduction from gigabytes and hours to
 kilobytes and seconds. Do not bury that under analysis.
 
-ARGUMENTS: $ARGUMENTS
-
 ## Output
 
 A standalone `.md` file in `tmp/`, small enough to paste into a GitHub
@@ -175,9 +173,9 @@ In the OpenROAD clone at origin/master, under
 
 - the minimal LEF, DEF and liberty files and a test Tcl script;
 - a pass/fail test that states the intended behaviour: `check` and
-  `exit_summary` from `test/helpers.tcl`, registered with
-  `check_passfail = True` (and in `PASSFAIL_TESTS` for CMake), rather
-  than a new `.ok` file (`dogfooding`, rule 5). A `.ok` file only where
+  `exit_summary` from `test/helpers.tcl`, listed in the module's
+  `PASSFAIL_TESTS` in `openroad/<module>/test/BUILD`, rather than a new
+  `.ok` file (`dogfooding`, rule 5). A `.ok` file only where
   the module's tests are golden-output by nature;
 - a test entry in `openroad/<module>/test/BUILD`.
 
@@ -247,5 +245,5 @@ it. Until upstream has the fix, carry it in bazel-orfs as a patch on the
 - [ ] No absolute paths or environment variable dependencies in the patch or test files
 - [ ] All files are text (no binary `.odb`)
 - [ ] Test runs and fails in under 30 seconds
-- [ ] Issue body under 60K characters
-- [ ] No markdown headers, bold, tables or collapsible sections in the issue body
+- [ ] Issue body under about 65,536 characters
+- [ ] No markdown headers, bold or collapsible sections in the issue body; tables only for large, genuinely tabular data

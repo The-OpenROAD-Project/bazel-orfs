@@ -8,12 +8,8 @@ description: >-
   yosys or OpenSTA, before packaging a reproducer.
 ---
 
-This is the diagnosis layer that comes *before* packaging. Once you know
-what the failure is and have a minimal `.tcl` that triggers it, hand off to:
-
-- `/openroad-issue` — file it upstream as a `git am` patch + failing bazel test.
-- `/untar-and-run-report` — ship it as an untar-and-run `.tar.gz` archive.
-- `/odb-to-cpp` — turn a whittled `.odb` into a self-contained C++ unit test.
+This is the diagnosis layer that comes *before* packaging: what the
+failure is, and a minimal `.tcl` that triggers it.
 
 ## 1. Decode the exit code — openroad does not terminate itself
 
