@@ -1,12 +1,12 @@
 ---
 name: upstream-pr
 description: >-
-  Turns fixes carried in bazel-orfs as patches into an upstream pull request (OpenROAD, ORFS,
-  ...) a maintainer can review: one commit per concern, written for the upstream reader, linted
-  with upstream's own Bazel-wired tools, a draft force-pushed only until ready, bot comments
-  answered, the carried patch left alone while it settles. Use only once the human has ordered
-  the upstream pull request, before every push to one, and when its lint or clang-tidy check
-  fails.
+  Turns fixes carried in bazel-orfs as patches into an upstream pull request (OpenROAD, ORFS, ...)
+  a maintainer can review: one commit per concern, written for the upstream reader, linted with
+  upstream's own Bazel-wired tools, a draft force-pushed only until it leaves draft by itself,
+  merge commits after, bot comments answered, the carried patch left alone while it settles. Use
+  only once the human has ordered the upstream pull request, before every push to one, and when
+  its lint or clang-tidy check fails.
 ---
 
 > **Repo**: Run from the bazel-orfs root, with a clone of the upstream repository (OpenROAD, ORFS, ...) in `tmp/`. Applies only once the human has ordered the upstream pull request; until then the change is a carried patch (`docs/agent-rules.md`, "Upstream repositories are read-only").
@@ -31,35 +31,28 @@ The tests check intended behaviour, not golden output (`dogfooding`, rule 5); a 
 
 ## 3. Upstream's lint, with upstream's own tools
 
-Lint with the tools upstream wires up, never with the ones installed here. A host `clang-format`, `clang-tidy`, `tclint` or `black` is another version with another configuration: it reformats lines the change never touched, or passes what CI flags. Each finding CI catches instead is a round trip through a job that takes tens of minutes, and a papercut commit on a pull request under review.
+Lint with the tools upstream wires up, at CI's pins, never with the ones installed here: a host `clang-format`, `clang-tidy`, `tclint` or `black` is another version with another configuration, and each finding CI catches instead is a round trip of tens of minutes and a papercut commit under review. On OpenROAD that is `bazelisk run //:fix_lint` and clang-tidy as a Bazel aspect (`docs/contrib/LintTargets.md`); on ORFS, the versions its CI configuration names, installed in a venv under `tmp/`. Lint every commit, on a local throwaway merge with upstream's master.
 
-OpenROAD wires its linters into Bazel at CI's pins (`docs/contrib/LintTargets.md`, `AGENTS.md`); use those and nothing else:
+[reference-lint.md](reference-lint.md) has the commands and their traps, and the checks that are not linters: OpenSTA's hand style and its Bazel build inside an OpenROAD tree, the Security-Scan word list, and the trailer a CLA-gated repository refuses. Read it before the first push.
 
-- `bazelisk run //:fix_lint` does everything: formats, then lints, C++, Tcl, Starlark, Python and YAML. `bazelisk test //:lint_test` checks without writing.
-- One language at a time: `//:tidy_cc` (clang-format, not clang-tidy), `//:tidy_tcl`, `//:tidy_bzl`, `//:tidy_py` and `//:tidy_yaml` format in place; `//:fmt_<lang>_test` and `//:lint_<lang>_test` check. The full list is `docs/contrib/LintTargets.md`.
-- clang-tidy is not in `fix_lint`. It runs as a Bazel aspect with the LLVM toolchain's clang-tidy, as CI's Clang-Tidy-Bazel job does: `bazelisk build --config=lint //openroad/<module>/...` for each module the change touches, then `tools/lint/collect_clang_tidy.sh "$(bazelisk info bazel-bin)" tidy.txt` for the findings; the build alone prints none. CI fails only on findings on lines the pull request changes. Fix those and leave the rest: a module has hundreds of findings on lines nobody touched.
-- Under remote execution the clang-tidy actions can fail with `'stddef.h' file not found`, and the collector then counts only the files that ran. Add `--strategy=AspectRulesLintClangTidy=local`, and read the collector's `clang-tidy outputs` count before trusting `Findings: 0`.
-- Lint the branch merged with upstream's master, in a local throwaway merge that is never pushed. CI lints that merge, and the lint configuration changes on master too: a branch based before OpenROAD's bfa8233b0c cannot run clang-tidy at all on its own.
+## 4. A pull request's lifecycle
 
-Where upstream has not wired a linter into Bazel (ORFS), read the version from upstream's CI configuration (`.github/workflows/black.yaml`; tclint and tclfmt in `.github/requirements/requirements_lock.txt`) and install exactly that version in a venv under `tmp/`. Do not copy the versions into this skill; they go stale.
+**Draft first.** Open the pull request as a draft. Correctness evidence that takes hours can come after it is opened; it may fail, and a draft says that is possible. While it is a draft, rewrite freely and force-push: squash, reorder, fix commits in place, so the series stays one commit per concern.
 
-Generated files equal their generator's output. ORFS's variable documentation is generated from `variables.yaml`; run the generator, and when it also rewrites drift unrelated to the change, put only the change's part in by hand so the diff stays the change's.
+**Ready by itself.** An ordered pull request leaves draft without waiting for the human once CI is green and every bot thread is answered (§5). It stays a draft only while evidence is pending or while it is stacked on another unmerged pull request (`dogfooding`, rule 6). Leaving draft is also what asks for a bot review where it runs automatically (`docs/agent-rules.md`, "Review bots").
 
-Lint every commit, not only the last: a series where commit 2 fixes commit 1's lint is two concerns, one of them noise.
+**Merge commits once it is out of draft.** From then on, new commits only: bring upstream's master in with a merge commit, never a rebase or a force-push, so a reviewer's comments stay attached to what they read.
 
-A patch for ORFS reads its variables plainly, as ORFS's `docs/contrib/TclContract.md` asks: a default in `variables.yaml` and `$::env(NAME)`, no `env_var_*` or `info exists ::env(...)` guard.
+**`pr-head` red because of CI.** Reviewers skip a pull request whose `CI-Public/pr-head` is red. When it is red for a reason in CI rather than in the change (a flake, a stale base), push a merge of upstream's master, or an empty `git commit -s --allow-empty` when master has not moved, until it is green. `pr-merge` red with `pr-head` green is left alone: it waits for the dependency or a rerun.
 
-## 4. Draft first, and force-push only while it is a draft
-
-Open the pull request as a draft. Correctness evidence that takes hours can come after it is opened; it may fail, and a draft says that is possible.
-
-While it is a draft, rewrite freely and force-push: squash, reorder, fix commits in place, so the series stays one commit per concern. Once the human marks it ready for review, stop: new commits only, fast-forward pushes, so a reviewer's comments stay attached to what they read.
+**QoR limits within noise.** When a flow test trips `metrics_limits` by an amount within the run-to-run noise, report the numbers on the pull request and leave the limits alone; rebaselining is the maintainers' call.
 
 ## 5. Bot review: verify, answer, resolve
 
 Every review-bot comment is verified, answered and resolved, as
-`docs/agent-rules.md` ("Review bots: trust, but verify") says; a nit that
-is taken goes into the commit that owns the concern.
+`docs/agent-rules.md` ("Review bots: trust, but verify") says. A finding that
+is taken goes into the commit that owns the concern while the pull request
+is a draft, and into a new commit once it is out of draft.
 
 ## 6. The carried patch stays put while the pull request settles
 
