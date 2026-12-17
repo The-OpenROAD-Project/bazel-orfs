@@ -363,6 +363,9 @@ exports_files(
         # test/check_clock_tree_paths runs on its own
         "scripts/check_clock_tree_paths.tcl",
         "scripts/flow.tcl",
+        # AUTO_MEMORIES's parameter drop on a macro's instances, which
+        # test/yosys_drop_parameters runs on its own
+        "scripts/memories/drop_parameters.tcl",
         # the register-file spec's translation to generate_ram (ORFS's
         # AUTO_MEMORIES_REGFILES), which test/regfile/cores runs on its own
         "scripts/memories/regfile_ram.py",
