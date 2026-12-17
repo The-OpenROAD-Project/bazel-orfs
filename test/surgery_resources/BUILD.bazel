@@ -1,0 +1,17 @@
+load(":surgery_resources_test.bzl", "surgery_resources_test")
+
+package(default_visibility = ["//visibility:private"])
+
+# ORFS's asap7/cva6: surgery.py reads the module as upstream has it, its
+# replacement and the two SRAMs from surgery/.
+surgery_resources_test(
+    name = "cva6_surgery_resources_test",
+    resources = [
+        "cva6_icache_data_sram.sv",
+        "cva6_icache_tag_sram.sv",
+        "tc_sram_wrapper_cache_techno.sv",
+        "tc_sram_wrapper_cache_techno.upstream.sv",
+    ],
+    script = "flow/designs/asap7/cva6/surgery.py",
+    target_under_test = "@orfs//flow/designs/asap7/cva6:cva6_synth",
+)
