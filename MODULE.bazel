@@ -25,13 +25,13 @@ bazel_dep(name = "gperftools", version = "2.19.1", dev_dependency = True)
 
 bazel_dep(name = "rules_cc", version = "0.2.22")
 bazel_dep(name = "rules_shell", version = "0.8.0")
-bazel_dep(name = "abc", version = "0.70-yosyshq")
+bazel_dep(name = "abc", version = "0.72-yosyshq")
 
 # Visible to .bazelrc's --@ncurses//:use_terminfo_data_target (abc and yosys ->
 # readline -> ncurses), at the version the graph resolves anyway.
 bazel_dep(name = "ncurses", version = "6.6.20261024", dev_dependency = True)
 
-bazel_dep(name = "yosys", version = "0.71")
+bazel_dep(name = "yosys", version = "0.72")
 
 # Root-only, as every override. Each patch retires at the bump onto a BCR
 # yosys that has its fix.
