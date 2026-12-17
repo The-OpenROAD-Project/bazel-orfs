@@ -1129,8 +1129,8 @@ proc unfirm::place { } {
 #   GPL-0100 "Timing-driven iteration N/M" opens each timing-driven pass
 #     (NesterovPlace), virtual or not, before the timer is called;
 #   GPL-1001 "Global placement finished at iteration N" ends the placement.
-# GPL-1005 and GPL-1017 print whenever routability-driven mode is on, and
-# show nothing ran. Returns the passes and iterations found.
+# GPL-1005 prints whenever routability-driven mode is on, and shows
+# nothing ran. Returns the passes and iterations found.
 proc unfirm::did_place { log moved unfirmed } {
   set routability 0
   set congestion ""

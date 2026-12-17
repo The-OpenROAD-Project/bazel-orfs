@@ -568,11 +568,11 @@ Global placement is timing- and routability-driven in every block and
 in the parent, and neither driver says so in the exit status when it
 does not run. `<part>_gpl_driven`, a target in each part's unit of the
 schedule, fails a part whose global placement log (`3_3_place_gp.log`)
-shows no timing-driven iteration (GPL-0100) or no routability-mode
-iteration (GPL-1017), in the wave that placed it (`gpl_driven.sh`,
-`gpl_driven_test`). GPL-0040 is not counted: the routability pass prints
-it only when it inflates cells, and run 21's parent ran 62
-routability-mode iterations without inflating any.
+shows no timing-driven iteration (GPL-0100) or no routability step
+(GPL-0041), in the wave that placed it (`gpl_driven.sh`,
+`gpl_driven_test`). A routability step is counted whether or not it
+inflated cells: the carve toy's Top took five steps under the target
+congestion and inflated none.
 
 CTS clocks every register when two share a location: OpenROAD has
 done so since OpenROAD#12351, which the pinned commit includes. The

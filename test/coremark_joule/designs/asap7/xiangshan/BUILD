@@ -394,7 +394,7 @@ xs_kit_snapshot(
 # routability-driven, and neither pass says so in the exit status when it
 # does not run: a parent placed with routability on ran no routability pass
 # and exited 0. A part whose global placement log shows no timing-driven
-# iteration (GPL-0100) or no routability-mode iteration (GPL-1017) fails
+# iteration (GPL-0100) or no routability step (GPL-0041) fails
 # here, in the wave that placed it (gpl_driven.sh).
 # The compacted flat variants, and c75 on a flat synthesis, are held to
 # the same.

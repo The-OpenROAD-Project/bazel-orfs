@@ -35,13 +35,19 @@ iteration, until overflow <= 0.1.
   virtual: ...", GPL-0106 worst slack, GPL-0107-0109 repair_design area
   and gcells, GPL-1013 total. GPL-0105/0102 "no slacks found.
   Timing-driven mode disabled" is nearly always an SDC problem.
-- **Routability**: GPL-0038 snapshot at overflow 0.6, GPL-0040 RUDY
-  congestion at 0.3 vs target 1.01, GPL-0086 inflate, **GPL-0087 revert
-  to the 0.6 snapshot and run again**. Stops on GPL-0090 target reached,
-  GPL-0054 no improvement 3x, GPL-0097 inflation budget (30 % of movable
-  area), GPL-0091 50 reverts, GPL-0089.
-- **Grind signature**: repeated GPL-0087/GPL-0040 with flat congestion.
-  Fix the floorplan or density; waiting does not help.
+- **Routability** (since OpenROAD #12684, no snapshot and no revert):
+  inflation steps inside the one descent, at the overflows
+  `routabilityInflationOverflows` names (0.18, 0.15, 0.13, 0.115, 0.105).
+  Each step prints GPL-0041 "Routability step N at overflow O: weighted
+  congestion C (target 1.01), ..." also when C is under the target and
+  nothing inflates; a step that inflates adds GPL-0042, the inflation and
+  the share of the budget (30 % of movable area) spent. GPL-0043 "Routability
+  finished." once the schedule or the budget is spent; GPL-1005 the final
+  congestion. GPL-0437 warns that thresholds below the target overflow
+  never run.
+- **Grind signature**: GPL-0041 steps whose congestion stays flat over the
+  target while GPL-0042 spends the budget. Fix the floorplan or density;
+  more inflation does not help.
 
 ## Where the time goes
 
@@ -55,7 +61,8 @@ and routability dominate.
   `repair_design`, `fullyRebuffer()` over every non-buffer driver, and a
   slack sweep. With ORFS defaults (`GPL_KEEP_OVERFLOW` unset) **both
   events keep their buffers**, not only the last.
-- **Routability**: each revert re-runs the 0.6 -> 0.3 stretch.
+- **Routability**: each GPL-0041 step is a congestion estimate (RUDY, or
+  a global route when RUDY is off); no stretch is re-run since #12684.
 - **`3_1_place_gp_skip_io` is a second full Nesterov run** (no IOs, no
   driven modes) to feed ppl. Skipped when pins are fixed in floorplan or
   with `GPL_PLACE_IOS=1`; one `-place_ios` placement instead of three
