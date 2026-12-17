@@ -44,7 +44,10 @@ one. Whether it gets a `patches/` file or stays in a checkout, its output is
 what the harvester parses, so pin its format before running arms.
 
 Upstream repositories stay read-only: candidates are **listed** in the body
-with their measured effect, never opened. The human decides when.
+with their measured effect, never opened. The human decides when. Once one
+is filed upstream, that issue or pull request holds the story: the study
+keeps a link to it, plus the carried patch or test, never a second copy of
+the argument to fall out of step.
 
 ## The edit/measure loop
 
