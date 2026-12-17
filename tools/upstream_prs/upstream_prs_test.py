@@ -1,4 +1,5 @@
 from datetime import date, datetime, timedelta, timezone
+import json
 import unittest
 
 import upstream_prs as up
@@ -278,6 +279,45 @@ class TestReviewerDiscovery(unittest.TestCase):
             },
         ]
         self.assertEqual(up.top_reviewer_from_merged_prs(merged, "alice"), "carol")
+
+    def test_bot_typed_reviewer_is_not_a_reviewer(self):
+        # GraphQL names an app by its bare login; only __typename says Bot.
+        def merged():
+            bot_review = {
+                "mergedBy": {"login": "alice", "__typename": "User"},
+                "reviews": {
+                    "nodes": [
+                        {"author": {"login": "openroad-review", "__typename": "Bot"}}
+                    ]
+                },
+            }
+            return [
+                bot_review,
+                json.loads(json.dumps(bot_review)),
+                {
+                    "mergedBy": {"login": "carol", "__typename": "User"},
+                    "reviews": {"nodes": []},
+                },
+            ]
+
+        # Unmarked, the bot outvotes carol: the bug this guards against.
+        self.assertEqual(
+            up.top_reviewer_from_merged_prs(merged(), "alice"), "openroad-review"
+        )
+        self.assertEqual(
+            up.top_reviewer_from_merged_prs(up.mark_bots(merged()), "alice"), "carol"
+        )
+
+    def test_mark_bots_marks_once_and_leaves_users(self):
+        node = {
+            "a": {"login": "openroad-review", "__typename": "Bot"},
+            "b": [{"login": "x[bot]", "__typename": "Bot"}],
+            "c": {"login": "openroad-review", "__typename": "User"},
+        }
+        up.mark_bots(node)
+        self.assertEqual(node["a"]["login"], "openroad-review[bot]")
+        self.assertEqual(node["b"][0]["login"], "x[bot]")
+        self.assertEqual(node["c"]["login"], "openroad-review")
 
     def test_fetch_reviewer_profiles_unpacks_repos(self):
         def fake_gh(_args):
