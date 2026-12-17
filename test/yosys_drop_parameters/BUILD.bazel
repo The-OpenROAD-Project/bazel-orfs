@@ -1,0 +1,79 @@
+# AUTO_MEMORIES drops the parameters from a black-boxed memory module's
+# instances (ORFS's flow/scripts/memories/drop_parameters.tcl), finding
+# their names in `dump`. Since yosys 0.71 `dump` prints a name as a handle
+# unless it is a built-in IdString or -readable is given, so WORDS (built
+# in) was dropped and AW was not, and abc_new's box_derive stopped on the
+# parameter left behind. patches/0266-orfs-memories-dump-readable.patch.
+#
+# sram_AW is the case that failed; sram_WORDS the contrast that passed
+# without the patch.
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+package(default_visibility = ["//visibility:private"])
+
+CASES = [
+    "AW",
+    "WORDS",
+]
+
+LIBERTY = [
+    "@orfs//flow:platforms/asap7/lib/NLDM/asap7sc7p5t_SIMPLE_RVT_TT_nldm_211120.lib.gz",
+    "@orfs//flow:platforms/asap7/lib/NLDM/asap7sc7p5t_INVBUF_RVT_TT_nldm_220122.lib.gz",
+]
+
+DROP = "@orfs//flow:scripts/memories/drop_parameters.tcl"
+
+SLANG = "@sv-elab//src/yosys_plugin:slang.so"
+
+# The dump is touched when yosys stops before writing it: the exit status
+# in the log then fails the test, and says why.
+#
+# yosys from its runfiles tree: it looks for share/ and yosys-abc beside
+# /proc/self/exe, and on a remote executor only the runfiles tree holds
+# them there.
+[genrule(
+    name = "sram_%s_log" % case,
+    srcs = [
+        "drop_parameters.tcl",
+        "sram_%s.sv" % case,
+        DROP,
+    ] + LIBERTY,
+    outs = [
+        "sram_%s.log" % case,
+        "sram_%s.dump" % case,
+    ],
+    cmd = " && ".join([
+        "LOG=$(location sram_%s.log)" % case,
+        "export SRC=$(location sram_%s.sv)" % case,
+        "export DROP=$(location %s)" % DROP,
+        "export DUMP=$(location sram_%s.dump)" % case,
+        "export LIBERTY_ARGS=\"{}\"".format(" ".join(["-liberty $(location {})".format(lib) for lib in LIBERTY])),
+        "status=0",
+        "$(execpath @yosys).runfiles/$(rlocationpath @yosys) -q -m $(execpath %s) -l $$LOG -c $(location drop_parameters.tcl) > /dev/null 2>&1 || status=$$?" % SLANG,
+        "touch $$DUMP",
+        "echo \"yosys exit $$status\" >> $$LOG",
+    ]),
+    tools = [
+        SLANG,
+        "@yosys",
+    ],
+) for case in CASES]
+
+[sh_test(
+    name = "sram_%s_test" % case,
+    size = "small",
+    srcs = ["check_log.sh"],
+    args = [
+        "$(location sram_%s.log)" % case,
+        "$(location sram_%s.dump)" % case,
+    ],
+    data = [
+        "sram_%s.dump" % case,
+        "sram_%s.log" % case,
+    ],
+) for case in CASES]
+
+test_suite(
+    name = "yosys_drop_parameters",
+    tests = ["sram_%s_test" % case for case in CASES],
+)
