@@ -23,6 +23,10 @@ machine.
 If you are on `main` or a detached `HEAD`, create a feature branch before
 committing.
 
+A bazel-orfs pull request is brought up to date, when asked, by rebasing
+it onto `main` (it is merged by rebase); an upstream pull request takes
+merge commits instead (`upstream-pr`).
+
 Do not use sunset or deprecated GitHub features; when a `gh` command fails
 on one (Projects classic breaks `gh pr edit`, for instance), follow
 `.claude/skills/github-deprecations/SKILL.md`, which lists the known ones and
@@ -115,13 +119,7 @@ read-only". In bazel-orfs an ORFS fix is a `patches/00NN-orfs-*.patch`
 listed in `ORFS_PATCHES` (`orfs_source.bzl`); other modules carry theirs
 on their override in `MODULE.bazel`.
 
-When the human orders one, the `upstream-pr` skill turns the carried
-patches into the pull request: one commit per concern, written for the
-upstream reader, linted at upstream's versions, a draft that is
-force-pushed only until it is ready for review, every review-bot
-comment verified, answered and resolved, and the carried patch left as
-it is while the pull request settles, unless something here is urgently
-broken.
+When the human orders one, the `upstream-pr` skill makes the pull request.
 
 Within this repo, the Git policy above and the Confidentiality purge
 still govern every push and PR. Use `gh api` writes here only for an
