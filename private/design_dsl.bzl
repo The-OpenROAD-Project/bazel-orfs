@@ -20,6 +20,7 @@ already does for orfs_design().
 """
 
 load("@rules_python//python:defs.bzl", "py_binary")
+load("//private:orfs_design.bzl", "SURGERY_RESOURCES_SUFFIX")
 load("//private:rules.bzl", "orfs_run")
 load("//private:stages.bzl", "split_user_variables")
 
@@ -88,6 +89,19 @@ def export_design_files():
     )
     if exported:
         native.exports_files(exported, visibility = ["//visibility:public"])
+
+    # A SYNTH_VERILOG_SURGERY script reads its Verilog from the directory
+    # beside it named after it, asap7/cva6's surgery.py from surgery/.
+    # Each script gets <stem>_resources over that directory, empty when
+    # there is none, so orfs_design() can stage it by label from any
+    # package that names the script in its config.mk.
+    for script in native.glob(["*.py"], allow_empty = True):
+        stem = script[:-len(".py")]
+        native.filegroup(
+            name = stem + SURGERY_RESOURCES_SUFFIX,
+            srcs = native.glob([stem + "/**"], allow_empty = True),
+            visibility = ["//visibility:public"],
+        )
     native.filegroup(
         name = _EXPORTS_SENTINEL,
         srcs = [],

@@ -19,6 +19,25 @@ load(
     "keep_modules",
 )
 
+# A SYNTH_VERILOG_SURGERY script's Verilog sits in the directory beside it
+# named after it: asap7/cva6's surgery.py reads surgery/. design()
+# (export_design_files) declares <stem><suffix> over that directory in the
+# script's package, empty when there is none.
+SURGERY_RESOURCES_SUFFIX = "_resources"
+
+def _surgery_resources(sources):
+    """The <stem>_resources filegroup of each SYNTH_VERILOG_SURGERY script.
+
+    Staged with synthesis, so the script finds the files it reads beside
+    itself in the sandbox, as it does in an ORFS checkout.
+    """
+    labels = []
+    for script in sources.get("SYNTH_VERILOG_SURGERY", []):
+        if not script.endswith(".py"):
+            fail("SYNTH_VERILOG_SURGERY %r: not a .py script" % script)
+        labels.append(script[:-len(".py")] + SURGERY_RESOURCES_SUFFIX)
+    return labels
+
 def _convert_sources(sources, pkg):
     """Convert absolute source labels to relative when in the current package.
 
@@ -215,8 +234,9 @@ def orfs_design(name = None, config = "config.mk", platform = None, design = Non
         design = config["name"],
     )
 
-    # Collect extra data dependencies for VERILOG_INCLUDE_DIRS
-    extra_data = _collect_include_dirs(config["arguments"])
+    # Collect extra data dependencies for VERILOG_INCLUDE_DIRS and the
+    # SYNTH_VERILOG_SURGERY scripts' own files
+    extra_data = _collect_include_dirs(config["arguments"]) + _surgery_resources(sources)
 
     # Handle BLOCKS: create sub-macro orfs_flow() targets
     macros = _create_block_targets(
@@ -331,7 +351,7 @@ def _variant_flow(name, platform, pkg, variant, config, tags, user_arguments, us
     FLOW_VARIANT set, which may name another top module."""
     sources = _convert_sources(config["sources"], pkg)
     arguments = dict(config["arguments"])
-    extra_data = _collect_include_dirs(arguments)
+    extra_data = _collect_include_dirs(arguments) + _surgery_resources(sources)
     user_args, user_srcs = _split_user_vars(
         arguments,
         sources,
@@ -568,6 +588,7 @@ def _create_block_targets(config, designs, platform, design, pkg, tags, abstract
             if var in block_user_args or var in block_user_srcs
         }
 
+        block_data = _surgery_resources(block_sources)
         orfs_flow(
             mock_area = _block_mock_area(block_mock_area, block_config["name"]),
             name = block_config["name"],
@@ -581,6 +602,7 @@ def _create_block_targets(config, designs, platform, design, pkg, tags, abstract
             user_stages = block_user_stages,
             quick_pins = quick_pins,
             verilog_slices = verilog_slices,
+            stage_data = {"synth": block_data} if block_data else {},
             tags = tags,
             visibility = visibility,
         )
