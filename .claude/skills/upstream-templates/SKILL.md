@@ -2,10 +2,10 @@
 name: upstream-templates
 description: >-
   Finds an upstream repository's own templates and rules (pull request template, issue templates
-  and forms, contributing guide, title convention) at the source, at that moment, and applies
-  them; never from memory or a copy. Use when opening or rewriting an issue or pull request on a
-  repository that is not bazel-orfs, when a maintainer asks for "the template", and from the
-  upstream-pr and openroad-issue skills.
+  and forms, contributing guide, AI policy, title convention) at the source, at that moment, and
+  applies them; never from memory or a copy. Use when opening or rewriting an issue or pull
+  request on a repository that is not bazel-orfs, when a maintainer asks for "the template", and
+  from the upstream-pr and openroad-issue skills.
 ---
 
 > **Repo**: Run from the bazel-orfs root with `gh`. It only reads upstream; writing the issue or pull request still needs the human's order (`docs/agent-rules.md`, "Upstream repositories are read-only").
@@ -30,6 +30,12 @@ For the repository `R` (`owner/name`), read from its default branch:
   blank issues or send a kind of report elsewhere.
 - `CONTRIBUTING.md` at the root or under `docs/`, and the guides it links
   to: a git or developer guide often holds the commit and title convention, and `AGENTS.md` holds rules written for agents.
+- The repository's policy on AI- or LLM-written contributions, wherever
+  it is written (`CONTRIBUTING.md`, `AGENTS.md`, a policy file, the
+  pull request template). Some ban LLM-written text and code outright,
+  some take only an issue with a failing test and want the fix written by
+  a person; a reproducer may be allowed where a fix is not. Find out
+  before writing anything, and do only what the policy allows.
 - The organisation's `.github` repository, when the repository has no
   template of its own: GitHub uses its templates as the default.
 - The title convention by example: `gh pr list -R R --state merged --limit 30 --json title`
@@ -63,7 +69,18 @@ fetched today is not the source.
   reproducer. Where upstream's template asks for something they forbid,
   such as an internal link, leave it out and say nothing about it.
 
-## 3. When a maintainer asks for the template
+## 3. How public text reads
+
+- **The ask and the evidence.** Say what is wrong or what the change buys,
+  with the numbers and the reproducer, and what is asked of the reader.
+  Never offer work: no "happy to write a test" or "I can open a pull
+  request"; either it is in the post or it is not.
+- **Status is news.** A pull request is open or merged; say what changed
+  since the last post, and nothing about review states, drafts or waiting.
+- **Facts, not how they were found.** Write what is true of the upstream
+  code, not what was seen in a private design or a private repository.
+
+## 4. When a maintainer asks for the template
 
 Rewrite the title and body of the pull request asked about, reply on the
 thread that it is done, and follow the template from then on. Rewriting
