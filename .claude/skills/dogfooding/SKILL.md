@@ -43,7 +43,7 @@ A design's README gives the current number and the current problems. History (wa
 
 ## 5. A test in a public PR tests the intended behaviour
 
-Prefer a pass/fail test that states the behaviour over a golden-output comparison: in OpenROAD, `check` and `exit_summary` from `test/helpers.tcl`, registered with `check_passfail = True` (Bazel) and `PASSFAIL_TESTS` (CMake), not a new `.ok`/`.defok`. Show it failing without the change before showing it pass.
+Prefer a pass/fail test that states the behaviour over a golden-output comparison: in OpenROAD, `check` and `exit_summary` from `test/helpers.tcl`, listed in the module's `PASSFAIL_TESTS` in `openroad/<module>/test/BUILD`, not a new `.ok`/`.defok`. Show it failing without the change before showing it pass.
 
 What generated logic computes can be tested without a simulator: set the inputs and the storage with `set_case_analysis`, read an output's value with `sta::pin_sim_logic_value` (`sta::get_port_pin` for a top-level port), and OpenSTA's constant propagation through the cells' liberty functions does the rest. The worked example is OpenROAD #11669's `openroad/ram/test/regfile_checks.tcl`: every read of every word, which word a write loads, which clock gate opens, both reset polarities and write priority, each with a negative control that fails (a corrupted word, `write_priority or`). `tee -variable` runs its script unsubstituted, so inside a proc build the command with `list` first.
 

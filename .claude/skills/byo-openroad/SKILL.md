@@ -131,8 +131,8 @@ runs and still produces plausible output. `bazelisk build -c opt //:openroad`
 in the checkout, or `bazelisk build -c opt @openroad//:openroad` here.
 
 A raw `git clone` of OpenROAD will NOT build: the GitHub tarball and a
-blobless clone both arrive without `openroad/sta` and `third-party/abc`. bazel-orfs
-vendors those in the `@openroad` `archive_override`'s `patch_cmds`, which is
+blobless clone both arrive without the `openroad/sta` submodule. bazel-orfs
+vendors it in the `@openroad` `archive_override`'s `patch_cmds`, which is
 the other reason to build through this repository rather than beside it.
 
 The ODB is compatible across the two binaries as long as your checkout and the

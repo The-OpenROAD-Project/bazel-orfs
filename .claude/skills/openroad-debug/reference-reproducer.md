@@ -51,8 +51,8 @@ debugger. Instead:
 
 `whittle.py` (in the OpenROAD tree, `etc/whittle.py`) delta-debugs an `.odb`
 by cutting instances then nets, re-running `--step` and keeping cuts where
-`--error_string` still appears in the output. See `/openroad-issue` step 4
-for the standard flow and flags. The nuances that matter for a *hang* or a
+`--error_string` still appears in the output; `etc/whittle.py --help`
+has the flags. The nuances that matter for a *hang* or a
 *race*:
 
 - **A timeout does NOT count as the error** (whittle just breaks and returns

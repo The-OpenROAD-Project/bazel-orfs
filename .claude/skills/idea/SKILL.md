@@ -11,8 +11,6 @@ description: >-
 
 Capture an idea in `ideas/`, where the next session, or another machine, can pick it up.
 
-ARGUMENTS: $ARGUMENTS
-
 ## Workflow
 
 1. **Check for an existing entry.** Search `ideas/` for the subject (`grep -ril <term> ideas/`) and read what is there. If an entry covers it, update that entry, its Status line included, instead of adding a new one.

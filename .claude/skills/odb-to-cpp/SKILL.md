@@ -10,8 +10,6 @@ description: >-
 
 Convert an .odb file into a C++ header that reconstructs the design using odb API calls.
 
-ARGUMENTS: $ARGUMENTS
-
 ## Usage
 
 ```bash

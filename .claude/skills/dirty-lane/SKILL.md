@@ -53,7 +53,7 @@ bazelisk run @bazel-orfs//:dirty -- status
 - `next <stage>` never overwrites an earlier stage's result in the tree. It refuses when the tree lacks one (`results/` only: an earlier stage's logs and reports are not installed, since Bazel's would describe a different run). It installs the stage's own `config.mk`, keeping an edited one as `config.mk.<stage>`: each stage runs with its own variables, as in the build (the deployed-tree guard in `make.tpl` says why).
 - The tree's `make` runs only its current stage's targets; synthesis is `do-yosys-canonicalize do-yosys <RESULTS_DIR>/1_2_yosys.sdc do-1_synth`, which `start` prints. A design that Bazel synthesises on its parallel path (`SYNTH_NUM_PARTITIONS`) gets a serial synthesis in the tree, which can differ or fail; start such a lane at floorplan.
 - `OPENROAD_EXE=/path/to/openroad <tree>/make do-<stage>` runs a binary of your own (`/byo-openroad`).
-- `archive <flow> <stage> <file.tar.gz>` is the self-contained reproducer (`/untar-and-run-report`).
+- `archive <flow> <stage> <file.tar.gz>` is the self-contained reproducer.
 - Building `@bazel-orfs//:dirty` is instant, and `start` builds only the stage target's output groups: the same actions, keys and cache entries as a plain `bazel build`, so after a finished build nothing re-runs.
 
 ## What the lane gives up

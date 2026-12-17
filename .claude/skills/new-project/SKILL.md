@@ -10,8 +10,6 @@ description: >-
 
 A new project is set up for early results and fast iterations: a placed design you can look at first, refinement afterwards. The steps below say what to decide and in what order; where another skill owns a step, it is named and not repeated.
 
-ARGUMENTS: $ARGUMENTS
-
 ## 1. Research the project
 
 - Find the upstream repository, its license, and the commit to pin (`gh api repos/<owner>/<repo>/commits/<branch> --jq .sha`). Pin a commit, never a branch.
