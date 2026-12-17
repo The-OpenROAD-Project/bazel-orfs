@@ -12,9 +12,16 @@ Every carried patch is friction on every bump, but the ways to shed one cost ver
 
 1. **Drop it**: nothing uses it any more. A pull request here.
 2. **Bump**: upstream already carries it. A pull request here, and no maintainer's attention spent.
-3. **Upstream it**: a pull request upstream, and the maintainers' attention it costs. The human orders it (`docs/agent-rules.md`, "Upstream repositories are read-only"); the `upstream-pr` skill does it.
+3. **Upstream it**: a pull request upstream, and the maintainers' attention it costs. Only on the human's order (`docs/agent-rules.md`, "Upstream repositories are read-only").
 
 Go down a rung only when the one above it cannot shed the patch.
+
+## When to carry at all
+
+- **A fix this workspace needs now** is carried, its header saying what it fixes and how it retires.
+- **An open upstream pull request** is not carried just because it exists: carry it only when a build here needs it now. Measuring it needs no carry; apply it to a scratch tree.
+- **A fix merged upstream but not yet released** (or not yet in the pin a bump can reach) is carried until the release, with the release as its exit, rather than waited for. Fewer patches is a direction, not a gate.
+- **On a bump, take upstream's variant.** When upstream fixed the same thing differently, drop the carried fix and adopt upstream's, even if ours was shaped otherwise.
 
 ## 0. Is the patch still used?
 
@@ -58,6 +65,12 @@ What survives the first two rungs is an upstream candidate. Report it to the hum
 - **Bugfix**: a correctness fix any user of the dependency would want, settled by its churn here, with no design to discuss. Cheap for a reviewer; it can go as soon as the human orders it.
 - **New topic**: a new option, a behaviour change, anything a maintainer must think about. It costs scarce attention: keep only a few open with the same maintainers at a time, and the next waits until one closes. A pull request against an issue already open upstream is not a new topic, but one that adds a feature still waits its turn.
 - **Held**: tied to a conversation not yet had, or to an experiment not yet adopted. It stays carried whatever the queue, with the event that releases it.
+
+## While an upstream pull request is open
+
+Review changes the pull request: a bot's nit, a maintainer's question, a rename. Do not mirror each round into the carried patch. An edit to a file in `patches/` changes the key of every stage that takes the patched tree, so it costs every consumer a rebuild (`cache-miss`), and the patch retires anyway at the bump onto the merged pull request, which brings whatever review settled on. Until that bump, the patch keeps what it carried and its header points at the pull request.
+
+Update it before then only for an urgent need: the carried version breaks a build here or gives a wrong result, and waiting for the merge costs more than the churn. That update is a fix in its own right, with the reason in the patch header, not a sync with the review.
 
 ## Record the state
 
