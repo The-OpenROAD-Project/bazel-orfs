@@ -1,7 +1,10 @@
 # A 10 x 10 um asap7 BLOCK with three M3 pins on its top edge, 18, 36 and
 # 90 nm wide, M4 obstructed over the block, served by the odb-debug
 # daemon. The 36 nm pin has no access point (DRT-0073): OpenROAD issue
-# 11766.
+# 11766. DRT also tries M3 access points on the M4 tracks just past each
+# end of a macro pin (NearbyGrid, OpenROAD#12406). So the block's top
+# edge is the die's, where no M4 track passes the pin, and the block
+# obstructs M3 under the 36 nm pin.
 set here [file dirname [file normalize [info script]]]
 read_lef $::env(TECH_LEF)
 read_lef $here/block.lef
