@@ -79,15 +79,14 @@ nothing shipped uses, on a shipped file naming a dev-only repo, and on a
 public target under `test/`; the docstring in `public_surface.py` is the
 policy. CI runs it after lint.
 
-When touching a shell script, a `patch_cmds` entry, or a python file the
-host interpreter runs, also run `bazelisk run //:host_tools`. Bazelisk is
-the only thing a consumer must install; beyond it, nothing may be needed
-that has not been on every supported Linux for a decade. It fails on a
-denied tool (`jq`, `yq`, `perl`, `docker`, `cmake`, ...) in a shipped
-script or `patch_cmds`, on an undeclared host-`python3` call site, and on
-a host-run python file whose syntax floor is above 3.6 (RHEL 8, SLES 15);
-the docstring in `host_tools.py` is the policy. CI runs it after
-`//:public_surface`.
+Also run `bazelisk run //:host_tools` when you change a shell script, a `patch_cmds` entry, or a Python file that runs on the host.
+Bazelisk is the only thing a consumer must install.
+All other tools must have been available on every supported Linux for a decade.
+The check rejects denied tools (`jq`, `yq`, `perl`, `docker`, `cmake`, ...) in shipped scripts or `patch_cmds`.
+It also rejects undeclared calls to the host's `python3`.
+Host scripts must support the Python version set by `HOST_PYTHON_FLOOR` in `host_tools.py` (RHEL 8 and SLES 15).
+The docstring in `host_tools.py` is the policy.
+CI runs this check after `//:public_surface`.
 
 ## Rules every bazel-orfs workspace shares
 
