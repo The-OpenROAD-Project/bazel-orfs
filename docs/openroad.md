@@ -80,8 +80,8 @@ use_repo(orfs, "gnumake")
 **Toolchain and versions.** OpenROAD builds against the BCR `llvm` module
 (hermetic-llvm), registered only as a `dev_dependency`, so each root
 registers it. `rules_pycross`, which OpenROAD depends on, fails on Python 3.8
-unless the root configures its environments. The `single_version_override`s
-pin the versions bazel-orfs builds with:
+unless the root configures its environments.
+Use the overrides below in the downstream root.
 
 ```starlark
 bazel_dep(name = "llvm", version = "0.8.18")
@@ -103,12 +103,13 @@ single_version_override(module_name = "scip", version = "10.0.3")
 single_version_override(module_name = "fmt", version = "12.1.0")
 single_version_override(module_name = "rules_cc", version = "0.2.22")
 single_version_override(module_name = "yaml-cpp", version = "0.9.0")
-single_version_override(module_name = "zlib", version = "1.3.1.bcr.8")
+single_version_override(module_name = "zlib", version = "1.4")
 single_version_override(module_name = "apple_support", version = "1.24.2")
 ```
 
-The versions above are bazel-orfs's at the time of writing; its own
-`MODULE.bazel` has the current ones, each with its reason.
+See [MODULE.bazel](../MODULE.bazel) for the current bazel-orfs overrides and their reasons.
+The example adds an `m4` override for downstream projects.
+Without the development-only simulator dependencies of bazel-orfs, Bazel can select an older `m4`.
 
 **Patches.** Override patches must be files in the root module, so copy
 these from bazel-orfs's `patches/` into your repository and point the

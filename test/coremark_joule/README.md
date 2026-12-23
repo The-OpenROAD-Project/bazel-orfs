@@ -221,8 +221,8 @@ report produced either way looks the same; the number is a Watt.
 
 ### 2.2 What OpenSTA does with an unannotated pin
 
-Read from the pinned OpenSTA [9] (`power/Power.cc`, `power/SaifReader.cc` at
-`65bd9df5`), because [§3.5](#35-annotation-completeness-and-the-bound-on-the-estimator) rests on it:
+[§3.5](#35-annotation-completeness-and-the-bound-on-the-estimator) relies on the behavior we found in `power/Power.cc` and `power/SaifReader.cc` at OpenSTA [9] revision `65bd9df5`.
+For the current OpenSTA revision, see `patch_cmds` in the `openroad` override in [MODULE.bazel](../../MODULE.bazel).
 
 - `read_saif` matches each SAIF `NET` name against a **pin** of the enclosing
   instance and records it with origin `saif`; hierarchical, internal and

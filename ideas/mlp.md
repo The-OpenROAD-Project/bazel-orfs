@@ -111,14 +111,13 @@ bound."* A stall-fraction gate is not a valid scope test here.
 
 ## Established mechanics
 
-All OpenROAD pointers are read at the commit this repo pins in `MODULE.bazel`
-(`c7e5e751`), whose `src/sta` gitlink is exactly the OpenSTA SHA `MODULE.bazel`
-downloads (`65bd9df5`) — the two pins are consistent. OpenSTA pointers are read
-at that SHA.
+This analysis used OpenROAD `c7e5e751` and OpenSTA `65bd9df5`.
+OpenROAD's `src/sta` gitlink at that revision matched the OpenSTA archive in `MODULE.bazel` at the time.
+For the current revisions, see `urls` (OpenROAD) and `patch_cmds` (OpenSTA) in the `openroad` override in [MODULE.bazel](../MODULE.bazel).
 
 ### The repo-wide facts
 
-Across the whole of `src/` at the pinned commit:
+The counts cover all of `src/` at that OpenROAD revision.
 
 | probe | count |
 | --- | --- |
@@ -419,15 +418,14 @@ different counter groups without rebuilding the flow.
 
 | claim | status |
 | --- | --- |
-| prefetch / SIMD / `omp simd` counts, `#pragma omp` per tool | verified at pinned OpenROAD `c7e5e751` |
+| prefetch / SIMD / `omp simd` counts, `#pragma omp` per tool | verified at OpenROAD `c7e5e751` |
 | `-march`/`-mtune` absent; build is `opt` not `--config=opt` | verified |
-| gpl / grt / drt / rsz / est loop shapes, sizes, line occupancy | verified at pinned OpenROAD `c7e5e751` |
-| OpenSTA `Path` = 48 B, `Delay` = `std::array<float,4>`, virtual `DelayOps` | verified at pinned OpenSTA `65bd9df5` |
-| OpenSTA linked-list edges, `VertexSet` = `std::set`, `ObjectTable` blocks of 128 | verified at pinned OpenSTA `65bd9df5` |
-| `level_space_` = 10; serial fallback below `thread_count` | verified at pinned OpenSTA `65bd9df5` |
+| gpl / grt / drt / rsz / est loop shapes, sizes, line occupancy | verified at OpenROAD `c7e5e751` |
+| OpenSTA `Path` = 48 B, `Delay` = `std::array<float,4>`, virtual `DelayOps` | verified at OpenSTA `65bd9df5` |
+| OpenSTA linked-list edges, `VertexSet` = `std::set`, `ObjectTable` blocks of 128 | verified at OpenSTA `65bd9df5` |
+| `level_space_` = 10; serial fallback below `thread_count` | verified at OpenSTA `65bd9df5` |
 | **incremental dirty-cone level width** | **not measured — inference from queue structure and cone truncation. Experiment 1.** |
 | achieved MLP, mispredict rates, line utilization in practice | **not measured — needs the campaign host.** |
 
-Struct sizes are computed by hand from field lists at the pinned commits for
-x86-64 with natural alignment; they have not been confirmed against a compiled
-binary.
+Struct sizes were computed by hand from the field lists at those revisions for x86-64 with natural alignment.
+They have not been confirmed against a compiled binary.

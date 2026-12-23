@@ -38,7 +38,7 @@ Do not use GitHub features that GitHub has sunset or deprecated, and route aroun
 | deprecated | symptom | use instead |
 |---|---|---|
 | `::set-output`, `::save-state`, `::set-env`, `::add-path` workflow commands | warning, then ignored | `$GITHUB_OUTPUT`, `$GITHUB_STATE`, `$GITHUB_ENV`, `$GITHUB_PATH` |
-| Node 12 and Node 16 actions (`actions/checkout@v2`/`@v3`, `actions/cache@v2`/`@v3`, `setup-python@v2`/`@v4`, `upload-artifact@v3`, `download-artifact@v3`) | runner warnings, then refusal; `upload-artifact@v3` stopped working January 2025 | current majors (`actions/checkout@v7`, `actions/cache@v6`, `upload-artifact@v4` or later); Node 20 actions are the next to go in favour of Node 24, so keep majors current at each CI touch |
-| Runner images `ubuntu-18.04`, `ubuntu-20.04`, `macos-11`, `macos-12`, `windows-2019` | job never schedules or fails at startup | `ubuntu-22.04` or `ubuntu-24.04` (this repo uses `ubuntu-22.04`; `ubuntu-latest` moves, do not assume it is stable) |
+| Node 12 and Node 16 actions (`actions/checkout@v2`/`@v3`, `actions/cache@v2`/`@v3`, `setup-python@v2`/`@v4`, `upload-artifact@v3`, `download-artifact@v3`) | runner warnings, then refusal; `upload-artifact@v3` stopped working January 2025 | Keep action majors current when editing CI. See `jobs.ci.steps[*].uses` in `.github/workflows/ci.yml` for the checkout, cache and artifact versions. |
+| Runner images `ubuntu-18.04`, `ubuntu-20.04`, `macos-11`, `macos-12`, `windows-2019` | job never schedules or fails at startup | Use the Ubuntu image in `jobs.ci.runs-on` in `.github/workflows/ci.yml`. The `ubuntu-latest` label moves. |
 | `actions/create-release`, `actions/upload-release-asset` (archived) | unmaintained, Node 12 | `gh release create` / `gh release upload` in a `run:` step |
 
