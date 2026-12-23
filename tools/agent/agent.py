@@ -60,10 +60,12 @@ EXPORTED_SKILLS = (
     "warm-gui",
 )
 
-# bazel-orfs's own: its pull requests and studies, GitHub housekeeping,
+# bazel-orfs's own: its pull requests and studies, GitHub housekeeping
+# (deprecations, merged branches),
 # its ideas/ directory, reporting OpenROAD bugs upstream, and recording
 # web viewer changes for OpenROAD pull requests.
 INTERNAL_SKILLS = (
+    "clean-branches",
     "github-deprecations",
     "idea",
     "odb-to-cpp",
