@@ -114,7 +114,7 @@ the peak (bazel-orfs #1153 notes).
   grinds forever (25 min in `initialSnap`, entry 21). Carried 0086 fails
   the gpl stage naming the stranded cells; the planner adds a placement
   blockage. Not upstreamed.
-- Cluster pull (OpenROAD #11768 draft, bazel-orfs #1339): mixed on ORFS
+- Cluster pull (OpenROAD #11768, closed; bazel-orfs #1339): mixed on ORFS
   designs. **Dead end so far.** `placement_cluster` ignored by fillers and
   pin counts: OpenROAD #11316 closed.
 - Parent density: 0.8 helps MemBlock (1,815 -> 1,696 ps, bazel-orfs

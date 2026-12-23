@@ -47,7 +47,7 @@ hatch**.
   3,328 ps at the parent, bazel-orfs #1177). Noise is born at macro
   placement (#867).
 - An exact CP-SAT packing check plus annealing early stop (OpenROAD
-  #11807-#11809 drafts, bazel-orfs #1290): no slower, legal placements in
+  #11807-#11809, bazel-orfs #1290): no slower, legal placements in
   30 of 771 annealing failures, but no DSE time saved. Closed as
   experiments, patches dropped. **Dead end.**
 - The E12 clustered global-place scorer: "the readout is the limit, not
