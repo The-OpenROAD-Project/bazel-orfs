@@ -1,6 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?=C3=98yvind=20Harboe?= <oyvind.harboe@zylin.com>
-Subject: [PATCH 5/5] grt: finish each route as FastRoute hands it over
+Date: Wed, 23 Dec 2026 20:20:06 +0100
+Subject: [PATCH] grt: finish each route as FastRoute hands it over
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -30,10 +31,10 @@ Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
  4 files changed, 90 insertions(+), 27 deletions(-)
 
 diff --git a/openroad/grt/include/grt/GlobalRouter.h b/openroad/grt/include/grt/GlobalRouter.h
-index c6a3a185cc..d089ae2a5a 100644
+index 18fdbbbfc6..73513b1db7 100644
 --- a/openroad/grt/include/grt/GlobalRouter.h
 +++ b/openroad/grt/include/grt/GlobalRouter.h
-@@ -543,6 +543,12 @@ class GlobalRouter
+@@ -558,6 +558,12 @@ class GlobalRouter
                            int min_routing_layer,
                            int max_routing_layer);
    void connectPadPins(NetRouteMap& routes);
@@ -47,10 +48,10 @@ index c6a3a185cc..d089ae2a5a 100644
                         const GSegment& seg1,
                         GSegment& new_seg,
 diff --git a/openroad/grt/src/GlobalRouter.cpp b/openroad/grt/src/GlobalRouter.cpp
-index 34680b44ec..a54c5c0ff0 100644
+index 57ac9005cf..a0945b1a59 100644
 --- a/openroad/grt/src/GlobalRouter.cpp
 +++ b/openroad/grt/src/GlobalRouter.cpp
-@@ -1215,13 +1215,43 @@ NetRouteMap GlobalRouter::findRouting(std::vector<Net*>& nets,
+@@ -1273,13 +1273,43 @@ NetRouteMap GlobalRouter::findRouting(std::vector<Net*>& nets,
      if (congestion_only_) {
        return fastroute_->run();
      }
@@ -100,7 +101,7 @@ index 34680b44ec..a54c5c0ff0 100644
      }
    }
  
-@@ -4713,34 +4743,49 @@ void GlobalRouter::addRemainingGuides(NetRouteMap& routes,
+@@ -4772,34 +4802,49 @@ void GlobalRouter::addRemainingGuides(NetRouteMap& routes,
                                        int max_routing_layer)
  {
    for (Net* net : nets) {
@@ -172,10 +173,10 @@ index 34680b44ec..a54c5c0ff0 100644
    }
  }
 diff --git a/openroad/grt/src/fastroute/include/FastRoute.h b/openroad/grt/src/fastroute/include/FastRoute.h
-index 021260dace..8568f4eab5 100644
+index ef9580d90a..af68af7c9f 100644
 --- a/openroad/grt/src/fastroute/include/FastRoute.h
 +++ b/openroad/grt/src/fastroute/include/FastRoute.h
-@@ -414,6 +414,14 @@ class FastRouteCore
+@@ -450,6 +450,14 @@ class FastRouteCore
    void initBlockedIntervals(std::vector<int>& track_space);
    void initAuxVar();
    NetRouteMap run();
@@ -190,19 +191,19 @@ index 021260dace..8568f4eab5 100644
    int totalOverflow() const { return total_overflow_; }
    // Recomputes totalOverflow() from the edge usage, also from demand added
    // without a run.
-@@ -1268,6 +1276,7 @@ class FastRouteCore
+@@ -1347,6 +1355,7 @@ class FastRouteCore
    bool snapshot_cleanup_active_ = false;
    bool has_non_soft_ndr_nets_ = false;
    std::string backing_file_;
 +  RouteFinisher route_finisher_;
    FileBacking backing_;
    int detour_penalty_;
- };
+   int last_maze3d_rollbacks_ = 0;
 diff --git a/openroad/grt/src/fastroute/src/FastRoute.cpp b/openroad/grt/src/fastroute/src/FastRoute.cpp
-index c09cf1740d..063cabea9b 100644
+index 67fb5934b4..4f97ef6b8f 100644
 --- a/openroad/grt/src/fastroute/src/FastRoute.cpp
 +++ b/openroad/grt/src/fastroute/src/FastRoute.cpp
-@@ -1684,6 +1684,9 @@ NetRouteMap FastRouteCore::getRoutes()
+@@ -1683,6 +1683,9 @@ NetRouteMap FastRouteCore::getRoutes()
          }
        }
      }
@@ -212,3 +213,6 @@ index c09cf1740d..063cabea9b 100644
    }
  
    return routes;
+-- 
+2.53.0
+

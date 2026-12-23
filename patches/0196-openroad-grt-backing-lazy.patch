@@ -1,7 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?=C3=98yvind=20Harboe?= <oyvind.harboe@zylin.com>
-Subject: [PATCH 2/4] grt: map the backing file lazily, and page the grid out
- while nets are built
+Date: Wed, 23 Dec 2026 20:20:11 +0100
+Subject: [PATCH] grt: map the backing file lazily, and page the grid out while
+ nets are built
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -30,10 +31,10 @@ Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
  4 files changed, 64 insertions(+), 26 deletions(-)
 
 diff --git a/openroad/grt/src/GlobalRouter.cpp b/openroad/grt/src/GlobalRouter.cpp
-index 3e0d063638..fd864c3e9b 100644
+index b41a74e337..0a1794642e 100644
 --- a/openroad/grt/src/GlobalRouter.cpp
 +++ b/openroad/grt/src/GlobalRouter.cpp
-@@ -289,8 +289,12 @@ std::vector<Net*> GlobalRouter::initFastRoute(int min_routing_layer,
+@@ -291,8 +291,12 @@ std::vector<Net*> GlobalRouter::initFastRoute(int min_routing_layer,
      fastroute_->clearEdgesCapacityPerLayer();
    }
  
@@ -47,10 +48,10 @@ index 3e0d063638..fd864c3e9b 100644
    initialized_ = true;
    return nets;
 diff --git a/openroad/grt/src/fastroute/include/FastRoute.h b/openroad/grt/src/fastroute/include/FastRoute.h
-index 8568f4eab5..292c92ff0c 100644
+index af68af7c9f..adb2ce354d 100644
 --- a/openroad/grt/src/fastroute/include/FastRoute.h
 +++ b/openroad/grt/src/fastroute/include/FastRoute.h
-@@ -422,6 +422,9 @@ class FastRouteCore
+@@ -458,6 +458,9 @@ class FastRouteCore
    {
      route_finisher_ = std::move(finisher);
    }
@@ -222,3 +223,6 @@ index 890d39019e..f28fa0422e 100644
  size_t FileBacking::pageSlack()
  {
    return 2 * sysconf(_SC_PAGESIZE);
+-- 
+2.53.0
+

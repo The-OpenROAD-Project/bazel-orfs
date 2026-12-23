@@ -1,7 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?=C3=98yvind=20Harboe?= <oyvind.harboe@zylin.com>
-Subject: [PATCH 4/5] grt: allocate the 2D maze's work arrays only for the
- overflow iterations
+Date: Wed, 23 Dec 2026 20:19:55 +0100
+Subject: [PATCH] grt: allocate the 2D maze's work arrays only for the overflow
+ iterations
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -23,10 +24,10 @@ Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
  2 files changed, 39 insertions(+), 12 deletions(-)
 
 diff --git a/openroad/grt/src/fastroute/include/FastRoute.h b/openroad/grt/src/fastroute/include/FastRoute.h
-index 74ec84d581..83c2169ae9 100644
+index a6cdaed431..ef9580d90a 100644
 --- a/openroad/grt/src/fastroute/include/FastRoute.h
 +++ b/openroad/grt/src/fastroute/include/FastRoute.h
-@@ -291,6 +291,8 @@ class FastRouteCore
+@@ -403,6 +403,8 @@ class FastRouteCore
    void setEdgeCapacity(int x1, int y1, int x2, int y2, int layer, int capacity);
    int getDbNetLayerEdgeCost(odb::dbNet* db_net, int layer);
    void initEdgesCapacityPerLayer();
@@ -36,10 +37,10 @@ index 74ec84d581..83c2169ae9 100644
    // Backs the routing grid with a file at path; empty for memory only.
    void setBackingFile(const std::string& path) { backing_file_ = path; }
 diff --git a/openroad/grt/src/fastroute/src/FastRoute.cpp b/openroad/grt/src/fastroute/src/FastRoute.cpp
-index cb5b08c0be..c2e4407dc7 100644
+index fe804f9f2f..67fb5934b4 100644
 --- a/openroad/grt/src/fastroute/src/FastRoute.cpp
 +++ b/openroad/grt/src/fastroute/src/FastRoute.cpp
-@@ -337,11 +337,6 @@ void FastRouteCore::setGridsAndLayers(int x, int y, int nLayers)
+@@ -342,11 +342,6 @@ void FastRouteCore::setGridsAndLayers(int x, int y, int nLayers)
      last_row_h_capacity_3D_[i] = 0;
    }
  
@@ -51,7 +52,7 @@ index cb5b08c0be..c2e4407dc7 100644
    in_region_.resize(boost::extents[y_range_][x_range_]);
  
    cost_hvh_.resize(x_range_);  // Horizontal first Z
-@@ -355,18 +350,13 @@ void FastRouteCore::setGridsAndLayers(int x, int y, int nLayers)
+@@ -360,24 +355,49 @@ void FastRouteCore::setGridsAndLayers(int x, int y, int nLayers)
    cost_v_test_.resize(x_range_);    // Vertical segment cost
    cost_tb_test_.resize(x_range_);   // Top and bottom boundary cost
  
@@ -72,8 +73,7 @@ index cb5b08c0be..c2e4407dc7 100644
    // maze3D variables (scratch buffers are sized per-edge to the local routing
    // region inside mazeRouteMSMDOrder3D).
    grid_hv_ = x_grid_ * y_grid_;
-@@ -374,6 +364,36 @@ void FastRouteCore::setGridsAndLayers(int x, int y, int nLayers)
-   maze_3d_scratch_.big_int = BIG_INT;
+   maze_3d_scratch_.num_layers = num_layers_;
  }
  
 +// The 2D maze's per-GCell work arrays, used only by the overflow
@@ -109,7 +109,7 @@ index cb5b08c0be..c2e4407dc7 100644
  // The 3D maze's scratch grows to the largest local region it has routed
  // and is needed only while mazeRouteMSMDOrder3D runs; release it so it is
  // not held when the routes are converted and saved, where global route
-@@ -1486,6 +1506,9 @@ std::unique_ptr<FastRouteCore> FastRouteCore::buildSnapshotBatchWorker() const
+@@ -1558,6 +1578,9 @@ std::unique_ptr<FastRouteCore> FastRouteCore::buildSnapshotBatchWorker() const
    worker->detour_penalty_ = detour_penalty_;
  
    worker->setGridsAndLayers(x_grid_, y_grid_, num_layers_);
@@ -119,7 +119,7 @@ index cb5b08c0be..c2e4407dc7 100644
    worker->setGridMax(x_grid_max_, y_grid_max_);
    worker->v_capacity_3D_ = v_capacity_3D_;
    worker->h_capacity_3D_ = h_capacity_3D_;
-@@ -2537,6 +2560,7 @@ NetRouteMap FastRouteCore::run()
+@@ -2611,6 +2634,7 @@ NetRouteMap FastRouteCore::run()
          && overflow_iterations_ > 0) {
        initial_sttrees = saveInitialRoutes();
      }
@@ -127,7 +127,7 @@ index cb5b08c0be..c2e4407dc7 100644
      while (total_overflow_ > 0 && i <= overflow_iterations_
             && overflow_increases <= max_overflow_increases) {
        if (verbose_) {
-@@ -2840,6 +2864,7 @@ NetRouteMap FastRouteCore::run()
+@@ -2914,6 +2938,7 @@ NetRouteMap FastRouteCore::run()
          saveCongestion(i);
        }
      }  // end overflow iterations

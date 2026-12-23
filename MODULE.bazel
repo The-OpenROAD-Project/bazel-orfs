@@ -118,7 +118,7 @@ bazel_dep(name = "aspect_rules_js", version = "3.5.1")
 bazel_dep(name = "openroad")
 archive_override(
     module_name = "openroad",
-    integrity = "sha256-pOwj+TJJmndWtSgRngFnNnEFDsNlXEtaN4N0nLX/lz0=",
+    integrity = "sha256-xhSa5OUCBFsR6PxtoDwu4O1Ik1sJmZRThBciSqiv5pU=",
     # GitHub /archive/<sha>.tar.gz tarballs don't carry submodules,
     # so vendor openroad/sta (OpenSTA) and the other submodules from their own
     # GitHub auto-archives at the SHAs OpenROAD's .gitmodules pins
@@ -206,12 +206,11 @@ archive_override(
         # upstreamed; retires at a //:bump onto an OpenROAD that has it.
         "//patches:0233-openroad-ram-write-select-mask.patch",
         # 0223: replace_hier_module copies a module's child module instances,
-        # recursively, with net names relative to the copied module's root,
-        # so a module that has children of its own can be swapped (odb's
-        # "TODO: handle hierarchical child instances"); the module swapped
-        # out is saved before its instance goes, so two nets of one base
-        # name are no longer merged. Test replace_hier_mod7. Not upstreamed;
-        # retires at a //:bump onto an OpenROAD that has it.
+        # recursively, so a module that has children of its own can be
+        # swapped (odb's "TODO: handle hierarchical child instances");
+        # private/module_sta.bzl swaps such modules. Upstream pull request
+        # OpenROAD#12922, carried as its diff; retires at a //:bump onto an
+        # OpenROAD that has it.
         "//patches:0223-openroad-replace-hier-module-children.patch",
         # 0226: global placement ends on Nesterov's iterate, not on the
         # look-ahead one momentum step past it, which it measured, stopped
@@ -281,8 +280,8 @@ archive_override(
         # //:bump onto an OpenROAD that has it.
         "//patches:0267-openroad-grt-partial-bracket-accepts-congestion.patch",
     ],
-    strip_prefix = "OpenROAD-19d21ae0f7c90ec434739de5e2efe110fa58f007",
-    urls = ["https://github.com/The-OpenROAD-Project/OpenROAD/archive/19d21ae0f7c90ec434739de5e2efe110fa58f007.tar.gz"],
+    strip_prefix = "OpenROAD-7f45bc1993790806a5c56b980f0736c374324336",
+    urls = ["https://github.com/The-OpenROAD-Project/OpenROAD/archive/7f45bc1993790806a5c56b980f0736c374324336.tar.gz"],
 )
 
 # --- hermetic-llvm compatibility (mirrored from OpenROAD's root MODULE.bazel) ---
@@ -623,8 +622,8 @@ orfs = use_extension("//:extension.bzl", "orfs_repositories")
 # `patches` on an override is honoured only from the root module and
 # would therefore land on whoever is root. Rewritten by //:bump.
 orfs.source(
-    commit = "35481afe8f1dd47cfae6fd52bb74b4783b23018e",
-    integrity = "sha256-zgYXcQk7pqhUMNXI+WFCFNF+2v+h3c3WzNvfVAwJc/M=",
+    commit = "a535bec8a8ea1c271d62033715aa6553ed124e4b",
+    integrity = "sha256-2uhsVwnihZoy1n4/q/BES0sJanPfKFKOmDNly7lITII=",
 )
 orfs.default(
     # Expose the slang yosys plugin (from @sv-elab, above) via

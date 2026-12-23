@@ -62,7 +62,8 @@ Contents: How it scales; Where the time goes; One module in its context (hierarc
   OpenROAD's `link_hier_module` links it. `replace_hier_module` copied only
   a module's leaf cells (odb's "TODO: handle hierarchical child
   instances") and, saving the module swapped out, merged two nets of one
-  base name: carried 0223.
+  base name. Net naming is fixed upstream (OpenROAD#12897); child
+  instances are OpenROAD#12922, carried as 0223.
 - Cutting a context: `get_fanin` stops at a register's clock pin, so clock
   trees through clock gates are walked on the database's flat nets; a
   memory macro's clock pin is `all_registers -clock_pins` but need not be
