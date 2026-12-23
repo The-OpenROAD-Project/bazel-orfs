@@ -12,10 +12,12 @@ is not edited, no cell is added or duplicated, and the remainder of the
 module stays the parent, its ports as they were.
 
 That the other tiles compute what the first one does is not checked
-here. The carved design's equivalence to the input (kepler-formal,
-combinational between registers matched by name: carve_verilog in
-test/carve/carve.bzl) proves the carve and the reuse in one go, and a
-tile with one port broken must be refuted.
+here, and neither is the carved design's equivalence to the input. A
+kepler-formal check of it (carve_verilog, combinational between
+registers matched by name, with a tile whose port is broken as the
+negative control) lived in test/carve/carve.bzl. It ran only from the
+manual test/tpu tests, so it was deleted with them; it is in git
+history, and bringing it back may be worth checking.
 
 The spec is JSON:
 
