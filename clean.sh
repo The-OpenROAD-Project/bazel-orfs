@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Lists remote branches main already has, with the commands to delete
+# them; the clean-branches skill (.claude/skills/clean-branches) says
+# which of them may go and who confirms.
 set -u -o pipefail
 
 # Fetch all remotes
