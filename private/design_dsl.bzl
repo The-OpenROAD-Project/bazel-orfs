@@ -27,8 +27,10 @@ load("//private:stages.bzl", "split_user_variables")
 # Per filegroup target: extensions included in the filegroup.
 # config_mk_parser produces these target names from VERILOG_FILES
 # wildcard patterns.
+# VHDL travels in the "verilog" group: VERILOG_FILES is ORFS's name for
+# every HDL source, and asap7/hello-vhdl lists a .vhd there.
 _GROUPS = {
-    "verilog": ["v", "sv"],
+    "verilog": ["v", "sv", "vhd", "vhdl"],
     "include": ["v", "sv", "svh"],
     "lef": ["lef"],
     "lib": ["lib"],
@@ -43,6 +45,8 @@ _EXPORTED_EXTS = [
     "v",
     "sv",
     "svh",
+    "vhd",
+    "vhdl",
     "tcl",
     "sdc",
     "def",

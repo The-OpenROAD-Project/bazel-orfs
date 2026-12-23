@@ -16,6 +16,7 @@ test/BUILD, the same way the user_stages companions are.
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts", "unittest")
 load("//private:flow.bzl", "slang_arguments")
+load("//private:orfs_design.bzl", "vhdl_frontend_reason")
 
 def _default_is_slang_test(ctx):
     env = unittest.begin(ctx)
@@ -84,7 +85,23 @@ def _synth_use_syn_is_exempt_test(ctx):
     )
     return unittest.end(env)
 
+def _vhdl_config_mk_has_a_reason_test(ctx):
+    # A config.mk design (ORFS's asap7/hello-vhdl) whose sources are VHDL
+    # gets a reason derived from them; a SystemVerilog one gets none, so
+    # setting another frontend in its config.mk is still refused.
+    env = unittest.begin(ctx)
+    asserts.equals(
+        env,
+        "VHDL sources (//src:a.vhd): slang reads SystemVerilog only",
+        vhdl_frontend_reason(["//src:a.vhd", "//src:b.sv"]),
+    )
+    asserts.true(env, vhdl_frontend_reason(["//src:a.vhdl"]) != None)
+    asserts.equals(env, None, vhdl_frontend_reason(["//src:a.sv", "//src:b.v"]))
+    asserts.equals(env, None, vhdl_frontend_reason([]))
+    return unittest.end(env)
+
 default_is_slang_test = unittest.make(_default_is_slang_test)
+vhdl_config_mk_has_a_reason_test = unittest.make(_vhdl_config_mk_has_a_reason_test)
 explicit_slang_test = unittest.make(_explicit_slang_test)
 reasoned_exception_test = unittest.make(_reasoned_exception_test)
 synth_use_syn_is_exempt_test = unittest.make(_synth_use_syn_is_exempt_test)
@@ -96,4 +113,5 @@ def slang_frontend_test_suite(name):
         explicit_slang_test,
         reasoned_exception_test,
         synth_use_syn_is_exempt_test,
+        vhdl_config_mk_has_a_reason_test,
     )
