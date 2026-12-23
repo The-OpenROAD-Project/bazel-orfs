@@ -39,6 +39,7 @@ Do not use GitHub features that GitHub has sunset or deprecated, and route aroun
 |---|---|---|
 | `::set-output`, `::save-state`, `::set-env`, `::add-path` workflow commands | warning, then ignored | `$GITHUB_OUTPUT`, `$GITHUB_STATE`, `$GITHUB_ENV`, `$GITHUB_PATH` |
 | Node 12 and Node 16 actions (`actions/checkout@v2`/`@v3`, `actions/cache@v2`/`@v3`, `setup-python@v2`/`@v4`, `upload-artifact@v3`, `download-artifact@v3`) | runner warnings, then refusal; `upload-artifact@v3` stopped working January 2025 | Keep action majors current when editing CI. See `jobs.ci.steps[*].uses` in `.github/workflows/ci.yml` for the checkout, cache and artifact versions. |
+| Node 20 actions | [GitHub removed Node 20 from Actions runners](https://github.blog/changelog/2026-09-23-node-20-is-no-longer-available-in-github-actions/) | Use action releases that support Node 24. |
 | Runner images `ubuntu-18.04`, `ubuntu-20.04`, `macos-11`, `macos-12`, `windows-2019` | job never schedules or fails at startup | Use the Ubuntu image in `jobs.ci.runs-on` in `.github/workflows/ci.yml`. The `ubuntu-latest` label moves. |
 | `actions/create-release`, `actions/upload-release-asset` (archived) | unmaintained, Node 12 | `gh release create` / `gh release upload` in a `run:` step |
 
