@@ -97,7 +97,6 @@ python = use_extension("@rules_python//python/extensions:python.bzl", "python")
 python.toolchain(is_default = True, python_version = "3.13")
 
 single_version_override(module_name = "gawk", version = "5.4.0.bcr.2")
-single_version_override(module_name = "m4", version = "1.4.21.bcr.8")
 single_version_override(module_name = "rules_flex", version = "0.4")
 single_version_override(module_name = "scip", version = "10.0.3")
 single_version_override(module_name = "fmt", version = "12.1.0")
@@ -108,8 +107,6 @@ single_version_override(module_name = "apple_support", version = "1.24.2")
 ```
 
 See [MODULE.bazel](../MODULE.bazel) for the current bazel-orfs overrides and their reasons.
-The example adds an `m4` override for downstream projects.
-Without the development-only simulator dependencies of bazel-orfs, Bazel can select an older `m4`.
 
 **Patches.** Override patches must be files in the root module, so copy
 these from bazel-orfs's `patches/` into your repository and point the
