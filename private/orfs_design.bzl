@@ -305,6 +305,7 @@ def orfs_design(name = None, config = "config.mk", platform = None, design = Non
         stage_data = {"synth": extra_data} if extra_data else {},
         tags = tags,
         visibility = visibility,
+        yosys_frontend_reason = vhdl_frontend_reason(verilog_files),
     )
 
     # Caller extension hook: invoked with the fully-processed design data
@@ -362,11 +363,12 @@ def _variant_flow(name, platform, pkg, variant, config, tags, user_arguments, us
     if arguments.get("SYNTH_HIERARCHICAL") == "1" and "SYNTH_NUM_PARTITIONS" not in arguments:
         kept = keep_modules(arguments)
         arguments["SYNTH_NUM_PARTITIONS"] = str(len(kept)) if kept else "32"
+    verilog_files = filter_verilog_files(config["verilog_files"], design = name)
     orfs_flow(
         name = name,
         top = config["name"],
         variant = variant,
-        verilog_files = filter_verilog_files(config["verilog_files"], design = name),
+        verilog_files = verilog_files,
         pdk = "//flow:" + platform,
         arguments = arguments,
         user_arguments = user_args,
@@ -377,7 +379,29 @@ def _variant_flow(name, platform, pkg, variant, config, tags, user_arguments, us
         tags = tags,
         visibility = visibility,
         verilog_slices = verilog_slices,
+        yosys_frontend_reason = vhdl_frontend_reason(verilog_files),
     )
+
+def vhdl_frontend_reason(verilog_files):
+    """yosys_frontend_reason for a config.mk design whose sources are VHDL.
+
+    slang reads SystemVerilog only, so a design with a .vhd or .vhdl
+    source cannot take the slang default; its config.mk names the
+    frontend that can (ORFS's asap7/hello-vhdl sets verific). The reason
+    is derived from the sources rather than granted to every config.mk,
+    so a SystemVerilog design that sets another frontend is still
+    refused by orfs_flow().
+
+    Args:
+        verilog_files: the design's VERILOG_FILES labels.
+
+    Returns:
+        the reason, or None when no source is VHDL.
+    """
+    vhdl = [f for f in verilog_files if f.endswith(".vhd") or f.endswith(".vhdl")]
+    if not vhdl:
+        return None
+    return "VHDL sources (%s): slang reads SystemVerilog only" % ", ".join(vhdl)
 
 def _unlabelable_verilog_files_impl(ctx):
     fail(ctx.attr.message)

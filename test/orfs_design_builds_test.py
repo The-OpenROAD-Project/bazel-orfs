@@ -47,7 +47,10 @@ _RULES = [
 # which is exactly why those two are recorded and this rule never reaches
 # them.
 _SRC_RULES = [
-    ("verilog", lambda names: any(n.endswith((".v", ".sv")) for n in names)),
+    (
+        "verilog",
+        lambda names: any(n.endswith((".v", ".sv", ".vhd", ".vhdl")) for n in names),
+    ),
     ("include", lambda names: any(n.endswith(".svh") for n in names)),
 ]
 
@@ -410,6 +413,14 @@ class TestGeneratorScript(unittest.TestCase):
         self.assertIn('load("@orfs_designs//:designs.bzl", "files")', content)
         self.assertIn('files("verilog")', content)
         self.assertEqual("verilog", _canonical_form(content))
+
+    def test_src_directory_with_vhdl_gets_files_verilog(self):
+        # The hello-vhdl shape: ORFS added src/hello-vhdl/hello_vhdl.vhd
+        # with no BUILD, and asap7/hello-vhdl's config.mk references it
+        # by label from VERILOG_FILES.
+        d = self._src("hello-vhdl", files=("hello_vhdl.vhd",))
+        self._run()
+        self.assertEqual("verilog", _canonical_form(self._read(d)))
 
     def test_src_directory_with_only_headers_gets_files_include(self):
         d = self._src("hdrs", files=("defs.svh",))

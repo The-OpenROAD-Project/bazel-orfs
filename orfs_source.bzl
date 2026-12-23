@@ -274,7 +274,7 @@ if [ -d flow/designs/src ]; then
     done
     [ -z "$claimed" ] || continue
     group=
-    for f in "$d"/*.v "$d"/*.sv; do
+    for f in "$d"/*.v "$d"/*.sv "$d"/*.vhd "$d"/*.vhdl; do
       if [ -e "$f" ]; then group=verilog; break; fi
     done
     if [ -z "$group" ]; then

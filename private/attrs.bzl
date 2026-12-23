@@ -287,6 +287,10 @@ def synth_attrs():
                 ".sv",
                 ".svh",
                 ".rtlil",
+                # VHDL, read by a frontend that takes it (verific):
+                # ORFS's VERILOG_FILES names every HDL source.
+                ".vhd",
+                ".vhdl",
             ],
             allow_rules = [],
             providers = [DefaultInfo],
