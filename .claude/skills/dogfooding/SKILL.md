@@ -5,9 +5,9 @@ description: >-
   and never the design, hard stops in the real flow, macros before the parent, a README says
   what is, tests of intended behaviour, draft PRs on unmerged dependencies, Chesterton's fence,
   no ranking of alternatives before global route, and the silent failures to check behind a
-  green run. Use before proposing a fix for a timing or flow problem, before writing a design
-  README or a test for a public PR, before opening a PR that depends on another, and when a
-  result contradicts a green build.
+  green run, and deleting tests CI never runs. Use before proposing a fix for a timing or flow
+  problem, before writing a design README or a test for a public PR, before opening a PR that
+  depends on another, and when a result contradicts a green build.
 ---
 
 The standing rules from dogfooding bazel-orfs on XiangShan; they apply to any large design. A rule learned on one machine is written here, in a pull request, or it is not shared: a local memory reaches no other machine or session.
@@ -123,3 +123,9 @@ The most expensive diagnoses are of failures that say nothing: the build is gree
 
 When an investigation finds a silent guard or a swallowed error, make it loud in the same pull request as the diagnosis: turn the skip into an error, pass the exit status on, add the missing log line. A silent failure that is diagnosed and left silent will be paid for again.
 
+
+## 16. A test that CI never runs is a squirrel
+
+A test tagged `manual`, or a harness nothing builds, catches nothing when something breaks, but it still reads like coverage. An agent that finds one chases it: it reads the test, trusts what it claims, and keeps it building through every bump. If nothing that matters depends on it, delete it. Then the skills and docs describe only what actually runs.
+
+bazel-orfs deleted such tests in December 2026, test/cva6_lec, test/cut_keep_size, test/clock_gate_fold, and test/tpu with test/carve, after checking each fence: nothing XiangShan or the CoreMark/joule study uses, nothing CI runs. They are in git history. Bringing one back, as a test CI runs, may be worth checking where it covered something real (test/carve's kepler-formal check of `tools/carve`, for one), but as of writing that is unproven.

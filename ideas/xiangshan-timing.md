@@ -2144,6 +2144,7 @@ rule 14, no ranking before grt.
 but `convert_liberty_areas` gives a macro the gate equivalent of its area,
 and yosys does no work on a macro: a thin wrapper around SRAMs looks like a
 large module and is kept (ORFS #4714). `test/cut_keep_size/keep_probe.py`
+(deleted since, in git history)
 runs yosys to the keep decision, today and with macros at cost 0: of the
 eleven ORFS designs that synthesise hierarchically with a keep threshold
 and macros, nine keep fewer modules, and every module dropped is a memory
