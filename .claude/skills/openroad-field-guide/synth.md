@@ -38,8 +38,8 @@ fixes are carried here (`patches/yosys-*`).
 
 - **`dfflibmap` ranks non-inverting flops first since yosys 0.69**:
   asap7 gets `DFFHQx4` where it got `DFFHQNx1` + `INV`, larger flops
-  everywhere (YosysHQ/yosys#6653 open; ORFS #4963 carries a yosys
-  patch for it, open).
+  everywhere. Fixed in yosys 0.72 (YosysHQ/yosys#6653), which
+  bazel-orfs builds.
 
 - **`abc -dff` is nondeterministic with more than one thread** (yosys
   #6170): `YOSYS_MAX_THREADS=1`, `SYNTH_REPEATABLE_BUILD=1`.
