@@ -1,7 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?=C3=98yvind=20Harboe?= <oyvind.harboe@zylin.com>
-Subject: [PATCH 4/4] grt: page the database out where global route stops
- reading it
+Date: Wed, 23 Dec 2026 20:20:11 +0100
+Subject: [PATCH] grt: page the database out where global route stops reading
+ it
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -23,10 +24,10 @@ Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
  1 file changed, 15 insertions(+)
 
 diff --git a/openroad/grt/src/GlobalRouter.cpp b/openroad/grt/src/GlobalRouter.cpp
-index f5f7f39e55..0c87c7d3f1 100644
+index 0a1794642e..e39715a485 100644
 --- a/openroad/grt/src/GlobalRouter.cpp
 +++ b/openroad/grt/src/GlobalRouter.cpp
-@@ -280,6 +280,8 @@ std::vector<Net*> GlobalRouter::initFastRoute(int min_routing_layer,
+@@ -296,6 +296,8 @@ std::vector<Net*> GlobalRouter::initFastRoute(int min_routing_layer,
    fastroute_->pageOutGrid();
    std::vector<Net*> nets = initNets(check_pin_placement);
    initNetlist(nets);
@@ -35,7 +36,7 @@ index f5f7f39e55..0c87c7d3f1 100644
    fastroute_->prefetchGrid();
  
    initialized_ = true;
-@@ -293,6 +295,9 @@ void GlobalRouter::applyAdjustments(int min_routing_layer,
+@@ -309,6 +311,9 @@ void GlobalRouter::applyAdjustments(int min_routing_layer,
    reportMacrosAndBlockages();
    std::vector<int> track_space = grid_->getTrackPitches();
    fastroute_->initBlockedIntervals(track_space);
@@ -45,7 +46,7 @@ index f5f7f39e55..0c87c7d3f1 100644
    // Save global resources before add adjustment by layer
    fastroute_->saveResourcesBeforeAdjustments();
    computeUserGlobalAdjustments(min_routing_layer, max_routing_layer);
-@@ -595,6 +600,16 @@ void GlobalRouter::globalRoute(bool save_guides)
+@@ -807,6 +812,16 @@ void GlobalRouter::globalRoute(bool save_guides)
    try {
      clear();
      block_ = db_->getChip()->getBlock();
@@ -64,3 +65,4 @@ index f5f7f39e55..0c87c7d3f1 100644
      getMinMaxLayer(min_layer, max_layer);
 -- 
 2.53.0
+

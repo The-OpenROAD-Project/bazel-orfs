@@ -1,110 +1,310 @@
-From 763dca17bd48e828b897e3989a298d87cee46e53 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?=C3=98yvind=20Harboe?= <oyvind.harboe@zylin.com>
-Date: Sat, 14 Nov 2026 00:40:33 +0100
+Date: Wed, 23 Dec 2026 20:19:29 +0100
 Subject: [PATCH] odb: replace_hier_module copies child module instances
-MIME-Version: 1.0
-Content-Type: text/plain; charset=UTF-8
-Content-Transfer-Encoding: 8bit
 
-dbModInst::swapMaster copied only the leaf instances of the module it
-swapped in (_dbModule::copy: "TODO: handle hierarchical child
-instances") and named every new net after the base name of the old
-one. A module with a child instance aborted: the child's net
-inner/_013_ and the module's own _013_ both became <inst>/_013_, which
-trips the assert in copyModuleInsts in a debug build and, in an
-optimized one, makes dbNet::create return null and the swap stop with
-"Attempt to connect iterm ... to a null net" (ODB-0440). The copy of
-the swapped-out module that swapMaster saves to a child block had the
-same naming, and there two nets of one name were silently merged into
-one: the module's internal net _003_ and the net _003_ of its parent
-that reaches it through a port (seen in replace_hier_mod2 and
-replace_hier_mod6, whose LCU/ALU modules have such nets).
+Upstream OpenROAD#12922 at 624f95a9b8, squashed onto 7f45bc199379. It
+copies a swapped-in module's child module instances, recursively, so a
+module that has children of its own can be swapped (odb's "TODO: handle
+hierarchical child instances"). It also fixes nested arithmetic swaps
+and feedthrough ports in rsz, and checks a port's wiring before the swap
+changes the design. Its first part, nets named relative to the copied
+module's root, is upstream already (#12897, 7ca7b17df0).
 
-Now:
+This replaces bazel-orfs's own version of the fix and its test
+replace_hier_mod7: upstream's variant is the one that will merge.
+private/module_sta.bzl swaps such modules.
 
-- _dbModule::copy recreates each child dbModInst of the module, with a
-  uniquified copy of its dbModule, ports and mod iterms, recursively
-  (copyModuleChildren), copies the leaf instances of every module into
-  the copy of their module, and connects the children's mod iterms to
-  the copied mod nets.
-- Nets keep their names relative to the root of the copied hierarchy,
-  as link_design -hier names them: inner/_013_ under instance u becomes
-  u/inner/_013_. A net named outside the old hierarchy, one that
-  crosses its boundary, is named after the port's mod net. New nets are
-  mapped from the old dbNet, not by name, and a name already taken
-  stops with ODB-0481 instead of the assert.
-- A net is internal when all its iterms are in the copied hierarchy,
-  not only in its root module, and the boundary check walks up to the
-  root module's mod net.
-- swapMaster connects a net that crosses the boundary to every iterm
-  the port reaches through the mod nets of the child modules, not only
-  to the root module's iterms; it saves the old module to its child
-  block before deleting its mod inst, so the saved nets keep their
-  relative names, and it deletes the old module's child modules with
-  it instead of leaving them behind uninstantiated.
-
-replace_hier_mod7 swaps Outer (one child) for Outer_new (two levels of
-children, copied from an instance in the top block), back to Outer
-(copied from the child block the first swap saved it to), undoes a
-swap in an ECO and swaps again; children and parents share the names
-_1_ and _013_. It stops with ODB-0440 before this change. After the
-swap the worst path through r2/D, its slack (0.8075 ns) and the net
-names are those of the design linked from Verilog with Outer_new in
-place. replace_hier_mod1-6, replace_hier_mod_report_checks,
-TestSwapMaster*, rsz's replace_arith_modules1-3 pass unchanged.
-
-The missing-mod-iterm error is ODB-0574, as in the upstream pull
-request (OpenROAD#12352), which renumbered it from 0535 when
-dbJournal.cpp took 0535.
-
-ODB-1245 renumbered from 0477, which upstream's dbTable.inc took (the
-messages check does not scan .inc files); OpenROAD#12352 still uses 0477.
-
-Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
+Carried until #12922 merges; retires at the //:bump onto an OpenROAD
+that has it.
 ---
- openroad/odb/src/db/dbModInst.cpp       |  72 +++--
- openroad/odb/src/db/dbModule.cpp        | 386 ++++++++++++++++--------
- openroad/odb/src/db/dbModule.h          |  17 +-
- openroad/odb/test/BUILD                 |   1 +
- openroad/odb/test/replace_hier_mod7.ok  | 207 +++++++++++++
- openroad/odb/test/replace_hier_mod7.tcl |  46 +++
- openroad/odb/test/replace_hier_mod7.v   |  77 +++++
- 7 files changed, 654 insertions(+), 152 deletions(-)
- create mode 100644 openroad/odb/test/replace_hier_mod7.ok
- create mode 100644 openroad/odb/test/replace_hier_mod7.tcl
- create mode 100644 openroad/odb/test/replace_hier_mod7.v
+ openroad/dbSta/src/dbNetwork.cc               |  14 +-
+ openroad/dbSta/test/hier_expected_fail.bzl    |  17 +-
+ openroad/odb/include/odb/db.h                 |  10 +
+ openroad/odb/src/db/dbModInst.cpp             | 179 +++++++++++++++--
+ openroad/odb/src/db/dbModNet.cpp              |  33 +++
+ openroad/odb/src/db/dbModule.cpp              | 188 ++++++++++++++++--
+ openroad/odb/src/db/dbModule.h                |  23 ++-
+ .../odb/src/db/dbSwapMasterSanityChecker.cpp  |  60 ++++--
+ .../odb/src/db/dbSwapMasterSanityChecker.h    |   6 +-
+ openroad/odb/test/cpp/BUILD                   |  30 +++
+ openroad/odb/test/cpp/ReplaceHierFixture.h    |  68 +++++++
+ .../odb/test/cpp/TestReplaceHierModule.cpp    | 114 +++++++++++
+ openroad/odb/test/cpp/replace_hier_children.v |  83 ++++++++
+ .../odb/test/cpp/replace_hier_feedthrough.v   |  50 +++++
+ openroad/rsz/src/ConcreteSwapArithModules.cc  |  26 +++
+ openroad/rsz/test/BUILD                       |  21 ++
+ openroad/rsz/test/cpp/TestSwapArithNested.cc  |  92 +++++++++
+ openroad/rsz/test/cpp/TestSwapArithNested.v   |  76 +++++++
+ .../rsz/test/cpp/TestSwapArithNestedBase.v    |  52 +++++
+ openroad/tst/src/loaded_design.cpp            |   3 +
+ 20 files changed, 1058 insertions(+), 87 deletions(-)
+ create mode 100644 openroad/odb/test/cpp/ReplaceHierFixture.h
+ create mode 100644 openroad/odb/test/cpp/TestReplaceHierModule.cpp
+ create mode 100644 openroad/odb/test/cpp/replace_hier_children.v
+ create mode 100644 openroad/odb/test/cpp/replace_hier_feedthrough.v
+ create mode 100644 openroad/rsz/test/cpp/TestSwapArithNested.cc
+ create mode 100644 openroad/rsz/test/cpp/TestSwapArithNested.v
+ create mode 100644 openroad/rsz/test/cpp/TestSwapArithNestedBase.v
 
+diff --git a/openroad/dbSta/src/dbNetwork.cc b/openroad/dbSta/src/dbNetwork.cc
+index b0f54bbe74..cb3fdee634 100644
+--- a/openroad/dbSta/src/dbNetwork.cc
++++ b/openroad/dbSta/src/dbNetwork.cc
+@@ -3864,20 +3864,8 @@ void dbNetwork::disconnectModNetPinBefore(const Pin* pin)
+   if (mod_net == nullptr) {
+     return;
+   }
+-  odb::PtrSet<odb::dbModNet> visited{mod_net};
+-  std::vector<odb::dbModNet*> worklist{mod_net};
+-  while (!worklist.empty()) {
+-    odb::dbModNet* modnet = worklist.back();
+-    worklist.pop_back();
++  for (odb::dbModNet* modnet : mod_net->getConnectedModNets()) {
+     removeDriverFromCache(dbToSta(modnet));
+-    for (const auto& next_modnets :
+-         {modnet->getNextModNetsInFanin(), modnet->getNextModNetsInFanout()}) {
+-      for (odb::dbModNet* next : next_modnets) {
+-        if (visited.insert(next).second) {
+-          worklist.push_back(next);
+-        }
+-      }
+-    }
+   }
+ }
+ 
+diff --git a/openroad/dbSta/test/hier_expected_fail.bzl b/openroad/dbSta/test/hier_expected_fail.bzl
+index 48f9a74841..c66332a22b 100644
+--- a/openroad/dbSta/test/hier_expected_fail.bzl
++++ b/openroad/dbSta/test/hier_expected_fail.bzl
+@@ -1331,14 +1331,6 @@ STRUCTURAL_EXPECTED_FAIL = [
+             "wb_sta_reader_attr_before_assign.v",
+         ],
+     ),
+-    structural_xfail(
+-        path = "flat",
+-        check = "round_trip",
+-        symptom = "read_verilog/link_design rejects the input netlist (STA-1390)",
+-        netlists = [
+-            "structural/wb_dbsta_link_attr_impl_oper_unused.v",
+-        ],
+-    ),
+     # The three constant-width cases that used to live here now round-trip.
+     # OpenSTA d2c508dd (parallaxsw/OpenSTA#489) rewrote the size parse in
+     # VerilogNetConstant::parseConstant, so neither shape aborts the reader any
+@@ -1421,14 +1413,6 @@ STRUCTURAL_EXPECTED_FAIL = [
+             "wb_sta_reader_attr_before_assign.v",
+         ],
+     ),
+-    structural_xfail(
+-        path = "hier",
+-        check = "round_trip",
+-        symptom = "read_verilog/link_design rejects the input netlist (STA-1390)",
+-        netlists = [
+-            "structural/wb_dbsta_link_attr_impl_oper_unused.v",
+-        ],
+-    ),
+     # Same as the flat entry above: the three constant-width cases round-trip
+     # since OpenSTA d2c508dd, via STA-2724 for 'b0 / 'd1 and STA-2725 for
+     # -1'b1. What is left still throws, from the attribute parser's stoi.
+@@ -1484,6 +1468,7 @@ STRUCTURAL_EXPECTED_FAIL = [
+         symptom = "a module definition is dropped",
+         netlists = [
+             "structural/bx_dangling_module_never_instantiated.v",
++            "structural/wb_dbsta_link_attr_impl_oper_unused.v",
+             "wb_sta_reader_module_shadows_cell_after.v",
+         ],
+     ),
+diff --git a/openroad/odb/include/odb/db.h b/openroad/odb/include/odb/db.h
+index 7e4cb41533..6729001c19 100644
+--- a/openroad/odb/include/odb/db.h
++++ b/openroad/odb/include/odb/db.h
+@@ -8976,6 +8976,16 @@ class dbModNet : public dbObject
+   ///
+   std::vector<dbModNet*> getNextModNetsInFanout() const;
+ 
++  ///
++  /// Returns this dbModNet and every dbModNet connected to it through
++  /// dbModITerms and dbModBTerms, this one first, in either direction: down
++  /// into child module instances and back up out of them, e.g., through a
++  /// feedthrough.  With a root (this net's module or one above it), the walk
++  /// does not go up out of root.
++  ///
++  std::vector<dbModNet*> getConnectedModNets(const dbModule* root
++                                             = nullptr) const;
++
+   ///
+   /// Returns the first connected dbModNet in the parent module hierarchy.
+   ///
 diff --git a/openroad/odb/src/db/dbModInst.cpp b/openroad/odb/src/db/dbModInst.cpp
-index 2e064a8..5d6baa5 100644
+index 936ed8c926..9ba463f069 100644
 --- a/openroad/odb/src/db/dbModInst.cpp
 +++ b/openroad/odb/src/db/dbModInst.cpp
-@@ -529,11 +529,12 @@ void dbModInst::removeUnusedPortsAndPins()
-   debugPrint(logger, utl::ODB, "replace_design", 2, format_str, ##__VA_ARGS__)
+@@ -28,6 +28,7 @@
+ #include "dbTable.h"
+ #include "odb/db.h"
+ // User Code Begin Includes
++#include <cstddef>
+ #include <cstdint>
  
+ #include "dbCommon.h"
+@@ -541,8 +542,111 @@ static bool isWithin(const dbModule* module, const dbModule* ancestor)
+   return false;
+ }
+ 
++// The first port of module in port_nets that reaches each mod net, through
++// the mod nets of its children too: ports wired to each other inside module
++// share it.  Each group of connected mod nets is walked once.
++static odb::PtrMap<dbModNet, dbModBTerm*> portGroups(
++    dbModule* module,
++    const std::map<std::string, dbNet*>& port_nets)
++{
++  odb::PtrMap<dbModNet, dbModBTerm*> group_ports;
++  for (dbModBTerm* port : module->getModBTerms()) {
++    dbModNet* mod_net = port->getModNet();
++    if (!port_nets.contains(port->getName()) || mod_net == nullptr
++        || group_ports.contains(mod_net)) {
++      continue;
++    }
++    for (dbModNet* connected : mod_net->getConnectedModNets(module)) {
++      group_ports[connected] = port;
++    }
++  }
++  return group_ports;
++}
++
++// The first port of port's group in group_ports, or null.
++static dbModBTerm* groupPort(const odb::PtrMap<dbModNet, dbModBTerm*>& groups,
++                             dbModBTerm* port)
++{
++  const auto group = groups.find(port->getModNet());
++  return group == groups.end() ? nullptr : group->second;
++}
++
++// Errors if module wires the ports of inst differently than old_module does,
++// as far as their nets outside (port_nets) show.  new_module_copy, not used
++// yet, is destroyed first, so the design is unchanged.
++static void checkPortWiring(dbModInst* inst,
++                            dbModule* old_module,
++                            dbModule* module,
++                            const std::map<std::string, dbNet*>& port_nets,
++                            dbModule* new_module_copy,
++                            utl::Logger* logger)
++{
++  // Known limitation: ports that module connects to each other, e.g.,
++  // through a feedthrough, must be on one net outside; their nets are not
++  // merged.
++  // TODO: merge the nets, as buffer removal does.
++  const odb::PtrMap<dbModNet, dbModBTerm*> groups
++      = portGroups(module, port_nets);
++  for (dbModBTerm* port : module->getModBTerms()) {
++    const auto port_net = port_nets.find(port->getName());
++    dbModBTerm* first = groupPort(groups, port);
++    if (port_net == port_nets.end() || first == nullptr || first == port) {
++      continue;
++    }
++    dbNet* first_net = port_nets.at(first->getName());
++    if (first_net != port_net->second) {
++      dbModule::destroy(new_module_copy);
++      logger->error(utl::ODB,
++                    580,
++                    "Instance {} cannot be replaced with module {} because "
++                    "that module connects its ports {} and {}, which are on "
++                    "different nets {} and {}.",
++                    inst->getHierarchicalName(),
++                    module->getName(),
++                    first->getName(),
++                    port->getName(),
++                    first_net->getName(),
++                    port_net->second->getName());
++    }
++  }
++
++  // Known limitation: ports that old_module connects to each other are on
++  // one net outside.  Unless they are all inputs, module must connect them
++  // too, or that net would be driven from more than one of them.  Each port
++  // is compared with the first port of its group in old_module.
++  // TODO: split the net instead.
++  const odb::PtrMap<dbModNet, dbModBTerm*> old_groups
++      = portGroups(old_module, port_nets);
++  for (dbModBTerm* old_port : old_module->getModBTerms()) {
++    dbModBTerm* old_first = groupPort(old_groups, old_port);
++    if (!port_nets.contains(old_port->getName()) || old_first == nullptr
++        || old_first == old_port) {
++      continue;
++    }
++    dbModBTerm* first = module->findModBTerm(old_first->getName());
++    dbModBTerm* port = module->findModBTerm(old_port->getName());
++    const bool joined = groupPort(groups, first) != nullptr
++                        && groupPort(groups, first) == groupPort(groups, port);
++    const bool inputs = first->getIoType() == dbIoType::INPUT
++                        && port->getIoType() == dbIoType::INPUT;
++    if (!joined && !inputs) {
++      dbModule::destroy(new_module_copy);
++      logger->error(utl::ODB,
++                    581,
++                    "Instance {} cannot be replaced with module {} because "
++                    "its module {} connects ports {} and {}, which that "
++                    "module keeps apart.",
++                    inst->getHierarchicalName(),
++                    module->getName(),
++                    old_module->getName(),
++                    first->getName(),
++                    port->getName());
++    }
++  }
++}
++
  // Swap one hierarchical module with another one.
 -// New module is not allowed to have multiple levels of hierarchy for now.
 +// Either module may have child module instances; they are copied along.
  // Newly instantiated modules are uniquified.
  dbModInst* dbModInst::swapMaster(dbModule* module)
  {
-   dbModule* old_module = getMaster();
-+  const std::string old_module_name = old_module->getName();
-   utl::Logger* logger = getImpl()->getLogger();
- 
-   // Helper to remove dangling nets from a block
-@@ -659,10 +660,28 @@ dbModInst* dbModInst::swapMaster(dbModule* module)
+@@ -582,6 +686,15 @@ dbModInst* dbModInst::swapMaster(dbModule* module)
+                   getHierarchicalName(),
+                   module->getName());
+   }
++  // Swapping in a backup that lacks its children would drop them.
++  if (dbBoolProperty::find(module, _dbModule::kChildrenDroppedProperty)) {
++    logger->error(utl::ODB,
++                  579,
++                  "Instance {} cannot be replaced with module {} because that "
++                  "module is a backup without its child module instances.",
++                  getHierarchicalName(),
++                  module->getName());
++  }
+   // The new module is destroyed with the old one before it is copied.
+   if (isWithin(module, old_module)) {
+     logger->error(utl::ODB,
+@@ -690,6 +803,13 @@ dbModInst* dbModInst::swapMaster(dbModule* module)
      }
    }
  
--  // 5. Delete current mod inst
-+  // 5. Backup old dbModule to child block
-+  // - Before its mod inst is deleted, so the nets copied keep their names
-+  //   relative to it.
-+  _dbModule::copyToChildBlock(old_module);
++  checkPortWiring(this,
++                  old_module,
++                  module,
++                  modbterm_name_flat_net_map,
++                  new_module_copy,
++                  logger);
++
+   // 5. Delete current mod inst
+   dbModInst::destroy(this);
+ 
+@@ -717,11 +837,25 @@ dbModInst* dbModInst::swapMaster(dbModule* module)
+ 
+   // 8. Backup old dbModule to child block
+   _dbModule::copyToChildBlock(old_module);
+-  debugRDPrint1("Copied to child block and deleted old module {} ",
+-                old_module->getName());
+-
+-  // 9. Delete the old dbModule
 +  debugRDPrint1("Copied old module {} to a child block", old_module->getName());
 +
-+  // Collect the modules below old_module, parents first, to delete them
-+  // with it.
++  // 9. Delete the old dbModule and the modules below it, parents first
++  // - Deleting a module deletes its child mod insts, which a child module
++  //   must have lost before it can be deleted.
++  // - A module has at most one mod inst, so no module is collected twice.
 +  std::vector<dbModule*> old_child_modules;
 +  for (dbModInst* child : old_module->getModInsts()) {
 +    old_child_modules.push_back(child->getMaster());
@@ -114,79 +314,39 @@ index 2e064a8..5d6baa5 100644
 +      old_child_modules.push_back(child->getMaster());
 +    }
 +  }
-+
-+  // 6. Delete current mod inst
-   dbModInst::destroy(this);
- 
--  // 6. Create a new mod inst of new_module_copy
-+  // 7. Create a new mod inst of new_module_copy
-   dbModInst* new_mod_inst
-       = dbModInst::create(parent, new_module_copy, new_name.c_str());
-   if (!new_mod_inst) {
-@@ -670,7 +689,7 @@ dbModInst* dbModInst::swapMaster(dbModule* module)
-     return nullptr;
-   }
- 
--  // 7. Create mod iterms and connect to old mod nets
-+  // 8. Create mod iterms and connect to old mod nets
-   for (const auto& [name, old_mod_net] : name_mod_net_map) {
-     // Find the corresponding ModBTerm in the new master module
-     dbModBTerm* new_mod_bterm = new_module_copy->findModBTerm(name.c_str());
-@@ -684,13 +703,16 @@ dbModInst* dbModInst::swapMaster(dbModule* module)
-   debugRDPrint1("New mod inst has {} mod iterms",
-                 new_mod_inst->getModITerms().size());
- 
--  // 8. Backup old dbModule to child block
--  _dbModule::copyToChildBlock(old_module);
--  debugRDPrint1("Copied to child block and deleted old module {} ",
--                old_module->getName());
--
--  // 9. Delete the old dbModule
-+  // 9. Delete the old dbModule and the modules below it
-+  // - Deleting a module deletes its child mod insts, so each child module
-+  //   is free to be deleted after its parent.
    dbModule::destroy(old_module);
-+  for (dbModule* child_module : old_child_modules) {
-+    dbModule::destroy(child_module);
++  for (dbModule* child : old_child_modules) {
++    dbModule::destroy(child);
 +  }
-+  debugRDPrint1("Deleted old module {} and {} modules below it",
-+                old_module_name,
-+                old_child_modules.size());
  
    // 10. Remove dangling internal nets of the old module
    // - Note that internal nets of old module belongs to parent block.
-@@ -713,6 +735,8 @@ dbModInst* dbModInst::swapMaster(dbModule* module)
+@@ -744,6 +878,8 @@ dbModInst* dbModInst::swapMaster(dbModule* module)
    }
  
    // 12. Connect nets crossing the hierarchical boundary
-+  // - Through the mod nets of child modules, down to every iterm the port
-+  //   reaches.
++  // - Through the mod nets of child modules, to every iterm a port reaches,
++  //   also back up out of a child, e.g., through a feedthrough.
    debugRDPrint1("Connecting nets that span module boundary");
    for (const auto& [bterm_name, flat_net] : modbterm_name_flat_net_map) {
      debugRDPrint1("  map_entry[modBTermName '{}'] = flat net '{}'",
-@@ -737,19 +761,31 @@ dbModInst* dbModInst::swapMaster(dbModule* module)
+@@ -768,33 +904,40 @@ dbModInst* dbModInst::swapMaster(dbModule* module)
        continue;
      }
  
 -    // Connect flat net to new mod net iterms
-+    // Connect flat net to the iterms of new mod net and of the mod nets
-+    // of child modules it reaches.
-     // Copy to a vector because disconnect/connect can change the dbSet
+-    // Copy to a vector because disconnect/connect can change the dbSet
++    // Connect flat net to the iterms of new mod net and of the mod nets of
++    // child modules it reaches, each with the mod net it connects through.
++    // Copied to a vector because disconnect/connect can change the dbSet
      // while iterating.
 -    dbSet<dbITerm> new_iterm_set = new_mod_net->getITerms();
 -    if (new_iterm_set.empty()) {
 +    std::vector<std::pair<dbITerm*, dbModNet*>> new_iterms;
-+    std::vector<dbModNet*> mod_nets{new_mod_net};
-+    for (size_t i = 0; i < mod_nets.size(); ++i) {
-+      dbModNet* mod_net = mod_nets[i];
-+      for (dbITerm* new_iterm : mod_net->getITerms()) {
-+        new_iterms.emplace_back(new_iterm, mod_net);
-+      }
-+      for (dbModITerm* mod_iterm : mod_net->getModITerms()) {
-+        dbModBTerm* child_bterm = mod_iterm->getChildModBTerm();
-+        if (child_bterm && child_bterm->getModNet()) {
-+          mod_nets.push_back(child_bterm->getModNet());
-+        }
++    for (dbModNet* mod_net :
++         new_mod_net->getConnectedModNets(new_module_copy)) {
++      for (dbITerm* iterm : mod_net->getITerms()) {
++        new_iterms.emplace_back(iterm, mod_net);
 +      }
 +    }
 +    if (new_iterms.empty()) {
@@ -198,15 +358,22 @@ index 2e064a8..5d6baa5 100644
 -    std::vector<dbITerm*> new_iterms(new_iterm_set.begin(),
 -                                     new_iterm_set.end());
 -    for (dbITerm* new_iterm : new_iterms) {
+-      // Disconnect the old connection
+-      // - e.g., the new_iterm on the new module might be connected to new
++    // All are disconnected before any is connected: an iterm still on a mod
++    // net is reached through the hierarchy when another iterm connects, and
++    // timing would get a second wire edge to it when it is connected itself.
 +    for (const auto& [new_iterm, mod_net] : new_iterms) {
-       // Disconnect the old connection
-       // - e.g., the new_iterm on the new module might be connected to new
++      // e.g., the new_iterm on the new module might be connected to a new
        // modnet that is created when the new module is cloned.
-@@ -758,12 +794,12 @@ dbModInst* dbModInst::swapMaster(dbModule* module)
+       new_iterm->disconnect();  // Disconnect both flat/hier nets on new_iterm
+       debugRDPrint1("    disconnected all conns from iterm {}",
                      new_iterm->getName());
- 
-       // Connect the flat and hier nets
+-
+-      // Connect the flat and hier nets
 -      new_iterm->connect(flat_net, new_mod_net);
++    }
++    for (const auto& [new_iterm, mod_net] : new_iterms) {
 +      new_iterm->connect(flat_net, mod_net);
        debugRDPrint1(
            "    connected iterm '{}' to flat net '{}' and hier net '{}'",
@@ -217,19 +384,70 @@ index 2e064a8..5d6baa5 100644
      }
    }
  
-diff --git a/openroad/odb/src/db/dbModule.cpp b/openroad/odb/src/db/dbModule.cpp
-index 4c50db7..1552621 100644
---- a/openroad/odb/src/db/dbModule.cpp
-+++ b/openroad/odb/src/db/dbModule.cpp
-@@ -25,7 +25,6 @@
- #include <cstddef>
+diff --git a/openroad/odb/src/db/dbModNet.cpp b/openroad/odb/src/db/dbModNet.cpp
+index 9248e33df7..ce440081e7 100644
+--- a/openroad/odb/src/db/dbModNet.cpp
++++ b/openroad/odb/src/db/dbModNet.cpp
+@@ -22,6 +22,7 @@
+ #include "odb/db.h"
+ // User Code Begin Includes
+ #include <cassert>
++#include <cstddef>
  #include <cstdint>
  #include <cstring>
--#include <map>
- #include <string>
- #include <unordered_map>
- #include <vector>
-@@ -35,6 +34,7 @@
+ #include <functional>
+@@ -836,6 +837,38 @@ std::vector<dbModNet*> dbModNet::getNextModNetsInFanout() const
+   return next_modnets;
+ }
+ 
++std::vector<dbModNet*> dbModNet::getConnectedModNets(const dbModule* root) const
++{
++  dbModNet* self = const_cast<dbModNet*>(this);
++  std::vector<dbModNet*> mod_nets{self};
++  odb::PtrSet<dbModNet> visited{self};
++  auto visit = [&](dbModNet* found) {
++    if (found && visited.insert(found).second) {
++      mod_nets.push_back(found);
++    }
++  };
++  // visit() appends to mod_nets while it is walked: a worklist, so no
++  // iterator over it.
++  size_t next = 0;
++  while (next < mod_nets.size()) {
++    const dbModNet* current = mod_nets[next++];
++    for (dbModITerm* mod_iterm : current->getModITerms()) {
++      if (dbModBTerm* child_bterm = mod_iterm->getChildModBTerm()) {
++        visit(child_bterm->getModNet());
++      }
++    }
++    if (current->getParent() == root) {
++      continue;
++    }
++    for (dbModBTerm* mod_bterm : current->getModBTerms()) {
++      if (dbModITerm* parent_iterm = mod_bterm->getParentModITerm()) {
++        visit(parent_iterm->getModNet());
++      }
++    }
++  }
++  return mod_nets;
++}
++
+ dbModNet* dbModNet::getFirstParentModNet() const
+ {
+   for (dbModBTerm* mod_bterm : getModBTerms()) {
+diff --git a/openroad/odb/src/db/dbModule.cpp b/openroad/odb/src/db/dbModule.cpp
+index cbdff544bf..f7df00581e 100644
+--- a/openroad/odb/src/db/dbModule.cpp
++++ b/openroad/odb/src/db/dbModule.cpp
+@@ -21,6 +21,7 @@
+ #include "dbTable.h"
+ #include "odb/db.h"
+ // User Code Begin Includes
++#include <algorithm>
+ #include <cassert>
+ #include <cstddef>
+ #include <cstdint>
+@@ -35,6 +36,7 @@
  #include "dbModuleModBTermItr.h"  // IWYU pragma: keep
  #include "dbModuleModInstItr.h"   // IWYU pragma: keep
  #include "dbModuleModNetItr.h"    // IWYU pragma: keep
@@ -237,7 +455,7 @@ index 4c50db7..1552621 100644
  #include "odb/dbBlockCallBackObj.h"
  #include "odb/dbObject.h"
  #include "odb/dbSet.h"
-@@ -686,26 +686,81 @@ bool dbModule::isTop() const
+@@ -682,7 +684,8 @@ bool dbModule::isTop() const
  // Do a "deep" copy of old_module based on its instance context into new_module.
  // - NOTE: _dbModule::copyModulePorts needs to be called before this function
  //   to populate mod_bt_map.
@@ -246,44 +464,35 @@ index 4c50db7..1552621 100644
 +//   parent/child IO will be copied.
  // - Connections that span multiple modules needs to be done outside this API.
  // - new_mod_inst is needed to create module instances for instance name
--//   uniquification.
-+//   uniquification.  It is null when new_module is not instantiated.
- void _dbModule::copy(dbModule* old_module,
-                      dbModule* new_module,
+ //   uniquification.
+@@ -691,20 +694,70 @@ void _dbModule::copy(dbModule* old_module,
                       dbModInst* new_mod_inst,
                       modBTMap& mod_bt_map)
  {
 -  // Copy module instances and create iterm map
--  ITMap it_map;  // map old iterm to new iterm
--  copyModuleInsts(old_module, new_module, new_mod_inst, it_map);
 +  // Copy child module instances and their modules, recursively
 +  MITMap mit_map;  // map old mod iterm to new mod iterm
 +  ModuleMap module_map{{old_module, new_module}};
 +  copyModuleChildren(old_module, new_module, mod_bt_map, mit_map, module_map);
++
++  // Copy instances of every module and create iterm map
+   ITMap it_map;  // map old iterm to new iterm
+-  const ModuleMap module_map{{old_module, new_module}};
+   copyModuleInsts(module_map, new_mod_inst, it_map);
  
 -  // TODO: handle hierarchical child instances
-+  // Copy instances of every module and create iterm map
-+  ITMap it_map;  // map old iterm to new iterm
-+  copyModuleInsts(module_map, new_mod_inst, it_map);
- 
+-
 -  // Copy mod nets and connect ports and iterms
 -  copyModuleModNets(old_module, new_module, mod_bt_map, it_map);
 +  // Copy mod nets and connect ports, iterms and mod iterms
 +  for (const auto& [old_mod, new_mod] : module_map) {
-+    copyModuleModNets(old_mod, new_mod, mod_bt_map, it_map, mit_map);
++    copyModuleModNets(old_mod, new_mod, mod_bt_map, it_map, &mit_map);
 +  }
  
    // Establish boundary IO between parent and child
--  copyModuleBoundaryIO(old_module, new_module, new_mod_inst);
-+  if (new_mod_inst) {
-+    copyModuleBoundaryIO(old_module, new_module, new_mod_inst);
-+  }
-+}
-+
-+// Copy the child module instances of old_module into new_module, each with a
-+// uniquified copy of its module and that module's ports, and recurse into
-+// them.  The copied modules are appended to module_map and the copied mod
-+// iterms to mit_map.
+   copyModuleBoundaryIO(old_module, new_module, new_mod_inst);
+ }
+ 
 +void _dbModule::copyModuleChildren(dbModule* old_module,
 +                                   dbModule* new_module,
 +                                   modBTMap& mod_bt_map,
@@ -294,6 +503,7 @@ index 4c50db7..1552621 100644
 +  utl::Logger* logger = old_module->getImpl()->getLogger();
 +  for (dbModInst* old_child : old_module->getModInsts()) {
 +    dbModule* old_master = old_child->getMaster();
++    // A fresh module per child: the old one is already instantiated.
 +    dbModule* new_master = dbModule::makeUniqueDbModule(
 +        old_master->getName(), old_child->getName(), block);
 +    copyModulePorts(old_master, new_master, mod_bt_map);
@@ -301,7 +511,7 @@ index 4c50db7..1552621 100644
 +        = dbModInst::create(new_module, new_master, old_child->getName());
 +    if (new_child == nullptr) {
 +      logger->error(utl::ODB,
-+                    1245,
++                    574,
 +                    "Mod instance {} cannot be created in module {}",
 +                    old_child->getName(),
 +                    new_module->getName());
@@ -314,10 +524,12 @@ index 4c50db7..1552621 100644
 +               new_child->getHierarchicalName(),
 +               new_master->getName());
 +    for (dbModITerm* old_mod_iterm : old_child->getModITerms()) {
-+      dbModBTerm* old_mod_bterm = old_mod_iterm->getChildModBTerm();
 +      dbModBTerm* new_mod_bterm = nullptr;
-+      if (old_mod_bterm && mod_bt_map.contains(old_mod_bterm)) {
-+        new_mod_bterm = mod_bt_map[old_mod_bterm];
++      if (dbModBTerm* old_mod_bterm = old_mod_iterm->getChildModBTerm()) {
++        auto it = mod_bt_map.find(old_mod_bterm);
++        if (it != mod_bt_map.end()) {
++          new_mod_bterm = it->second;
++        }
 +      }
 +      mit_map[old_mod_iterm] = dbModITerm::create(
 +          new_child, old_mod_iterm->getName(), new_mod_bterm);
@@ -325,393 +537,226 @@ index 4c50db7..1552621 100644
 +    module_map.emplace_back(old_master, new_master);
 +    copyModuleChildren(old_master, new_master, mod_bt_map, mit_map, module_map);
 +  }
- }
- 
++}
++
  // A bus with N members have N+1 modbterms.  The first one is the "bus port"
-@@ -826,140 +881,185 @@ void _dbModule::copyModulePorts(dbModule* old_module,
+ // sentinel.   The sentinel has reference to the member size, direction and
+ // list of member modbterms.
+@@ -823,6 +876,49 @@ void _dbModule::copyModulePorts(dbModule* old_module,
               mod_bt_map.size());
  }
  
--void _dbModule::copyModuleInsts(dbModule* old_module,
--                                dbModule* new_module,
-+void _dbModule::copyModuleInsts(const ModuleMap& module_map,
++// Whether every pin of net is in old_modules, once per net (internal_nets).
++static bool isInternal(dbNet* net,
++                       const odb::PtrSet<dbModule>& old_modules,
++                       odb::PtrMap<dbNet, bool>& internal_nets)
++{
++  auto [it, inserted] = internal_nets.try_emplace(net, false);
++  if (inserted) {
++    bool internal = net->getBTerms().empty();
++    for (dbITerm* net_iterm : net->getITerms()) {
++      if (!internal) {
++        break;
++      }
++      internal = old_modules.contains(net_iterm->getInst()->getModule());
++    }
++    it->second = internal;
++  }
++  return it->second;
++}
++
++// Whether mod_net reaches a port of old_module that is connected outside it,
++// by way of child modules.  Every mod net of a connected group has the same
++// answer, so a group is walked once (port_mod_nets).
++static bool reachesConnectedPort(dbModNet* mod_net,
++                                 dbModule* old_module,
++                                 odb::PtrMap<dbModNet, bool>& port_mod_nets)
++{
++  if (mod_net == nullptr) {
++    return false;
++  }
++  if (auto it = port_mod_nets.find(mod_net); it != port_mod_nets.end()) {
++    return it->second;
++  }
++  const std::vector<dbModNet*> group = mod_net->getConnectedModNets(old_module);
++  const bool reaches = std::ranges::any_of(group, [&](dbModNet* connected) {
++    return connected->getParent() == old_module
++           && connected->getFirstParentModNet() != nullptr;
++  });
++  for (dbModNet* connected : group) {
++    port_mod_nets[connected] = reaches;
++  }
++  return reaches;
++}
++
+ void _dbModule::copyModuleInsts(const ModuleMap& module_map,
                                  dbModInst* new_mod_inst,
                                  ITMap& it_map)
- {
-+  dbModule* old_module = module_map.front().first;
-+  dbModule* new_module = module_map.front().second;
-   dbBlock* block = new_module->getOwner();
-   const char hier_delimiter = block->getHierarchyDelimiter();
-   utl::Logger* logger = old_module->getImpl()->getLogger();
+@@ -835,13 +931,17 @@ void _dbModule::copyModuleInsts(const ModuleMap& module_map,
  
--  // Create a net name map (key: new net name, value: new dbNet*).
--  std::map<std::string, dbNet*> new_net_name_map;
--
--  // Add insts to new module
--  for (dbInst* old_inst : old_module->getInsts()) {
--    // Decide an instance name.
--    // - Note that new_mod_inst can be null when the corresponding dbModule is
--    //   not instantiated.
--    std::string new_inst_name;
--    if (new_mod_inst) {
--      new_inst_name = new_mod_inst->getHierarchicalName();
--      new_inst_name += hier_delimiter;
--    }
--
--    new_inst_name += block->getBaseName(old_inst->getConstName());
-+  // Net names are kept relative to the root of the copied hierarchy, so
-+  // nets of child modules keep their hierarchy prefix (e.g., "inner/_013_")
-+  // and stay distinct from nets of the root module (e.g., "_013_").
-+  std::string old_prefix;
-+  if (dbModInst* old_mod_inst = old_module->getModInst()) {
-+    old_prefix = old_mod_inst->getHierarchicalName() + hier_delimiter;
-+  }
-+  std::string new_prefix;
-+  if (new_mod_inst) {
-+    new_prefix = new_mod_inst->getHierarchicalName() + hier_delimiter;
-+  }
+   // Net names are kept relative to the root of the copied hierarchy, so a
+   // net named "u0/alu0/_013_" in old mod inst "u0" becomes "<new>/alu0/_013_".
+-  // A module without a mod inst (uninstantiated, or whose mod inst was
+-  // already destroyed) gives no prefix to strip; its nets keep their base
+-  // name.
++  // - The top module of a block (e.g., an uninstantiated alternative linked
++  //   into a child block) names its nets relative to itself already.
++  // - A module that has no mod inst and is not a block's top module (the old
++  //   module, whose mod inst was destroyed before it is saved) gives no
++  //   prefix to strip; its nets keep their base name.
+   std::string old_prefix;
+   if (dbModInst* old_mod_inst = old_module->getModInst()) {
+     old_prefix = old_mod_inst->getHierarchicalName() + hier_delimiter;
+   }
++  const bool old_is_block_top
++      = old_module == old_module->getOwner()->getTopModule();
+   std::string new_prefix;
+   if (new_mod_inst) {
+     new_prefix = new_mod_inst->getHierarchicalName() + hier_delimiter;
+@@ -850,6 +950,15 @@ void _dbModule::copyModuleInsts(const ModuleMap& module_map,
+   // Create a net name map (key: new net name, value: new dbNet*).
+   std::map<std::string, dbNet*> new_net_name_map;
  
--    // Create an instance of the same master
--    dbInst* new_inst = dbInst::makeUniqueDbInst(new_module->getOwner(),
--                                                old_inst->getMaster(),
--                                                new_inst_name.c_str(),
--                                                /* phyical only */ false,
--                                                new_module);
--    if (new_inst) {
--      debugPrint(logger,
--                 utl::ODB,
--                 "replace_design",
--                 1,
--                 "Created module instance '{}' with master '{}'",
--                 new_inst->getName(),
--                 old_inst->getMaster()->getName());
--    } else {
--      logger->error(utl::ODB,
--                    13,
--                    "Module instance '{}' with master '{}' cannot be created",
--                    new_inst_name,
--                    old_inst->getMaster()->getName());
-+  // Leaf instances of the old hierarchy, to tell internal nets from nets
-+  // that leave it.
-+  odb::PtrSet<dbInst> old_insts;
++  // Modules of the old hierarchy, to tell internal nets from nets that
++  // leave it, and the answers for nets already asked: each pin asks.
++  odb::PtrSet<dbModule> old_modules;
 +  for (const auto& [old_mod, new_mod] : module_map) {
-+    for (dbInst* old_inst : old_mod->getInsts()) {
-+      old_insts.insert(old_inst);
-     }
++    old_modules.insert(old_mod);
 +  }
- 
--    // Map old iterms to new iterms and connect iterms that are local to this
--    // module only.  Nets that connect to iterms of other modules will be
--    // done outside this API in dbModInst::swapMaster().
--    dbSet<dbITerm> old_iterms = old_inst->getITerms();
--    dbSet<dbITerm> new_iterms = new_inst->getITerms();
--    dbSet<dbITerm>::iterator iter1, iter2;
--    iter1 = old_iterms.begin();
--    iter2 = new_iterms.begin();
--    for (; iter1 != old_iterms.end() && iter2 != new_iterms.end();
--         ++iter1, ++iter2) {
--      dbITerm* old_iterm = *iter1;
--      dbITerm* new_iterm = *iter2;
--      it_map[old_iterm] = new_iterm;
--      debugPrint(logger,
--                 utl::ODB,
--                 "replace_design",
--                 1,
--                 "  old iterm {} maps to new iterm {}",
--                 old_iterm->getName(),
--                 new_iterm->getName());
--      dbNet* old_net = old_iterm->getNet();
--      if (old_net == nullptr) {
--        continue;
--      }
-+  // Map an old flat net to its new local net.
-+  odb::PtrMap<dbNet, dbNet*> new_net_map;
- 
--      //
--      // Create a local net only if it connects to iterms inside this module
--      //
--      std::string new_net_name;
--      if (new_mod_inst) {
--        new_net_name = new_mod_inst->getHierarchicalName();
--        new_net_name += hier_delimiter;
--      }
-+  for (const auto& [old_mod, new_mod] : module_map) {
-+    // Decide the instance name prefix.
-+    // - Note that new_mod has no mod inst when it is the root of a copy
-+    //   into an uninstantiated dbModule.
-+    std::string new_inst_prefix;
-+    if (dbModInst* mod_inst = new_mod->getModInst()) {
-+      new_inst_prefix = mod_inst->getHierarchicalName() + hier_delimiter;
-+    }
- 
--      // Check if the flat net is an internal net within old_module
--      // - If the old net is an internal net, a new net should be created.
--      // - If the old net is an external net, a new net will be created later
--      //   by boundary IO handling logic.
--      // - Note that if old modnet is connected to a dbModBTerm and its
--      //   corresponding dbModITerm is unconnected (has_parent_modnet == false),
--      //   a new net should be created.
--      // - If old_module is uninstantiated module, every net in the module is
--      //   an internal net.
--      //   e.g., No module instance.
--      //         net_name = "_001_"     <-- Internal net.
--      //
--      // - Otherwise, an internal net should have the hierarchy prefix
--      //   (= module instance hierarchical name).
--      //   e.g., modinst_name = "u0/alu0"
--      //         net_name = u0/alu0/_001_   <-- Internal net.
--      //         net_name = u0/_001_        <-- External net crossing module
--      //                                        boundary.
--      std::string old_net_name = old_net->getName();
--      dbModNet* old_mod_net = old_iterm->getModNet();
--      bool has_parent_modnet
--          = (old_mod_net && old_mod_net->getFirstParentModNet());
--      if (!old_net->isInternalTo(old_module) && has_parent_modnet) {
--        // Skip external net crossing module boundary.
--        // It will be connected later.
-+    // Add insts to new module
-+    for (dbInst* old_inst : old_mod->getInsts()) {
-+      std::string new_inst_name
-+          = new_inst_prefix + block->getBaseName(old_inst->getConstName());
++  odb::PtrMap<dbNet, bool> internal_nets;
++  odb::PtrMap<dbModNet, bool> port_mod_nets;
 +
-+      // Create an instance of the same master
-+      dbInst* new_inst = dbInst::makeUniqueDbInst(block,
-+                                                  old_inst->getMaster(),
-+                                                  new_inst_name.c_str(),
-+                                                  /* phyical only */ false,
-+                                                  new_mod);
-+      if (new_inst) {
-         debugPrint(logger,
-                    utl::ODB,
-                    "replace_design",
--                   3,
--                   "    Skip: non-internal dbNet '{}' of old_module '{}'.\n",
--                   old_net_name,
--                   old_module->getHierarchicalName());
--        continue;
-+                   1,
-+                   "Created module instance '{}' with master '{}'",
-+                   new_inst->getName(),
-+                   old_inst->getMaster()->getName());
-+      } else {
-+        logger->error(utl::ODB,
-+                      13,
-+                      "Module instance '{}' with master '{}' cannot be created",
-+                      new_inst_name,
-+                      old_inst->getMaster()->getName());
-       }
- 
--      new_net_name += block->getBaseName(old_net_name.c_str());
--      auto it = new_net_name_map.find(new_net_name);
--      if (it != new_net_name_map.end()) {
--        // Connect to an existing local net
--        dbNet* new_net = (*it).second;
--        new_iterm->connect(new_net);
-+      // Map old iterms to new iterms and connect iterms that are local to
-+      // the copied hierarchy only.  Nets that connect to iterms of other
-+      // modules will be done outside this API in dbModInst::swapMaster().
-+      dbSet<dbITerm> old_iterms = old_inst->getITerms();
-+      dbSet<dbITerm> new_iterms = new_inst->getITerms();
-+      dbSet<dbITerm>::iterator iter1, iter2;
-+      iter1 = old_iterms.begin();
-+      iter2 = new_iterms.begin();
-+      for (; iter1 != old_iterms.end() && iter2 != new_iterms.end();
-+           ++iter1, ++iter2) {
-+        dbITerm* old_iterm = *iter1;
-+        dbITerm* new_iterm = *iter2;
-+        it_map[old_iterm] = new_iterm;
-         debugPrint(logger,
+   for (const auto& [old_mod, new_mod] : module_map) {
+     // Decide the instance name prefix.
+     // - Note that new_mod has no mod inst when the copy is into an
+@@ -875,13 +984,13 @@ void _dbModule::copyModuleInsts(const ModuleMap& module_map,
                     utl::ODB,
                     "replace_design",
                     1,
--                   "  connected iterm '{}' to existing local net '{}'",
--                   new_iterm->getName(),
--                   new_net->getName());
--      } else {
-+                   "  old iterm {} maps to new iterm {}",
-+                   old_iterm->getName(),
-+                   new_iterm->getName());
-+        dbNet* old_net = old_iterm->getNet();
-+        if (old_net == nullptr) {
-+          continue;
-+        }
-+
+-                   "Created module instance '{}' with master '{}'",
++                   "Created instance '{}' with master '{}'",
+                    new_inst->getName(),
+                    old_inst->getMaster()->getName());
+       } else {
+         logger->error(utl::ODB,
+                       13,
+-                      "Module instance '{}' with master '{}' cannot be created",
++                      "Instance '{}' with master '{}' cannot be created",
+                       new_inst_name,
+                       old_inst->getMaster()->getName());
+       }
+@@ -915,12 +1024,12 @@ void _dbModule::copyModuleInsts(const ModuleMap& module_map,
+         // Create a local net only if it connects to iterms inside this module
+         //
+ 
+-        // Check if the flat net is an internal net within old_module
 +        // Check if the flat net is an internal net within the old hierarchy
-+        // - If the old net is an internal net, a new net should be created.
-+        // - If the old net is an external net, a new net will be created
-+        //   later by boundary IO handling logic.
+         // - If the old net is an internal net, a new net should be created.
+         // - If the old net is an external net, a new net will be created
+         //   later by boundary IO handling logic.
+-        // - Note that if old modnet is connected to a dbModBTerm and its
+-        //   corresponding dbModITerm is unconnected
 +        // - Note that if old modnet, seen from old_module, is connected to a
 +        //   dbModBTerm and its corresponding dbModITerm is unconnected
-+        //   (has_parent_modnet == false), a new net should be created.
-+        // - If old_module is uninstantiated module or the new module is not
-+        //   instantiated (new_mod_inst == nullptr), every net in the module
-+        //   is an internal net.
-+        //   e.g., No module instance.
-+        //         net_name = "_001_"     <-- Internal net.
-+        //
-+        // - Otherwise, an internal net should have the hierarchy prefix
-+        //   (= module instance hierarchical name).
-+        //   e.g., modinst_name = "u0/alu0"
-+        //         net_name = u0/alu0/_001_   <-- Internal net.
-+        //         net_name = u0/_001_        <-- External net crossing module
-+        //                                        boundary.
-+        std::string old_net_name = old_net->getName();
-+        bool is_internal = old_net->getBTerms().empty();
-+        for (dbITerm* net_iterm : old_net->getITerms()) {
-+          if (!is_internal) {
-+            break;
-+          }
-+          is_internal = old_insts.contains(net_iterm->getInst());
-+        }
-+        // Walk up to the mod net of old_module the iterm connects through
-+        dbModNet* old_mod_net = old_iterm->getModNet();
-+        while (old_mod_net && old_mod_net->getParent() != old_module) {
-+          old_mod_net = old_mod_net->getFirstParentModNet();
-+        }
-+        bool has_parent_modnet
-+            = (old_mod_net && old_mod_net->getFirstParentModNet());
-+        if (new_mod_inst && !is_internal && has_parent_modnet) {
-+          // Skip external net crossing module boundary.
-+          // It will be connected later.
-+          debugPrint(logger,
-+                     utl::ODB,
-+                     "replace_design",
-+                     3,
-+                     "    Skip: non-internal dbNet '{}' of old_module '{}'.\n",
-+                     old_net_name,
-+                     old_module->getHierarchicalName());
-+          continue;
-+        }
-+
-+        auto it = new_net_map.find(old_net);
-+        if (it != new_net_map.end()) {
-+          // Connect to an existing local net
-+          dbNet* new_net = (*it).second;
-+          new_iterm->connect(new_net);
-+          debugPrint(logger,
-+                     utl::ODB,
-+                     "replace_design",
-+                     1,
-+                     "  connected iterm '{}' to existing local net '{}'",
-+                     new_iterm->getName(),
-+                     new_net->getName());
-+          continue;
-+        }
-+
-+        // A net named outside the old hierarchy crosses its boundary; it is
-+        // named after the mod net of old_module it connects through, the
-+        // port's net, so it cannot take the name of an internal net.
-+        std::string new_net_name = new_prefix;
-+        if (old_net_name.starts_with(old_prefix)) {
-+          new_net_name += old_net_name.substr(old_prefix.size());
-+        } else if (old_mod_net) {
-+          new_net_name += old_mod_net->getName();
-+        } else {
-+          new_net_name += block->getBaseName(old_net_name.c_str());
-+        }
-+
-         // Create and connect to a new local net
--        assert(block->findNet(new_net_name.c_str()) == nullptr);
--        dbNet* new_net
--            = dbNet::create(new_module->getOwner(), new_net_name.c_str());
-+        dbNet* new_net = dbNet::create(block, new_net_name.c_str());
-+        if (new_net == nullptr) {
-+          logger->error(utl::ODB,
-+                        481,
-+                        "Net {} cannot be created for net {} of module {}",
-+                        new_net_name,
-+                        old_net_name,
-+                        old_module->getName());
-+        }
-         new_iterm->connect(new_net);
-         debugPrint(logger,
-                    utl::ODB,
-@@ -970,21 +1070,22 @@ void _dbModule::copyModuleInsts(dbModule* old_module,
-                    new_net->getName());
- 
-         // Insert it to the map
--        new_net_name_map[new_net_name] = new_net;
-+        new_net_map[old_net] = new_net;
-       }
-     }
--  }
- 
--  if (new_module->getInsts().reversible()
--      && new_module->getInsts().orderReversed()) {
--    new_module->getInsts().reverse();
-+    if (new_mod->getInsts().reversible()
-+        && new_mod->getInsts().orderReversed()) {
-+      new_mod->getInsts().reverse();
-+    }
-   }
- }
- 
+         //   (has_parent_modnet == false), a new net should be created.
+         // - If old_module is uninstantiated module, every net in the module
+         //   is an internal net.
+@@ -936,8 +1045,9 @@ void _dbModule::copyModuleInsts(const ModuleMap& module_map,
+         const std::string old_net_name = old_net->getName();
+         dbModNet* old_mod_net = old_iterm->getModNet();
+         const bool has_parent_modnet
+-            = (old_mod_net && old_mod_net->getFirstParentModNet());
+-        if (!old_net->isInternalTo(old_module) && has_parent_modnet) {
++            = reachesConnectedPort(old_mod_net, old_module, port_mod_nets);
++        if (!isInternal(old_net, old_modules, internal_nets)
++            && has_parent_modnet) {
+           // Skip external net crossing module boundary.
+           // It will be connected later.
+           debugPrint(logger,
+@@ -953,6 +1063,8 @@ void _dbModule::copyModuleInsts(const ModuleMap& module_map,
+         std::string new_net_name = new_prefix;
+         if (!old_prefix.empty() && old_net_name.starts_with(old_prefix)) {
+           new_net_name += old_net_name.substr(old_prefix.size());
++        } else if (old_is_block_top) {
++          new_net_name += old_net_name;
+         } else {
+           new_net_name += block->getBaseName(old_net_name.c_str());
+         }
+@@ -1005,7 +1117,8 @@ void _dbModule::copyModuleInsts(const ModuleMap& module_map,
  void _dbModule::copyModuleModNets(dbModule* old_module,
                                    dbModule* new_module,
                                    modBTMap& mod_bt_map,
 -                                  ITMap& it_map)
 +                                  ITMap& it_map,
-+                                  MITMap& mit_map)
++                                  const MITMap* mit_map)
  {
    utl::Logger* logger = old_module->getImpl()->getLogger();
    debugPrint(logger,
-@@ -1069,6 +1170,31 @@ void _dbModule::copyModuleModNets(dbModule* old_module,
+@@ -1015,7 +1128,8 @@ void _dbModule::copyModuleModNets(dbModule* old_module,
+              "copyModuleModNets: modBT_map has {} ports, it_map has {} iterms",
+              mod_bt_map.size(),
+              it_map.size());
+-  // Make boundary port connections.
++  // Copy each mod net and connect it to the copied ports, iterms, and mod
++  // iterms.
+   for (dbModNet* old_net : old_module->getModNets()) {
+     dbModNet* new_net = dbModNet::create(new_module, old_net->getConstName());
+     if (new_net) {
+@@ -1090,6 +1204,30 @@ void _dbModule::copyModuleModNets(dbModule* old_module,
                        new_net->getName());
        }
      }
 +
 +    // Connect mod iterms of child module instances to new mod net
++    if (mit_map == nullptr) {
++      continue;
++    }
 +    for (dbModITerm* old_mod_iterm : old_net->getModITerms()) {
-+      dbModITerm* new_mod_iterm = nullptr;
-+      if (mit_map.contains(old_mod_iterm)) {
-+        new_mod_iterm = mit_map[old_mod_iterm];
-+      }
-+      if (new_mod_iterm) {
-+        new_mod_iterm->connect(new_net);
-+        debugPrint(logger,
-+                   utl::ODB,
-+                   "replace_design",
-+                   1,
-+                   "  connected mod iterm {} to mod net {}",
-+                   new_mod_iterm->getName(),
-+                   new_net->getName());
-+      } else {
++      auto it = mit_map->find(old_mod_iterm);
++      if (it == mit_map->end() || it->second == nullptr) {
 +        logger->error(utl::ODB,
-+                      574,
++                      575,
 +                      "Module instance terminal {} cannot be connected to mod "
 +                      "net {} because it does not exist",
 +                      old_mod_iterm->getName(),
 +                      new_net->getName());
 +      }
++      it->second->connect(new_net);
++      debugPrint(logger,
++                 utl::ODB,
++                 "replace_design",
++                 1,
++                 "  connected mod iterm {} to mod net {}",
++                 it->second->getName(),
++                 new_net->getName());
 +    }
    }
  }
  
-@@ -1149,9 +1275,7 @@ bool _dbModule::copyToChildBlock(dbModule* module)
- 
-     modBTMap mod_bt_map;
+@@ -1172,7 +1310,17 @@ bool _dbModule::copyToChildBlock(dbModule* module)
      _dbModule::copyModulePorts(module, new_module, mod_bt_map);
--    ITMap it_map;
--    copyModuleInsts(module, new_module, nullptr, it_map);
+     ITMap it_map;
+     copyModuleInsts({{module, new_module}}, nullptr, it_map);
 -    copyModuleModNets(module, new_module, mod_bt_map, it_map);
-+    copy(module, new_module, nullptr, mod_bt_map);
++    copyModuleModNets(module, new_module, mod_bt_map, it_map, nullptr);
++    if (!module->getModInsts().empty()) {
++      debugPrint(logger,
++                 utl::ODB,
++                 "replace_design",
++                 1,
++                 "Backup of {} lacks its {} child module instances",
++                 block_name,
++                 module->getModInsts().size());
++      dbBoolProperty::create(new_module, kChildrenDroppedProperty, true);
++    }
    }
    return true;
  }
 diff --git a/openroad/odb/src/db/dbModule.h b/openroad/odb/src/db/dbModule.h
-index acad341..c7b6eed 100644
+index ba059a383f..3e7d44f179 100644
 --- a/openroad/odb/src/db/dbModule.h
 +++ b/openroad/odb/src/db/dbModule.h
-@@ -14,6 +14,8 @@
- #include <map>
- #include <string>
- #include <unordered_map>
-+#include <utility>
-+#include <vector>
- 
- #include "dbHashTable.h"
- #include "odb/PtrSetMap.h"
-@@ -32,6 +34,7 @@ class dbITerm;
+@@ -34,6 +34,7 @@ class dbITerm;
  class dbInst;
  class dbModBTerm;
  class dbModInst;
@@ -719,399 +764,883 @@ index acad341..c7b6eed 100644
  class dbModule;
  // User Code End Classes
  
-@@ -53,6 +56,9 @@ class _dbModule : public _dbObject
+@@ -55,6 +56,7 @@ class _dbModule : public _dbObject
    // Copy and uniquify a given module based on current instance
    using modBTMap = odb::PtrMap<dbModBTerm, dbModBTerm*>;
    using ITMap = odb::PtrMap<dbITerm, dbITerm*>;
 +  using MITMap = odb::PtrMap<dbModITerm, dbModITerm*>;
-+  // (old module, new module) pairs of a copied hierarchy, root first.
-+  using ModuleMap = std::vector<std::pair<dbModule*, dbModule*>>;
+   // (old module, new module) pairs of a copied hierarchy, root first.
+   using ModuleMap = std::vector<std::pair<dbModule*, dbModule*>>;
  
-   static void copy(dbModule* old_module,
-                    dbModule* new_module,
-@@ -62,14 +68,19 @@ class _dbModule : public _dbObject
+@@ -66,19 +68,36 @@ class _dbModule : public _dbObject
    static void copyModulePorts(dbModule* old_module,
                                dbModule* new_module,
                                modBTMap& mod_bt_map);
--  static void copyModuleInsts(dbModule* old_module,
--                              dbModule* new_module,
++  // Copy the child module instances of old_module into new_module, each
++  // with a uniquified copy of its module and that module's ports, and
++  // recurse into them.  The copied modules are appended to module_map and
++  // the copied mod iterms to mit_map.
 +  static void copyModuleChildren(dbModule* old_module,
 +                                 dbModule* new_module,
 +                                 modBTMap& mod_bt_map,
 +                                 MITMap& mit_map,
 +                                 ModuleMap& module_map);
-+  static void copyModuleInsts(const ModuleMap& module_map,
+   static void copyModuleInsts(const ModuleMap& module_map,
                                dbModInst* new_mod_inst,
                                ITMap& it_map);
++  // Copy the mod nets of old_module and connect them to the copied ports,
++  // iterms, and mod iterms.  mit_map is null when child module instances
++  // are not copied; their mod iterms are then left out.
    static void copyModuleModNets(dbModule* old_module,
                                  dbModule* new_module,
                                  modBTMap& mod_bt_map,
 -                                ITMap& it_map);
 +                                ITMap& it_map,
-+                                MITMap& mit_map);
++                                const MITMap* mit_map);
    static void copyModuleBoundaryIO(dbModule* old_module,
                                     dbModule* new_module,
                                     dbModInst* new_mod_inst);
-diff --git a/openroad/odb/test/BUILD b/openroad/odb/test/BUILD
-index 19dfae1..44adedd 100644
---- a/openroad/odb/test/BUILD
-+++ b/openroad/odb/test/BUILD
-@@ -209,6 +209,7 @@ COMPULSORY_TESTS = [
-     "replace_hier_mod4",
-     "replace_hier_mod5",
-     "replace_hier_mod6",
-+    "replace_hier_mod7",
-     "replace_hier_mod_report_checks",
-     "rounding",
-     "row_no_step",
-diff --git a/openroad/odb/test/replace_hier_mod7.ok b/openroad/odb/test/replace_hier_mod7.ok
-new file mode 100644
-index 0000000..6bac9ec
---- /dev/null
-+++ b/openroad/odb/test/replace_hier_mod7.ok
-@@ -0,0 +1,207 @@
-+[INFO ODB-0227] LEF file: Nangate45/Nangate45.lef, created 22 layers, 27 vias, 135 library cells
-+[WARNING ORD-0011] Hierarchical flow (-hier) is currently in development and may cause multiple issues. Do not use in production environments.
-+### Initial outer is Outer ###
-+modules: Inner Inner_inner Inner_inner_1 Mid Outer Outer_new top
-+nets: clk in1 out1 out2 outer/_013_ outer/_014_ outer/inner/_013_ outer2/_013_ outer2/_014_ outer2/_015_ outer2/inner/_013_ outer2/mid/_013_ outer2/mid/inner/_013_ oz oz2 r1q
-+Cell type report for outer (Outer)
-+Cell type report:                       Count       Area
-+  Buffer                                    2       1.60
-+  Inverter                                  2       1.06
-+  Total                                     4       2.66
-+Startpoint: r1 (rising edge-triggered flip-flop clocked by clk)
-+Endpoint: r2 (rising edge-triggered flip-flop clocked by clk)
-+Path Group: clk
-+Path Type: max
+ 
+-  // Copy module to child block for future use
++  // Copy module to child block for future use.  Its child module instances
++  // are not copied: a backup of a module that has them is marked with
++  // kChildrenDroppedProperty, and dbModInst::swapMaster refuses it.
+   static bool copyToChildBlock(dbModule* module);
++  static constexpr const char* kChildrenDroppedProperty
++      = "replace_hier_children_dropped";
+   // User Code End Methods
+ 
+   char* name_;
+diff --git a/openroad/odb/src/db/dbSwapMasterSanityChecker.cpp b/openroad/odb/src/db/dbSwapMasterSanityChecker.cpp
+index e9ad0dab36..4586758335 100644
+--- a/openroad/odb/src/db/dbSwapMasterSanityChecker.cpp
++++ b/openroad/odb/src/db/dbSwapMasterSanityChecker.cpp
+@@ -34,24 +34,8 @@ int dbSwapMasterSanityChecker::run()
+   warn_count_ = 0;
+   error_count_ = 0;
+ 
+-  checkStructuralIntegrity();
+-  if (error_count_ > 0) {
+-    // Structural integrity failed — remaining checks would dereference
+-    // invalid pointers (e.g., null parent_ or new_master_).
+-    logger_->error(utl::ODB,
+-                   512,
+-                   "swapMaster structural integrity failed: {} error(s) "
+-                   "detected, aborting.",
+-                   error_count_);
+-  }
+-
+-  checkPortPinMatching();
+-  checkHierNetConnectivity();
+-  checkFlatNetConnectivity();
+-  checkInstanceHierarchy();
+-  checkHashTableIntegrity();
++  checkModule();
+   checkNoDanglingObjects();
+-  checkCombinationalLoops();
+ 
+   const int total = warn_count_ + error_count_;
+   if (total == 0) {
+@@ -76,6 +60,48 @@ int dbSwapMasterSanityChecker::run()
+   return total;
+ }
+ 
++void dbSwapMasterSanityChecker::checkModule()
++{
++  checkStructuralIntegrity();
++  if (error_count_ > 0) {
++    // Structural integrity failed — remaining checks would dereference
++    // invalid pointers (e.g., null parent_ or new_master_).
++    logger_->error(utl::ODB,
++                   512,
++                   "swapMaster structural integrity failed: {} error(s) "
++                   "detected, aborting.",
++                   error_count_);
++  }
 +
-+    Delay      Time   Description
-+-------------------------------------------------------------
-+   0.0000    0.0000   clock clk (rise edge)
-+   0.0000    0.0000   clock network delay (ideal)
-+   0.0000    0.0000 ^ r1/CK (DFF_X1)
-+   0.0802    0.0802 v r1/Q (DFF_X1)
-+   0.0256    0.1058 v outer/_1_/Z (BUF_X1)
-+   0.0109    0.1167 ^ outer/inner/_1_/ZN (INV_X1)
-+   0.0056    0.1223 v outer/inner/_2_/ZN (INV_X1)
-+   0.0224    0.1447 v outer/_2_/Z (BUF_X1)
-+   0.0000    0.1447 v r2/D (DFF_X1)
-+             0.1447   data arrival time
-+
-+   1.0000    1.0000   clock clk (rise edge)
-+   0.0000    1.0000   clock network delay (ideal)
-+   0.0000    1.0000   clock reconvergence pessimism
-+             1.0000 ^ r2/CK (DFF_X1)
-+  -0.0388    0.9612   library setup time
-+             0.9612   data required time
-+-------------------------------------------------------------
-+             0.9612   data required time
-+            -0.1447   data arrival time
-+-------------------------------------------------------------
-+             0.8165   slack (MET)
-+
-+
-+### swap outer to Outer_new ###
-+[INFO ODB-0496] swapMaster sanity check passed (0 failures)
-+modules: Inner_inner Inner_inner_1 Inner_inner_1_inner Inner_inner_inner Mid Mid_mid Outer_new Outer_new_outer top
-+nets: clk in1 out1 out2 outer/_013_ outer/_014_ outer/_015_ outer/inner/_013_ outer/mid/_013_ outer/mid/inner/_013_ outer2/_013_ outer2/_014_ outer2/_015_ outer2/inner/_013_ outer2/mid/_013_ outer2/mid/inner/_013_ oz oz2 r1q
-+Cell type report for outer (Outer_new_outer)
-+Cell type report:                       Count       Area
-+  Buffer                                    1       0.80
-+  Inverter                                  6       3.19
-+  Total                                     7       3.99
-+Startpoint: r1 (rising edge-triggered flip-flop clocked by clk)
-+Endpoint: r2 (rising edge-triggered flip-flop clocked by clk)
-+Path Group: clk
-+Path Type: max
-+
-+    Delay      Time   Description
-+-------------------------------------------------------------
-+   0.0000    0.0000   clock clk (rise edge)
-+   0.0000    0.0000   clock network delay (ideal)
-+   0.0000    0.0000 ^ r1/CK (DFF_X1)
-+   0.0888    0.0888 ^ r1/Q (DFF_X1)
-+   0.0076    0.0964 v outer/_1_/ZN (INV_X1)
-+   0.0105    0.1069 ^ outer/mid/inner/_1_/ZN (INV_X1)
-+   0.0055    0.1124 v outer/mid/inner/_2_/ZN (INV_X1)
-+   0.0235    0.1359 v outer/mid/_1_/Z (BUF_X1)
-+   0.0109    0.1469 ^ outer/inner/_1_/ZN (INV_X1)
-+   0.0066    0.1535 v outer/inner/_2_/ZN (INV_X1)
-+   0.0086    0.1620 ^ outer/_2_/ZN (INV_X1)
-+   0.0000    0.1620 ^ r2/D (DFF_X1)
-+             0.1620   data arrival time
-+
-+   1.0000    1.0000   clock clk (rise edge)
-+   0.0000    1.0000   clock network delay (ideal)
-+   0.0000    1.0000   clock reconvergence pessimism
-+             1.0000 ^ r2/CK (DFF_X1)
-+  -0.0305    0.9695   library setup time
-+             0.9695   data required time
-+-------------------------------------------------------------
-+             0.9695   data required time
-+            -0.1620   data arrival time
-+-------------------------------------------------------------
-+             0.8075   slack (MET)
-+
-+
-+### swap outer back to Outer ###
-+[INFO ODB-0496] swapMaster sanity check passed (0 failures)
-+modules: Inner Inner_inner Inner_inner_1 Mid Outer Outer_new top
-+nets: clk in1 out1 out2 outer/_013_ outer/_014_ outer/inner/_013_ outer2/_013_ outer2/_014_ outer2/_015_ outer2/inner/_013_ outer2/mid/_013_ outer2/mid/inner/_013_ oz oz2 r1q
-+Cell type report for outer (Outer)
-+Cell type report:                       Count       Area
-+  Buffer                                    2       1.60
-+  Inverter                                  2       1.06
-+  Total                                     4       2.66
-+Startpoint: r1 (rising edge-triggered flip-flop clocked by clk)
-+Endpoint: r2 (rising edge-triggered flip-flop clocked by clk)
-+Path Group: clk
-+Path Type: max
-+
-+    Delay      Time   Description
-+-------------------------------------------------------------
-+   0.0000    0.0000   clock clk (rise edge)
-+   0.0000    0.0000   clock network delay (ideal)
-+   0.0000    0.0000 ^ r1/CK (DFF_X1)
-+   0.0802    0.0802 v r1/Q (DFF_X1)
-+   0.0256    0.1058 v outer/_1_/Z (BUF_X1)
-+   0.0109    0.1167 ^ outer/inner/_1_/ZN (INV_X1)
-+   0.0056    0.1223 v outer/inner/_2_/ZN (INV_X1)
-+   0.0224    0.1447 v outer/_2_/Z (BUF_X1)
-+   0.0000    0.1447 v r2/D (DFF_X1)
-+             0.1447   data arrival time
-+
-+   1.0000    1.0000   clock clk (rise edge)
-+   0.0000    1.0000   clock network delay (ideal)
-+   0.0000    1.0000   clock reconvergence pessimism
-+             1.0000 ^ r2/CK (DFF_X1)
-+  -0.0388    0.9612   library setup time
-+             0.9612   data required time
-+-------------------------------------------------------------
-+             0.9612   data required time
-+            -0.1447   data arrival time
-+-------------------------------------------------------------
-+             0.8165   slack (MET)
-+
-+
-+### swap outer to Outer_new and undo ###
-+[INFO ODB-0496] swapMaster sanity check passed (0 failures)
-+modules: Inner Inner_inner Inner_inner_1 Mid Outer Outer_new top
-+nets: clk in1 out1 out2 outer/_013_ outer/_014_ outer/inner/_013_ outer2/_013_ outer2/_014_ outer2/_015_ outer2/inner/_013_ outer2/mid/_013_ outer2/mid/inner/_013_ oz oz2 r1q
-+Cell type report for outer (Outer)
-+Cell type report:                       Count       Area
-+  Buffer                                    2       1.60
-+  Inverter                                  2       1.06
-+  Total                                     4       2.66
-+Startpoint: r1 (rising edge-triggered flip-flop clocked by clk)
-+Endpoint: r2 (rising edge-triggered flip-flop clocked by clk)
-+Path Group: clk
-+Path Type: max
-+
-+    Delay      Time   Description
-+-------------------------------------------------------------
-+   0.0000    0.0000   clock clk (rise edge)
-+   0.0000    0.0000   clock network delay (ideal)
-+   0.0000    0.0000 ^ r1/CK (DFF_X1)
-+   0.0802    0.0802 v r1/Q (DFF_X1)
-+   0.0256    0.1058 v outer/_1_/Z (BUF_X1)
-+   0.0109    0.1167 ^ outer/inner/_1_/ZN (INV_X1)
-+   0.0056    0.1223 v outer/inner/_2_/ZN (INV_X1)
-+   0.0224    0.1447 v outer/_2_/Z (BUF_X1)
-+   0.0000    0.1447 v r2/D (DFF_X1)
-+             0.1447   data arrival time
-+
-+   1.0000    1.0000   clock clk (rise edge)
-+   0.0000    1.0000   clock network delay (ideal)
-+   0.0000    1.0000   clock reconvergence pessimism
-+             1.0000 ^ r2/CK (DFF_X1)
-+  -0.0388    0.9612   library setup time
-+             0.9612   data required time
-+-------------------------------------------------------------
-+             0.9612   data required time
-+            -0.1447   data arrival time
-+-------------------------------------------------------------
-+             0.8165   slack (MET)
-+
-+
-+### swap outer to Outer_new again ###
-+[INFO ODB-0496] swapMaster sanity check passed (0 failures)
-+modules: Inner_inner Inner_inner_1 Inner_inner_1_inner_2 Inner_inner_inner_2 Mid Mid_mid_2 Outer_new Outer_new_outer_2 top
-+nets: clk in1 out1 out2 outer/_013_ outer/_014_ outer/_015_ outer/inner/_013_ outer/mid/_013_ outer/mid/inner/_013_ outer2/_013_ outer2/_014_ outer2/_015_ outer2/inner/_013_ outer2/mid/_013_ outer2/mid/inner/_013_ oz oz2 r1q
-+Cell type report for outer (Outer_new_outer_2)
-+Cell type report:                       Count       Area
-+  Buffer                                    1       0.80
-+  Inverter                                  6       3.19
-+  Total                                     7       3.99
-+Startpoint: r1 (rising edge-triggered flip-flop clocked by clk)
-+Endpoint: r2 (rising edge-triggered flip-flop clocked by clk)
-+Path Group: clk
-+Path Type: max
-+
-+    Delay      Time   Description
-+-------------------------------------------------------------
-+   0.0000    0.0000   clock clk (rise edge)
-+   0.0000    0.0000   clock network delay (ideal)
-+   0.0000    0.0000 ^ r1/CK (DFF_X1)
-+   0.0888    0.0888 ^ r1/Q (DFF_X1)
-+   0.0076    0.0964 v outer/_1_/ZN (INV_X1)
-+   0.0105    0.1069 ^ outer/mid/inner/_1_/ZN (INV_X1)
-+   0.0055    0.1124 v outer/mid/inner/_2_/ZN (INV_X1)
-+   0.0235    0.1359 v outer/mid/_1_/Z (BUF_X1)
-+   0.0109    0.1469 ^ outer/inner/_1_/ZN (INV_X1)
-+   0.0066    0.1535 v outer/inner/_2_/ZN (INV_X1)
-+   0.0086    0.1620 ^ outer/_2_/ZN (INV_X1)
-+   0.0000    0.1620 ^ r2/D (DFF_X1)
-+             0.1620   data arrival time
-+
-+   1.0000    1.0000   clock clk (rise edge)
-+   0.0000    1.0000   clock network delay (ideal)
-+   0.0000    1.0000   clock reconvergence pessimism
-+             1.0000 ^ r2/CK (DFF_X1)
-+  -0.0305    0.9695   library setup time
-+             0.9695   data required time
-+-------------------------------------------------------------
-+             0.9695   data required time
-+            -0.1620   data arrival time
-+-------------------------------------------------------------
-+             0.8075   slack (MET)
-+
-+
-diff --git a/openroad/odb/test/replace_hier_mod7.tcl b/openroad/odb/test/replace_hier_mod7.tcl
-new file mode 100644
-index 0000000..09817fa
---- /dev/null
-+++ b/openroad/odb/test/replace_hier_mod7.tcl
-@@ -0,0 +1,46 @@
-+# Test hier module swap with modules that have child module instances:
-+# Outer (one child) -> Outer_new (two levels of children) -> Outer, and an
-+# undone swap.  Child modules have instance and net names (_1_, _013_) that
-+# their parents also have.  Outer_new is copied from instance outer2 in the
-+# top block, Outer from the child block the first swap saved it to.
-+
-+source "helpers.tcl"
-+read_liberty Nangate45/Nangate45_typ.lib
-+read_lef Nangate45/Nangate45.lef
-+
-+read_verilog replace_hier_mod7.v
-+link_design top -hier
-+create_clock -period 1 clk
-+
-+proc report_design { } {
-+  set block [ord::get_db_block]
-+  puts "modules: [lsort [lmap m [$block getModules] { $m getName }]]"
-+  puts "nets: [lsort [lmap n [$block getNets] { $n getName }]]"
-+  report_cell_usage outer
-+  report_checks -through r2/D -digits 4
++  checkPortPinMatching();
++  checkHierNetConnectivity();
++  checkFlatNetConnectivity();
++  checkInstanceHierarchy();
++  checkHashTableIntegrity();
++  checkCombinationalLoops();
++  checkChildren();
 +}
 +
-+puts "### Initial outer is Outer ###"
-+report_design
++// 9. Child module instances: each copied child is checked against the
++//    source module's child of the same name.
++void dbSwapMasterSanityChecker::checkChildren()
++{
++  for (dbModInst* child : new_master_->getModInsts()) {
++    dbModInst* src_child = src_module_->findModInst(child->getName());
++    if (src_child == nullptr) {
++      error("{}: child ModInst '{}' has no source ModInst of that name",
++            masterContext(),
++            child->getName());
++      continue;
++    }
++    dbSwapMasterSanityChecker child_checker(
++        child, src_child->getMaster(), logger_);
++    child_checker.checkModule();
++    warn_count_ += child_checker.warn_count_;
++    error_count_ += child_checker.error_count_;
++  }
++}
 +
-+set_debug_level ODB replace_design_check_sanity 1
+ void dbSwapMasterSanityChecker::warnMsg(const std::string& msg)
+ {
+   ++warn_count_;
+diff --git a/openroad/odb/src/db/dbSwapMasterSanityChecker.h b/openroad/odb/src/db/dbSwapMasterSanityChecker.h
+index c16e0ca56d..618c51e02d 100644
+--- a/openroad/odb/src/db/dbSwapMasterSanityChecker.h
++++ b/openroad/odb/src/db/dbSwapMasterSanityChecker.h
+@@ -23,11 +23,14 @@ class dbSwapMasterSanityChecker
+                             dbModule* src_module,
+                             utl::Logger* logger);
+ 
+-  // Run all sanity checks. Returns total number of issues (warn + error).
++  // Run all sanity checks, on the new module and the child modules below
++  // it. Returns total number of issues (warn + error).
+   // Calls logger_->error() (throws) if any error-level issue was found.
+   int run();
+ 
+  private:
++  // Run the checks below on new_master_ and its children, counting issues.
++  void checkModule();
+   void checkStructuralIntegrity();
+   void checkPortPinMatching();
+   void checkHierNetConnectivity();
+@@ -36,6 +39,7 @@ class dbSwapMasterSanityChecker
+   void checkHashTableIntegrity();
+   void checkNoDanglingObjects();
+   void checkCombinationalLoops();
++  void checkChildren();
+ 
+   // Log a warning-level issue (non-fatal)
+   template <typename... Args>
+diff --git a/openroad/odb/test/cpp/BUILD b/openroad/odb/test/cpp/BUILD
+index cd70b15b0d..8fd92f4757 100644
+--- a/openroad/odb/test/cpp/BUILD
++++ b/openroad/odb/test/cpp/BUILD
+@@ -1,6 +1,7 @@
+ # SPDX-License-Identifier: BSD-3-Clause
+ # Copyright (c) 2025, The OpenROAD Authors
+ 
++load("@rules_cc//cc:cc_library.bzl", "cc_library")
+ load("@rules_cc//cc:cc_test.bzl", "cc_test")
+ 
+ package(
+@@ -468,6 +469,35 @@ cc_test(
+     ],
+ )
+ 
++cc_library(
++    name = "replace_hier_fixture",
++    testonly = True,
++    hdrs = ["ReplaceHierFixture.h"],
++    deps = [
++        "//openroad/dbSta:dbNetwork",
++        "//openroad/odb/src/db",
++        "//openroad/sta:opensta_lib",
++        "//openroad/tst:integrated_fixture",
++        "//openroad/utl",
++    ],
++)
 +
-+puts "### swap outer to Outer_new ###"
-+replace_hier_module outer Outer_new
-+report_design
++cc_test(
++    name = "TestReplaceHierModule",
++    srcs = ["TestReplaceHierModule.cpp"],
++    data = [
++        "replace_hier_children.v",
++        "replace_hier_feedthrough.v",
++        "//openroad/odb/test:regression_resources",
++    ],
++    deps = [
++        ":replace_hier_fixture",
++        "//openroad/odb/src/db",
++        "@googletest//:gtest",
++        "@googletest//:gtest_main",
++    ],
++)
 +
-+puts "### swap outer back to Outer ###"
-+replace_hier_module outer Outer
-+report_design
-+
-+puts "### swap outer to Outer_new and undo ###"
-+set block [ord::get_db_block]
-+odb::dbDatabase_beginEco $block
-+replace_hier_module outer Outer_new
-+odb::dbDatabase_endEco $block
-+odb::dbDatabase_undoEco $block
-+report_design
-+
-+puts "### swap outer to Outer_new again ###"
-+replace_hier_module outer Outer_new
-+report_design
-diff --git a/openroad/odb/test/replace_hier_mod7.v b/openroad/odb/test/replace_hier_mod7.v
+ cc_test(
+     name = "TestWriteReadDbHier",
+     srcs = [
+diff --git a/openroad/odb/test/cpp/ReplaceHierFixture.h b/openroad/odb/test/cpp/ReplaceHierFixture.h
 new file mode 100644
-index 0000000..1d3bf8b
+index 0000000000..cd30fd12ff
 --- /dev/null
-+++ b/openroad/odb/test/replace_hier_mod7.v
-@@ -0,0 +1,77 @@
-+module top (clk, in1, out1, out2);
++++ b/openroad/odb/test/cpp/ReplaceHierFixture.h
+@@ -0,0 +1,68 @@
++// SPDX-License-Identifier: BSD-3-Clause
++// Copyright (c) 2026, The OpenROAD Authors
++#pragma once
++
++#include <string>
++#include <string_view>
++
++#include "db_sta/dbNetwork.hh"
++#include "odb/db.h"
++#include "sta/Graph.hh"
++#include "sta/MinMax.hh"
++#include "tst/IntegratedFixture.h"
++#include "utl/Logger.h"
++
++namespace odb {
++
++// A hierarchical design read from Verilog, with timing, for
++// dbModInst::swapMaster (replace_hier_module) tests.
++class ReplaceHierFixture : public tst::IntegratedFixture
++{
++ protected:
++  ReplaceHierFixture()
++      : tst::IntegratedFixture(tst::IntegratedFixture::Technology::kNangate45,
++                               "_main/openroad/odb/test/")
++  {
++  }
++
++  // Read cpp/<verilog_file>, link top hierarchically, and check every swap
++  // with the swap sanity checker.
++  void load(const std::string& verilog_file)
++  {
++    readVerilogAndSetup(verilog_file);
++    logger_.setDebugLevel(utl::ODB, "replace_design_check_sanity", 1);
++  }
++
++  // Whether the top block itself holds a module of that name, not counting
++  // the child blocks dbBlock::findModule also searches.
++  bool ownsModule(const char* name) const
++  {
++    for (dbModule* module : block_->getModules()) {
++      if (std::string_view(module->getName()) == name) {
++        return true;
++      }
++    }
++    return false;
++  }
++
++  // The flat net name on an instance pin, e.g. "outer/b2/A", or "" if none.
++  std::string netOf(const char* pin) const
++  {
++    dbITerm* iterm = block_->findITerm(pin);
++    if (iterm == nullptr || iterm->getNet() == nullptr) {
++      return "";
++    }
++    return iterm->getNet()->getName();
++  }
++
++  // Setup slack at an instance input pin.
++  float slack(const char* pin)
++  {
++    dbITerm* iterm = block_->findITerm(pin);
++    sta::Vertex* vertex
++        = sta_->graph()->pinLoadVertex(db_network_->dbToSta(iterm));
++    return sta_->slack(vertex, sta::MinMax::max());
++  }
++};
++
++}  // namespace odb
+diff --git a/openroad/odb/test/cpp/TestReplaceHierModule.cpp b/openroad/odb/test/cpp/TestReplaceHierModule.cpp
+new file mode 100644
+index 0000000000..9c307070b6
+--- /dev/null
++++ b/openroad/odb/test/cpp/TestReplaceHierModule.cpp
+@@ -0,0 +1,114 @@
++// SPDX-License-Identifier: BSD-3-Clause
++// Copyright (c) 2026, The OpenROAD Authors
++
++#include <stdexcept>
++
++#include "ReplaceHierFixture.h"
++#include "gtest/gtest.h"
++#include "odb/db.h"
++
++namespace odb {
++namespace {
++
++using ReplaceHierModule = ReplaceHierFixture;
++
++// The new module's child module instances are copied, the old module's are
++// deleted, and a port reaching a cell only through a child's feedthrough is
++// connected.  Timing is up to date across the swap.
++TEST_F(ReplaceHierModule, CopiesChildModuleInstances)
++{
++  load("replace_hier_children.v");
++  ASSERT_GT(slack("r2/D"), 0);
++
++  dbModInst* outer = block_->findModInst("outer");
++  ASSERT_NE(outer->swapMaster(block_->findModule("OuterB")), nullptr);
++
++  EXPECT_EQ(block_->findModInst("outer/mid"), nullptr);
++  EXPECT_FALSE(ownsModule("Mid"));
++  EXPECT_FALSE(ownsModule("Inner"));
++  EXPECT_EQ(block_->findInst("outer/b1"), nullptr);
++  EXPECT_NE(block_->findModInst("outer/ft"), nullptr);
++  EXPECT_NE(block_->findModInst("outer/sub"), nullptr);
++
++  EXPECT_EQ(netOf("outer/b2/A"), "r1q");
++  EXPECT_EQ(netOf("outer/b2/Z"), "outer/x");
++  EXPECT_EQ(netOf("outer/sub/s1/A"), "outer/x");
++  EXPECT_EQ(netOf("outer/sub/s1/ZN"), "outer/sub/w");
++  EXPECT_EQ(netOf("outer/sub/s2/ZN"), "oz");
++
++  // outer is now a copy of outer2.
++  EXPECT_FLOAT_EQ(slack("r2/D"), slack("r3/D"));
++}
++
++// The backup of a module with children holds only its own cells, so
++// swapping it back in is refused instead of dropping the children.
++TEST_F(ReplaceHierModule, RefusesBackupWithoutChildren)
++{
++  load("replace_hier_children.v");
++  dbModInst* outer
++      = block_->findModInst("outer")->swapMaster(block_->findModule("OuterB"));
++  ASSERT_NE(outer, nullptr);
++
++  dbModule* backup = block_->findModule("Outer");
++  ASSERT_NE(backup, nullptr);
++  ASSERT_NE(backup->getOwner(), block_);
++  EXPECT_THROW(outer->swapMaster(backup), std::runtime_error);
++  EXPECT_EQ(block_->findModInst("outer"), outer);
++}
++
++// PairB and PairC connect their ports A and Y to each other through a
++// feedthrough, while they are on different nets outside pair.  The swap is
++// refused before the design is changed, also when no cell is on A (PairC).
++TEST_F(ReplaceHierModule, RefusesPortsJoinedInsideOnDifferentNets)
++{
++  load("replace_hier_feedthrough.v");
++  dbModInst* pair = block_->findModInst("pair");
++  EXPECT_THROW(pair->swapMaster(block_->findModule("PairB")),
++               std::runtime_error);
++  dbModule* pair_c = block_->findModule("PairC");
++  ASSERT_NE(pair_c, nullptr);
++  EXPECT_THROW(pair->swapMaster(pair_c), std::runtime_error);
++  EXPECT_EQ(block_->findModInst("pair"), pair);
++  EXPECT_EQ(netOf("pair/p1/Z"), "py");
++}
++
++// pair2 (PairB) connects A to Y, so they are on one net outside; Pair would
++// drive Y from p1 on that same net.  The swap is refused before the design
++// is changed.
++TEST_F(ReplaceHierModule, RefusesSplittingPortsJoinedInside)
++{
++  load("replace_hier_feedthrough.v");
++  dbModInst* pair2 = block_->findModInst("pair2");
++  EXPECT_THROW(pair2->swapMaster(block_->findModule("Pair")),
++               std::runtime_error);
++  EXPECT_EQ(block_->findModInst("pair2"), pair2);
++  EXPECT_EQ(netOf("pair2/q1/A"), netOf("r1/Q"));
++}
++
++// An alternative linked into a child block, with a child of its own, is
++// copied with net names relative to it: its w and its child's w stay apart.
++TEST_F(ReplaceHierModule, CopiesAlternativeWithChildren)
++{
++  load("replace_hier_children.v");
++  dbModule* outer_c = block_->findModule("OuterC");
++  ASSERT_NE(outer_c, nullptr);
++  ASSERT_NE(outer_c->getOwner(), block_);
++
++  dbModInst* outer2 = block_->findModInst("outer2");
++  ASSERT_NE(outer2->swapMaster(outer_c), nullptr);
++
++  EXPECT_FALSE(ownsModule("Feed"));
++  EXPECT_FALSE(ownsModule("Sub"));
++  EXPECT_NE(block_->findModInst("outer2/c"), nullptr);
++
++  EXPECT_EQ(netOf("outer2/c0/A"), "r1q");
++  EXPECT_EQ(netOf("outer2/c0/ZN"), "outer2/w");
++  EXPECT_EQ(netOf("outer2/c/c1/A"), "outer2/w");
++  EXPECT_EQ(netOf("outer2/c/c1/Z"), "outer2/c/w");
++  EXPECT_EQ(netOf("outer2/c/c2/A"), "outer2/c/w");
++  EXPECT_EQ(netOf("outer2/c/c2/ZN"), "o2z");
++  EXPECT_GT(slack("r3/D"), 0);
++}
++
++}  // namespace
++}  // namespace odb
+diff --git a/openroad/odb/test/cpp/replace_hier_children.v b/openroad/odb/test/cpp/replace_hier_children.v
+new file mode 100644
+index 0000000000..07ea11671a
+--- /dev/null
++++ b/openroad/odb/test/cpp/replace_hier_children.v
+@@ -0,0 +1,83 @@
++// replace_hier_module on modules with child module instances.
++// outer (Outer) holds mid (Mid), which holds inner (Inner).
++// outer2 (OuterB) holds ft (Feed), a feedthrough, and sub (Sub).
++// OuterC is instantiated nowhere: it is linked into a child block as an
++// alternative, as arithmetic modules are, with its child c (CChild).  Both
++// OuterC and CChild have a net named w.
++module top (clk);
 + input clk;
-+ input in1;
-+ output out1;
-+ output out2;
 +
 + wire r1q;
 + wire oz;
-+ wire oz2;
++ wire o2z;
 +
-+ DFF_X1 r1 (.CK(clk),
-+    .D(in1),
-+    .Q(r1q));
-+ Outer outer (.I(r1q), .O(oz));
-+ DFF_X1 r2 (.CK(clk),
-+    .D(oz),
-+    .Q(out1));
-+ Outer_new outer2 (.I(r1q), .O(oz2));
-+ DFF_X1 r3 (.CK(clk),
-+    .D(oz2),
-+    .Q(out2));
++ DFF_X1 r1 (.CK(clk), .Q(r1q));
++ Outer outer (.A(r1q), .Z(oz));
++ OuterB outer2 (.A(r1q), .Z(o2z));
++ DFF_X1 r2 (.D(oz), .CK(clk));
++ DFF_X1 r3 (.D(o2z), .CK(clk));
 +endmodule
 +
-+// Outer and its child Inner both have an instance _1_ and a net _013_.
-+module Outer (I, O);
-+ input I;
-+ output O;
-+
-+ wire _013_;
-+ wire _014_;
-+
-+ BUF_X1 _1_ (.A(I),
-+    .Z(_013_));
-+ Inner inner (.I(_013_), .O(_014_));
-+ BUF_X1 _2_ (.A(_014_),
-+    .Z(O));
++module Outer (A, Z);
++ input A;
++ output Z;
++ wire w;
++ BUF_X1 b1 (.A(A), .Z(w));
++ Mid mid (.A(w), .Z(Z));
 +endmodule
 +
-+// Two levels of hierarchy below it.
-+module Outer_new (I, O);
-+ input I;
-+ output O;
-+
-+ wire _013_;
-+ wire _014_;
-+ wire _015_;
-+
-+ INV_X1 _1_ (.A(I),
-+    .ZN(_013_));
-+ Mid mid (.I(_013_), .O(_014_));
-+ Inner inner (.I(_014_), .O(_015_));
-+ INV_X1 _2_ (.A(_015_),
-+    .ZN(O));
++module Mid (A, Z);
++ input A;
++ output Z;
++ wire w;
++ INV_X1 i1 (.A(A), .ZN(w));
++ Inner inner (.A(w), .Z(Z));
 +endmodule
 +
-+module Mid (I, O);
-+ input I;
-+ output O;
-+
-+ wire _013_;
-+
-+ Inner inner (.I(I), .O(_013_));
-+ BUF_X1 _1_ (.A(_013_),
-+    .Z(O));
++module Inner (A, Z);
++ input A;
++ output Z;
++ INV_X1 i2 (.A(A), .ZN(Z));
 +endmodule
 +
-+module Inner (I, O);
-+ input I;
-+ output O;
-+
-+ wire _013_;
-+
-+ INV_X1 _1_ (.A(I),
-+    .ZN(_013_));
-+ INV_X1 _2_ (.A(_013_),
-+    .ZN(O));
++// A reaches b2 only through the feedthrough ft.
++module OuterB (A, Z);
++ input A;
++ output Z;
++ wire w;
++ wire x;
++ Feed ft (.A(A), .Y(w));
++ BUF_X2 b2 (.A(w), .Z(x));
++ Sub sub (.A(x), .Z(Z));
 +endmodule
++
++module Feed (A, Y);
++ input A;
++ output Y;
++ assign Y = A;
++endmodule
++
++module Sub (A, Z);
++ input A;
++ output Z;
++ wire w;
++ INV_X1 s1 (.A(A), .ZN(w));
++ INV_X2 s2 (.A(w), .ZN(Z));
++endmodule
++
++(* implements_operator = "OuterC" *)
++module OuterC (A, Z);
++ input A;
++ output Z;
++ wire w;
++ INV_X1 c0 (.A(A), .ZN(w));
++ CChild c (.A(w), .Z(Z));
++endmodule
++
++module CChild (A, Z);
++ input A;
++ output Z;
++ wire w;
++ BUF_X1 c1 (.A(A), .Z(w));
++ INV_X1 c2 (.A(w), .ZN(Z));
++endmodule
+diff --git a/openroad/odb/test/cpp/replace_hier_feedthrough.v b/openroad/odb/test/cpp/replace_hier_feedthrough.v
+new file mode 100644
+index 0000000000..ef4f9cb9d5
+--- /dev/null
++++ b/openroad/odb/test/cpp/replace_hier_feedthrough.v
+@@ -0,0 +1,50 @@
++// pair (Pair) drives Y and Z from A with two cells, so its Y and A are on
++// different nets outside.  PairB connects Y to A through the feedthrough ft,
++// and PairC, instantiated nowhere, does only that.
++module top (clk);
++ input clk;
++
++ wire r1q;
++ wire py;
++ wire pz;
++ wire p2y;
++ wire p2z;
++
++ DFF_X1 r1 (.CK(clk), .Q(r1q));
++ Pair pair (.A(r1q), .Y(py), .Z(pz));
++ PairB pair2 (.A(r1q), .Y(p2y), .Z(p2z));
++ DFF_X1 r2 (.D(py), .CK(clk));
++ DFF_X1 r3 (.D(pz), .CK(clk));
++ DFF_X1 r4 (.D(p2y), .CK(clk));
++ DFF_X1 r5 (.D(p2z), .CK(clk));
++endmodule
++
++module Pair (A, Y, Z);
++ input A;
++ output Y;
++ output Z;
++ BUF_X1 p1 (.A(A), .Z(Y));
++ BUF_X1 p2 (.A(A), .Z(Z));
++endmodule
++
++module PairB (A, Y, Z);
++ input A;
++ output Y;
++ output Z;
++ Feed ft (.A(A), .Y(Y));
++ BUF_X1 q1 (.A(A), .Z(Z));
++endmodule
++
++(* implements_operator = "PairC" *)
++module PairC (A, Y, Z);
++ input A;
++ output Y;
++ output Z;
++ Feed ft (.A(A), .Y(Y));
++endmodule
++
++module Feed (A, Y);
++ input A;
++ output Y;
++ assign Y = A;
++endmodule
+diff --git a/openroad/rsz/src/ConcreteSwapArithModules.cc b/openroad/rsz/src/ConcreteSwapArithModules.cc
+index 58c4e6da33..45d70d01df 100644
+--- a/openroad/rsz/src/ConcreteSwapArithModules.cc
++++ b/openroad/rsz/src/ConcreteSwapArithModules.cc
+@@ -8,6 +8,7 @@
+ #include <cstring>
+ #include <set>
+ #include <string>
++#include <unordered_set>
+ #include <utility>
+ #include <vector>
+ 
+@@ -259,7 +260,31 @@ bool ConcreteSwapArithModules::doSwapInstances(odb::PtrSet<dbModInst>& insts,
+   int swapped_count = 0;
+   odb::PtrSet<dbModInst> swappedInsts;
+ 
++  // Swapping an instance deletes the instances inside it, so instances are
++  // swapped outermost first and one inside a replaced instance is skipped.
++  // Ancestors are recorded before any swap: a skipped instance is deleted.
++  std::vector<std::pair<dbModInst*, std::vector<dbModInst*>>> ordered;
+   for (dbModInst* inst : insts) {
++    std::vector<dbModInst*> ancestors;
++    for (dbModInst* ancestor = inst->getParent()->getModInst();
++         ancestor != nullptr;
++         ancestor = ancestor->getParent()->getModInst()) {
++      ancestors.push_back(ancestor);
++    }
++    ordered.emplace_back(inst, std::move(ancestors));
++  }
++  std::ranges::stable_sort(
++      ordered, {}, [](const auto& entry) { return entry.second.size(); });
++  // By address, not odb::PtrSet: its comparator reads the instances, and
++  // replaced ones are deleted.
++  std::unordered_set<dbModInst*> replaced;
++
++  for (const auto& [inst, ancestors] : ordered) {
++    if (std::ranges::any_of(ancestors, [&](dbModInst* ancestor) {
++          return replaced.contains(ancestor);
++        })) {
++      continue;
++    }
+     dbModule* old_master = inst->getMaster();
+     if (!old_master) {
+       logger_->warn(
+@@ -292,6 +317,7 @@ bool ConcreteSwapArithModules::doSwapInstances(odb::PtrSet<dbModInst>& insts,
+                     new_name);
+       dbModInst* new_inst = inst->swapMaster(new_master);
+       if (new_inst) {
++        replaced.insert(inst);
+         swapped_count++;
+         swappedInsts.insert(new_inst);
+       }
+diff --git a/openroad/rsz/test/BUILD b/openroad/rsz/test/BUILD
+index f674b3d8f4..4b229ba542 100644
+--- a/openroad/rsz/test/BUILD
++++ b/openroad/rsz/test/BUILD
+@@ -646,6 +646,27 @@ cc_test(
+     ],
+ )
+ 
++cc_test(
++    name = "TestSwapArithNested",
++    srcs = ["cpp/TestSwapArithNested.cc"],
++    data = [
++        "Nangate45/Nangate45.lef",
++        "Nangate45/Nangate45_typ.lib",
++        "cpp/TestSwapArithNested.v",
++        "cpp/TestSwapArithNestedBase.v",
++    ],
++    deps = [
++        "//openroad/dbSta",
++        "//openroad/dbSta:dbNetwork",
++        "//openroad/odb/src/db",
++        "//openroad/sta:opensta_lib",
++        "//openroad/tst:integrated_fixture",
++        "//openroad/utl",
++        "@googletest//:gtest",
++        "@googletest//:gtest_main",
++    ],
++)
++
+ cc_test(
+     name = "TestPlacementDensityGrid",
+     srcs = ["cpp/TestPlacementDensityGrid.cc"],
+diff --git a/openroad/rsz/test/cpp/TestSwapArithNested.cc b/openroad/rsz/test/cpp/TestSwapArithNested.cc
+new file mode 100644
+index 0000000000..1f59a65f27
+--- /dev/null
++++ b/openroad/rsz/test/cpp/TestSwapArithNested.cc
+@@ -0,0 +1,92 @@
++// SPDX-License-Identifier: BSD-3-Clause
++// Copyright (c) 2026, The OpenROAD Authors
++
++#include <algorithm>
++#include <string>
++#include <vector>
++
++#include "db_sta/dbNetwork.hh"
++#include "db_sta/dbSta.hh"
++#include "gtest/gtest.h"
++#include "odb/db.h"
++#include "sta/Graph.hh"
++#include "sta/MinMax.hh"
++#include "tst/IntegratedFixture.h"
++#include "utl/Logger.h"
++
++namespace rsz {
++namespace {
++
++class SwapArithNested : public tst::IntegratedFixture
++{
++ protected:
++  SwapArithNested()
++      : tst::IntegratedFixture(tst::IntegratedFixture::Technology::kNangate45,
++                               "_main/openroad/rsz/test/")
++  {
++  }
++
++  // Setup slack at an instance input pin.
++  float slack(const char* pin)
++  {
++    odb::dbITerm* iterm = block_->findITerm(pin);
++    sta::Vertex* vertex
++        = sta_->graph()->pinLoadVertex(db_network_->dbToSta(iterm));
++    return sta_->slack(vertex, sta::MinMax::max());
++  }
++
++  // Each instantiated module with its instance, sorted.
++  std::vector<std::string> instantiated()
++  {
++    std::vector<std::string> result;
++    for (odb::dbModule* module : block_->getModules()) {
++      if (odb::dbModInst* mod_inst = module->getModInst()) {
++        result.push_back(std::string(module->getName()) + " "
++                         + mod_inst->getHierarchicalName());
++      }
++    }
++    std::ranges::sort(result);
++    return result;
++  }
++};
++
++// A MACC instance with an ALU instance inside it, each on a critical path,
++// are both collected for swapping.  Only the MACC is swapped; its new module
++// brings its own ALU, which replaces the one inside it.
++TEST_F(SwapArithNested, SwapsOnlyOutermostInstance)
++{
++  readVerilogAndSetup("TestSwapArithNested.v");
++  logger_.setDebugLevel(utl::ODB, "replace_design_check_sanity", 1);
++
++  const float r3_before = slack("r3/D");
++
++  // Every endpoint below this slack is critical.
++  resizer_.swapArithModules(10, "setup", 1.0);
++
++  // m and the ALU m's new module brought, which is not at its target, so
++  // swapping m/a too would make it ALU_8_KOGGE_STONE.
++  EXPECT_EQ(
++      instantiated(),
++      (std::vector<std::string>{"ALU_8_BRENT_KUNG m/a", "MACC_8_BASE m"}));
++  EXPECT_GT(slack("r3/D"), r3_before);
++}
++
++// The MACC is already at its target and is not swapped, so the ALU inside
++// it is swapped on its own.
++TEST_F(SwapArithNested, SwapsInnerInstanceOfKeptInstance)
++{
++  readVerilogAndSetup("TestSwapArithNestedBase.v");
++  logger_.setDebugLevel(utl::ODB, "replace_design_check_sanity", 1);
++
++  const float r3_before = slack("r3/D");
++
++  resizer_.swapArithModules(10, "setup", 1.0);
++
++  EXPECT_EQ(
++      instantiated(),
++      (std::vector<std::string>{"ALU_8_KOGGE_STONE m/a", "MACC_8_BASE m"}));
++  EXPECT_GT(slack("r3/D"), r3_before);
++}
++
++}  // namespace
++}  // namespace rsz
+diff --git a/openroad/rsz/test/cpp/TestSwapArithNested.v b/openroad/rsz/test/cpp/TestSwapArithNested.v
+new file mode 100644
+index 0000000000..ffd2ebe38e
+--- /dev/null
++++ b/openroad/rsz/test/cpp/TestSwapArithNested.v
+@@ -0,0 +1,76 @@
++// An arithmetic instance (MACC) with another one (ALU) inside it, each on
++// a critical path.
++module top (clk);
++ input clk;
++ wire r1q;
++ wire z1;
++ wire z2;
++ DFF_X1 r1 (.CK(clk), .Q(r1q));
++ MACC_8_BOOTH m (.A(r1q), .Z1(z1), .Z2(z2));
++ DFF_X1 r2 (.D(z1), .CK(clk));
++ DFF_X1 r3 (.D(z2), .CK(clk));
++endmodule
++
++(* implements_operator = "MACC_8" *)
++(* architecture = "BOOTH" *)
++module MACC_8_BOOTH (A, Z1, Z2);
++ input A;
++ output Z1;
++ output Z2;
++ wire w1;
++ wire w2;
++ wire w3;
++ INV_X1 g1 (.A(A), .ZN(w1));
++ INV_X1 g2 (.A(w1), .ZN(w2));
++ INV_X1 g3 (.A(w2), .ZN(w3));
++ INV_X1 g4 (.A(w3), .ZN(Z1));
++ ALU_8_HAN_CARLSON a (.A(A), .Z(Z2));
++endmodule
++
++(* implements_operator = "ALU_8" *)
++(* architecture = "HAN_CARLSON" *)
++module ALU_8_HAN_CARLSON (A, Z);
++ input A;
++ output Z;
++ wire w1;
++ wire w2;
++ wire w3;
++ BUF_X1 b1 (.A(A), .Z(w1));
++ BUF_X1 b2 (.A(w1), .Z(w2));
++ BUF_X1 b3 (.A(w2), .Z(w3));
++ BUF_X1 b4 (.A(w3), .Z(Z));
++endmodule
++
++(* implements_operator = "MACC_8" *)
++(* architecture = "BASE" *)
++module MACC_8_BASE (A, Z1, Z2);
++ input A;
++ output Z1;
++ output Z2;
++ wire w1;
++ INV_X4 g1 (.A(A), .ZN(w1));
++ INV_X4 g2 (.A(w1), .ZN(Z1));
++ ALU_8_BRENT_KUNG a (.A(A), .Z(Z2));
++endmodule
++
++(* implements_operator = "ALU_8" *)
++(* architecture = "KOGGE_STONE" *)
++module ALU_8_KOGGE_STONE (A, Z);
++ input A;
++ output Z;
++ wire w1;
++ BUF_X4 b1 (.A(A), .Z(w1));
++ BUF_X4 b2 (.A(w1), .Z(Z));
++endmodule
++
++(* implements_operator = "ALU_8" *)
++(* architecture = "BRENT_KUNG" *)
++module ALU_8_BRENT_KUNG (A, Z);
++ input A;
++ output Z;
++ wire w1;
++ wire w2;
++ BUF_X2 b1 (.A(A), .Z(w1));
++ BUF_X2 b2 (.A(w1), .Z(w2));
++ BUF_X2 b3 (.A(w2), .Z(Z));
++endmodule
+diff --git a/openroad/rsz/test/cpp/TestSwapArithNestedBase.v b/openroad/rsz/test/cpp/TestSwapArithNestedBase.v
+new file mode 100644
+index 0000000000..bfbf166009
+--- /dev/null
++++ b/openroad/rsz/test/cpp/TestSwapArithNestedBase.v
+@@ -0,0 +1,52 @@
++// An arithmetic instance (MACC) already at its setup target, with another
++// one (ALU) inside it that is not, each on a critical path.
++module top (clk);
++ input clk;
++ wire r1q;
++ wire z1;
++ wire z2;
++ DFF_X1 r1 (.CK(clk), .Q(r1q));
++ MACC_8_BASE m (.A(r1q), .Z1(z1), .Z2(z2));
++ DFF_X1 r2 (.D(z1), .CK(clk));
++ DFF_X1 r3 (.D(z2), .CK(clk));
++endmodule
++
++(* implements_operator = "MACC_8" *)
++(* architecture = "BASE" *)
++module MACC_8_BASE (A, Z1, Z2);
++ input A;
++ output Z1;
++ output Z2;
++ wire w1;
++ wire w2;
++ wire w3;
++ INV_X1 g1 (.A(A), .ZN(w1));
++ INV_X1 g2 (.A(w1), .ZN(w2));
++ INV_X1 g3 (.A(w2), .ZN(w3));
++ INV_X1 g4 (.A(w3), .ZN(Z1));
++ ALU_8_HAN_CARLSON a (.A(A), .Z(Z2));
++endmodule
++
++(* implements_operator = "ALU_8" *)
++(* architecture = "HAN_CARLSON" *)
++module ALU_8_HAN_CARLSON (A, Z);
++ input A;
++ output Z;
++ wire w1;
++ wire w2;
++ wire w3;
++ BUF_X1 b1 (.A(A), .Z(w1));
++ BUF_X1 b2 (.A(w1), .Z(w2));
++ BUF_X1 b3 (.A(w2), .Z(w3));
++ BUF_X1 b4 (.A(w3), .Z(Z));
++endmodule
++
++(* implements_operator = "ALU_8" *)
++(* architecture = "KOGGE_STONE" *)
++module ALU_8_KOGGE_STONE (A, Z);
++ input A;
++ output Z;
++ wire w1;
++ BUF_X4 b1 (.A(A), .Z(w1));
++ BUF_X4 b2 (.A(w1), .Z(Z));
++endmodule
+diff --git a/openroad/tst/src/loaded_design.cpp b/openroad/tst/src/loaded_design.cpp
+index 36a8be320a..84b40dd5da 100644
+--- a/openroad/tst/src/loaded_design.cpp
++++ b/openroad/tst/src/loaded_design.cpp
+@@ -91,6 +91,9 @@ odb::dbBlock* readVerilogAndLink(const std::string& verilog_path,
+ 
+   ord::dbVerilogNetwork verilog_network(sta);
+   sta::VerilogReader verilog_reader(&verilog_network);
++  // As link_design does: keep the Verilog modules after linking, so modules
++  // instantiated nowhere (e.g., arithmetic alternatives) can be linked too.
++  ord::setDbNetworkLinkFunc(&verilog_network, &verilog_reader);
+   verilog_reader.read(verilog_path.c_str());
+ 
+   ord::dbLinkDesign(top, &verilog_network, db, logger, hierarchy);
 -- 
 2.53.0
 

@@ -1,6 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?=C3=98yvind=20Harboe?= <oyvind.harboe@zylin.com>
-Subject: [PATCH 1/5] grt: release the 3D maze's scratch once it has run
+Date: Wed, 23 Dec 2026 20:19:54 +0100
+Subject: [PATCH] grt: release the 3D maze's scratch once it has run
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -21,14 +22,14 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
 ---
  openroad/grt/src/fastroute/include/FastRoute.h |  1 +
- openroad/grt/src/fastroute/src/FastRoute.cpp   | 13 +++++++++++++
- 2 files changed, 14 insertions(+)
+ openroad/grt/src/fastroute/src/FastRoute.cpp   | 12 ++++++++++++
+ 2 files changed, 13 insertions(+)
 
 diff --git a/openroad/grt/src/fastroute/include/FastRoute.h b/openroad/grt/src/fastroute/include/FastRoute.h
-index bbe452b7a7..74ec84d581 100644
+index 2d88a9db73..a6cdaed431 100644
 --- a/openroad/grt/src/fastroute/include/FastRoute.h
 +++ b/openroad/grt/src/fastroute/include/FastRoute.h
-@@ -291,6 +291,7 @@ class FastRouteCore
+@@ -403,6 +403,7 @@ class FastRouteCore
    void setEdgeCapacity(int x1, int y1, int x2, int y2, int layer, int capacity);
    int getDbNetLayerEdgeCost(odb::dbNet* db_net, int layer);
    void initEdgesCapacityPerLayer();
@@ -37,11 +38,11 @@ index bbe452b7a7..74ec84d581 100644
    void setBackingFile(const std::string& path) { backing_file_ = path; }
    void clearEdgesCapacityPerLayer();
 diff --git a/openroad/grt/src/fastroute/src/FastRoute.cpp b/openroad/grt/src/fastroute/src/FastRoute.cpp
-index 4332699583..f83d0fe147 100644
+index df209c0379..8fe17a30c6 100644
 --- a/openroad/grt/src/fastroute/src/FastRoute.cpp
 +++ b/openroad/grt/src/fastroute/src/FastRoute.cpp
-@@ -374,6 +374,18 @@ void FastRouteCore::setGridsAndLayers(int x, int y, int nLayers)
-   maze_3d_scratch_.big_int = BIG_INT;
+@@ -378,6 +378,17 @@ void FastRouteCore::setGridsAndLayers(int x, int y, int nLayers)
+   maze_3d_scratch_.num_layers = num_layers_;
  }
  
 +// The 3D maze's scratch grows to the largest local region it has routed
@@ -52,14 +53,13 @@ index 4332699583..f83d0fe147 100644
 +{
 +  Maze3DScratch empty;
 +  empty.num_layers = maze_3d_scratch_.num_layers;
-+  empty.big_int = maze_3d_scratch_.big_int;
 +  maze_3d_scratch_ = std::move(empty);
 +}
 +
  void FastRouteCore::addVCapacity(int16_t verticalCapacity, int layer)
  {
    v_capacity_3D_[layer - 1] = verticalCapacity;
-@@ -2907,6 +2919,7 @@ NetRouteMap FastRouteCore::run()
+@@ -2981,6 +2992,7 @@ NetRouteMap FastRouteCore::run()
  
        mazeRouteMSMDOrder3D(enlarge_, 0, long_edge_len);
        mazeRouteMSMDOrder3D(enlarge_, 0, short_edge_len);

@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?=C3=98yvind=20Harboe?= <oyvind.harboe@zylin.com>
-Subject: [PATCH 2/5] grt: page a backed grid out before the routes are
- converted
+Date: Wed, 23 Dec 2026 20:19:55 +0100
+Subject: [PATCH] grt: page a backed grid out before the routes are converted
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit
@@ -45,10 +45,10 @@ index eb5d248eb6..158270e41f 100644
    static size_t pageSlack();
  
 diff --git a/openroad/grt/src/fastroute/src/FastRoute.cpp b/openroad/grt/src/fastroute/src/FastRoute.cpp
-index bd74b699d4..28f64def55 100644
+index 66719054e9..fe804f9f2f 100644
 --- a/openroad/grt/src/fastroute/src/FastRoute.cpp
 +++ b/openroad/grt/src/fastroute/src/FastRoute.cpp
-@@ -2924,6 +2924,10 @@ NetRouteMap FastRouteCore::run()
+@@ -3025,6 +3025,10 @@ NetRouteMap FastRouteCore::run()
      }
    }
  
@@ -60,7 +60,7 @@ index bd74b699d4..28f64def55 100644
    net_ids_.clear();
    return routes;
 diff --git a/openroad/grt/src/fastroute/src/FileBacking.cpp b/openroad/grt/src/fastroute/src/FileBacking.cpp
-index ca999b308e..9a8263b694 100644
+index 97a6239cf8..890d39019e 100644
 --- a/openroad/grt/src/fastroute/src/FileBacking.cpp
 +++ b/openroad/grt/src/fastroute/src/FileBacking.cpp
 @@ -15,6 +15,11 @@
@@ -92,3 +92,4 @@ index ca999b308e..9a8263b694 100644
    return 2 * sysconf(_SC_PAGESIZE);
 -- 
 2.53.0
+

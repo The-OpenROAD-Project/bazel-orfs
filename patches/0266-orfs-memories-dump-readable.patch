@@ -17,7 +17,9 @@ parameters but is not parametric!"; with abc instead, the netlist keeps
 `sram #(.AW(6)) u_sram` and OpenROAD's Verilog reader stops on it
 (STA-0171). asap7/cva6's AUTO_MEMORIES SRAMs are such a case.
 
-Both now dump with -readable. bazel-orfs's test/yosys_drop_parameters
+auto_memories_drop_parameters now dumps with -readable;
+read_auto_memories_inline calls it, so the inline path is fixed too.
+bazel-orfs's test/yosys_drop_parameters
 runs drop_parameters.tcl through abc_new on a memory module with AW and,
 as the contrast, with WORDS.
 
@@ -26,8 +28,7 @@ Not upstreamed; retires at the //:bump onto an ORFS that has it.
 Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
 ---
  flow/scripts/memories/drop_parameters.tcl | 5 ++++-
- flow/scripts/synth_preamble.tcl           | 3 ++-
- 2 files changed, 6 insertions(+), 2 deletions(-)
+ 1 file changed, 4 insertions(+), 1 deletion(-)
 
 diff --git a/flow/scripts/memories/drop_parameters.tcl b/flow/scripts/memories/drop_parameters.tcl
 index 1dbe2c8..6ab1043 100644
@@ -45,20 +46,6 @@ index 1dbe2c8..6ab1043 100644
      set params {}
      foreach {- name} [regexp -all -inline -- {parameter \\(\S+)} $dump] {
        lappend params $name
-diff --git a/flow/scripts/synth_preamble.tcl b/flow/scripts/synth_preamble.tcl
-index 3c72e63..da6f64f 100644
---- a/flow/scripts/synth_preamble.tcl
-+++ b/flow/scripts/synth_preamble.tcl
-@@ -54,7 +54,8 @@ proc read_auto_memories_inline { } {
-     # declaration for, which hierarchy refuses. The netlist is that module
-     # at the instance's widths, as regfile_ram.py's port check has
-     # confirmed: drop the parameters from its instances.
--    set dump [tee -q -s result.string dump t:$m]
-+    # -readable, as in auto_memories_drop_parameters
-+    set dump [tee -q -s result.string dump -readable t:$m]
-     foreach {- name} [regexp -all -inline -- {parameter \\(\S+)} $dump] {
-       setparam -unset $name t:$m
-     }
 -- 
 2.53.0
 

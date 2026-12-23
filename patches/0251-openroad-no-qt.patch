@@ -43,7 +43,7 @@ Signed-off-by: Øyvind Harboe <oyvind.harboe@zylin.com>
  delete mode 100644 bazel/icu-patches/BUILD.bazel
 
 diff --git a/BUILD.bazel b/BUILD.bazel
-index 284ebe0acf..5567f52065 100644
+index 9148eba0d9..0bfc203e5c 100644
 --- a/BUILD.bazel
 +++ b/BUILD.bazel
 @@ -2,7 +2,6 @@
@@ -79,7 +79,7 @@ index 284ebe0acf..5567f52065 100644
  # Set by --config=profile (see .bazelrc).
  bool_flag(
      name = "profile",
-@@ -227,7 +211,7 @@ cc_library(
+@@ -234,7 +218,7 @@ cc_library(
      ],
  )
  
@@ -88,7 +88,7 @@ index 284ebe0acf..5567f52065 100644
  # rather than a cc_library wrapper because layering_check is enabled
  # package-wide: a deps-only cc_library does not re-export its deps'
  # headers to consumers, so direct binary deps are what each Main.cc
-@@ -286,54 +270,15 @@ cc_binary(
+@@ -294,54 +278,15 @@ cc_binary(
          "@platforms//os:macos": "@bazel_tools//tools/cpp:malloc",
      }),
      visibility = ["//:__subpackages__"],
@@ -147,7 +147,7 @@ index 284ebe0acf..5567f52065 100644
      visibility = ["//visibility:public"],
  )
  
-@@ -365,35 +310,6 @@ cc_library(
+@@ -373,35 +318,6 @@ cc_library(
      ] + OPENROAD_LIBRARY_DEPS,
  )
  
@@ -183,7 +183,7 @@ index 284ebe0acf..5567f52065 100644
  cc_library(
      name = "ord",
      hdrs = [
-@@ -633,15 +549,6 @@ sh_test(
+@@ -641,15 +557,6 @@ sh_test(
      toolchains = ["@rules_python//python:current_py_toolchain"],
  )
  
@@ -200,7 +200,7 @@ index 284ebe0acf..5567f52065 100644
      name = "workspace_status_test",
      size = "small",
 diff --git a/MODULE.bazel b/MODULE.bazel
-index 2032775413..3a28c04882 100644
+index 06754ab1ba..0ae03e227f 100644
 --- a/MODULE.bazel
 +++ b/MODULE.bazel
 @@ -111,42 +111,6 @@ bazel_dep(name = "cudd", version = "3.0.0.bcr.2")
@@ -244,9 +244,9 @@ index 2032775413..3a28c04882 100644
 -)
 -
  bazel_dep(name = "git", version = "2.54.0")
- 
- # We enable the external_include_paths feature globally (see .bazelrc), which
-@@ -170,6 +134,11 @@ bazel_dep(name = "kokkos", version = "5.2.2")
+ bazel_dep(name = "googletest", version = "1.17.0.bcr.2")
+ bazel_dep(name = "libdeflate", version = "1.26")
+@@ -155,6 +119,11 @@ bazel_dep(name = "kokkos", version = "5.2.2")
  bazel_dep(name = "kokkos_fft", version = "2.0.0")
  bazel_dep(name = "or-tools", version = "9.15")
  
@@ -255,10 +255,10 @@ index 2032775413..3a28c04882 100644
 +# (glib) used to raise it to 10.46-DEV; with Qt gone the pin is direct.
 +bazel_dep(name = "pcre2", version = "10.46-DEV")
 +
- # spdlog < 1.16.0.bcr.2's BUILD.bazel calls the native cc_test rule, which
- # Bazel 9 removed; loading the package fails. 1.16.0.bcr.2+ loads cc_test
- # from @rules_cc.
-@@ -183,28 +152,6 @@ bazel_dep(name = "tcmalloc", version = "0.0.0-20250927-12f2552")
+ # scip reaches the build transitively (or-tools -> scip), which asks for
+ # 9.2.3. scip@9.2.3's BUILD overlay calls the native cc_library rule, which
+ # Bazel 9 removed, so loading the package fails. 9.2.3.bcr.1 keeps the same
+@@ -186,28 +155,6 @@ bazel_dep(name = "tcmalloc", version = "0.0.0-20250927-12f2552")
  bazel_dep(name = "yaml-cpp", version = "0.9.0")
  bazel_dep(name = "zlib", version = "1.4")
  
@@ -287,7 +287,7 @@ index 2032775413..3a28c04882 100644
  ## Lock the compiler version and avoid any local compiler.
  ## Downstream consumers must configure their own C++ toolchain.
  ##
-@@ -333,57 +280,6 @@ cc_library(
+@@ -337,57 +284,6 @@ cc_library(
  )
  use_repo(mull_crate, "crates")
  
@@ -595,3 +595,6 @@ index 7600a6a1c7..3358e0cb4c 100644
      visibility = ["//visibility:public"],
      deps = ["@bazel_tools//tools/bash/runfiles"],
  )
+-- 
+2.53.0
+
