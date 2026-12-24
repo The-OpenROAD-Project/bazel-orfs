@@ -65,22 +65,6 @@ bazel run <target>_<stage> open_<stage>
 
 GUI and CLI are available for: `floorplan`, `place`, `cts`, `grt`, `route`, `final`.
 
-### orfs_genrule
-
-See `orfs_genrule.bzl` for the rule docstring and usage. It is a drop-in replacement for Bazel's native `genrule` that correctly separates executable tools from data srcs (putting tools in the `exec` configuration) and allows `select()` in `srcs`.
-
-```starlark
-load("@bazel-orfs//:orfs_genrule.bzl", "orfs_genrule")
-
-orfs_genrule(
-    name = "my_report",
-    srcs = [":MyDesign_synth_report"],
-    outs = ["my_report.csv"],
-    cmd = "$(execpath :my_script) --input $< --output $@",
-    tools = [":my_script"],
-)
-```
-
 ### How Bazel replaces ORFS Makefile dependencies
 
 When using bazel-orfs, dependency checking is done by Bazel instead of ORFS's Makefile, with the exception of the synthesis canonicalization stage.

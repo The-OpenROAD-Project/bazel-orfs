@@ -6,7 +6,6 @@ load("@rules_python//python:defs.bzl", "py_test")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//:openroad.bzl", "orfs_arguments", "orfs_floorplan", "orfs_flow", "orfs_gds", "orfs_macro", "orfs_place", "orfs_run", "orfs_run_executable", "orfs_synth", "orfs_test")
-load("//:orfs_genrule.bzl", "orfs_genrule")
 load("//private:orfs_design.bzl", "filter_verilog_files")
 load("//private:rules.bzl", "orfs_variables")
 load(":analysis_failure_test.bzl", "analysis_failure_test")
@@ -1907,23 +1906,6 @@ genrule(
     ],
     outs = [
         "gatelist_wc.txt",
-    ],
-    cmd = "wc -l $(locations :gatelist) $(locations :spef) > $@",
-    tags = ["manual"],
-)
-
-# Same as gatelist_wc but using orfs_genrule -- exercises the rule's
-# tools attr and select()-friendly srcs. Both srcs and outputs stay in
-# target config; the orfs_genrule consumer hits the same action keys
-# as orfs_run consumers of the same gatelist/spef pipeline.
-orfs_genrule(
-    name = "gatelist_wc_orfs_genrule",
-    srcs = [
-        ":gatelist",
-        ":spef",
-    ],
-    outs = [
-        "gatelist_wc_orfs_genrule.txt",
     ],
     cmd = "wc -l $(locations :gatelist) $(locations :spef) > $@",
     tags = ["manual"],
