@@ -52,7 +52,8 @@
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@rules_python//python:defs.bzl", "py_binary", "py_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("//:openroad.bzl", "orfs_flat_sta", "orfs_flow", "orfs_module_context", "orfs_module_iteration", "orfs_module_sta_base", "orfs_synth", "orfs_timing_ab")
+load("//:openroad.bzl", "orfs_flat_sta", "orfs_flow", "orfs_module_context", "orfs_module_sta_base", "orfs_synth")
+load("//private:module_sta.bzl", "orfs_module_iteration", "orfs_timing_ab")
 load("//test:analysis_failure_test.bzl", "analysis_failure_test")
 load(":slices_key_test.bzl", "slices_floorplan_test", "slices_grouped_test", "slices_key_test", "slices_off_test")
 
