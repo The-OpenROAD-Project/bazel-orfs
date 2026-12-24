@@ -14,7 +14,7 @@ list — use the yosys_endpoints variant (TODO) for those.
 """
 
 load("//:openroad.bzl", "orfs_macro")
-load(":scaled_macro_lib.bzl", "scaled_macro_lib")
+load("//tools/memory_macro_scaler:scaled_macro_lib.bzl", "scaled_macro_lib")
 
 def behavioral_macros(
         name,
@@ -40,7 +40,7 @@ def behavioral_macros(
                        only the Bazel labels get suffixed.
         **kwargs: Forwarded to the underlying genrule (tags, visibility).
     """
-    tool = "@bazel-orfs//tools/memory_macro_scaler:memory_macro_scaler"
+    tool = "//tools/memory_macro_scaler:memory_macro_scaler"
 
     outs = []
     for m in modules:

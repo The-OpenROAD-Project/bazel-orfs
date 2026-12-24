@@ -1634,7 +1634,7 @@ def generate_lef(role, tech_nm=DEFAULT_TECH_NM):
 # ---------------------------------------------------------------------------
 # Verilog-directory scanner: find every memory module in one or more .sv/.v
 # files and classify each by shape + port set. Enables the behavioral-memory
-# flow (see behavioral_macros.bzl): point at a design's Verilog, get back
+# flow (see test/coremark_joule/flow/behavioral_macros.bzl): point at a design's Verilog, get back
 # an orfs_macro() per memory module — no synthesis, no P&R, no ORFS run.
 # ---------------------------------------------------------------------------
 
