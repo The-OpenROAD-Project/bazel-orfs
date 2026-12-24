@@ -2,10 +2,12 @@
 
 Predicts area, timing, and power for ASAP7 memory macros from a fitted
 model, and emits `.lib` + `.lef` for consumption by `orfs_macro()`:
-**`behavioral_macros()`** takes behavioral Verilog and emits one
-`orfs_macro()` per memory module, no synthesis or P&R. The CLI also
-rewrites an existing ORFS reference abstract's timing endpoints and pin
-positions to the fitted idiomatic values.
+the CLI's Verilog mode takes behavioral Verilog and emits a `.lib` +
+`.lef` per memory module, no synthesis or P&R
+(`test/coremark_joule/flow/behavioral_macros.bzl` wraps it as one
+`orfs_macro()` per module). The CLI also rewrites an existing ORFS
+reference abstract's timing endpoints and pin positions to the fitted
+idiomatic values.
 
 The output is an `orfs_macro()` with both `OrfsInfo.lib` (post-CTS,
 propagated clock) and `OrfsInfo.lib_pre_layout` (ideal clock) set, so
@@ -140,8 +142,8 @@ BankPlan(rows/bank=512 bits/bank=128 slices=2 row_banks=4
 
 ## Behavioral-memory flow — no synthesis or P&R
 
-For memories where the Verilog is a behavioral model, `behavioral_macros()`
-emits a full `orfs_macro()` per module without running a flow. The only
+For memories where the Verilog is a behavioral model, the CLI's Verilog
+mode emits a full macro view per module without running a flow. The only
 EDA step is a Yosys read + elaborate to get the authoritative pin list
 and flop structure — everything else (`.lib` body, `.lef`) comes from
 the fitted model plus idiomatic pin placement.
@@ -202,7 +204,7 @@ area (±25%).
 `lib` (propagated clock, post-CTS) and `lib_pre_layout` (ideal clock,
 post-place). They differ only in `min/max_clock_tree_path` arcs, which
 the CLI's reference scaling scales together with the data arcs that contain them.
-`behavioral_macros()` claims no internal clock tree, so its two views
+The Verilog mode claims no internal clock tree, so its two views
 are the same.
 `scaled_macro_lib.bzl` wraps the two scaled files into a single target
 that forwards both through `OrfsInfo`; a bare file label as `lib =
@@ -210,22 +212,8 @@ that forwards both through `OrfsInfo`; a bare file label as `lib =
 
 ## Usage
 
-### `behavioral_macros()` — from Verilog
-
-```starlark
-load("@bazel-orfs//tools/memory_macro_scaler:behavioral_macros.bzl",
-     "behavioral_macros")
-
-behavioral_macros(
-    name = "mem_macros",
-    srcs = ["path/to/design.sv"],
-    modules = ["ram_128x64", "regfile_32x32", ...],   # explicit list
-    tech_nm = 7,
-)
-```
-
-One `orfs_macro()` target per module; `target_suffix` available to
-avoid collisions with existing targets that share the module name.
+`test/coremark_joule/flow/behavioral_macros.bzl` shows how to wrap the
+Verilog mode as one `orfs_macro()` per module with `scaled_macro_lib`.
 
 ### CLI
 

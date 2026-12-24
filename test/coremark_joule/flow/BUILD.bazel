@@ -1,6 +1,6 @@
 # Flow-side scripts for the power path, and the SRAM views every design
 # hardens.
-load("@bazel-orfs//tools/memory_macro_scaler:behavioral_macros.bzl", "behavioral_macros")
+load(":behavioral_macros.bzl", "behavioral_macros")
 
 package(default_visibility = ["//test/coremark_joule:__subpackages__"])
 
