@@ -8,7 +8,6 @@ load(
     "fork_attrs",
     "openroad_attrs",
     "orfs_attrs",
-    "renamed_inputs_attr",
     "synth_attrs",
     "yosys_attrs",
 )
@@ -46,7 +45,6 @@ load(
     "out_dir_arguments",
     "pdk_inputs",
     "platform_openroad_files",
-    "rename_inputs",
     "renames",
     "required_arguments",
     "run_arguments",
@@ -3620,7 +3618,6 @@ def _make_impl(
                     logging = include_logging,
                     lib_stubs = lib_stubs,
                 ),
-                rename_inputs(ctx),
             ],
         ),
         outputs = all_outputs,
@@ -3693,7 +3690,6 @@ def _make_impl(
             gui_inputs(ctx),
             data_inputs(ctx),
             source_inputs(ctx),
-            rename_inputs(ctx),
             depset(lib_stubs.values() if lib_stubs else []),
         ],
     )
@@ -3856,7 +3852,6 @@ def _squashed_impl(ctx):
 orfs_squashed = rule(
     implementation = _squashed_impl,
     attrs = openroad_attrs() |
-            renamed_inputs_attr() |
             {
                 "stage_name": attr.string(mandatory = True),
                 "stages": attr.string_list(default = []),
@@ -3893,7 +3888,6 @@ orfs_floorplan_rule = rule(
     ),
     attrs = openroad_attrs() |
             _MACRO_LIB_STUBS_ATTR |
-            renamed_inputs_attr() |
             {
                 "_stage": attr.string(
                     default = "floorplan",
@@ -3920,7 +3914,6 @@ orfs_place_rule = rule(
     ),
     attrs = openroad_attrs() |
             _MACRO_LIB_STUBS_ATTR |
-            renamed_inputs_attr() |
             {
                 "_stage": attr.string(
                     default = "place",
@@ -3948,7 +3941,6 @@ orfs_cts_rule = rule(
         substep_names = STAGE_SUBSTEPS["cts"] if ctx.attr.substeps else [],
     ),
     attrs = openroad_attrs() |
-            renamed_inputs_attr() |
             {
                 "_stage": attr.string(
                     default = "cts",
@@ -3987,7 +3979,6 @@ orfs_grt_rule = rule(
         substep_names = STAGE_SUBSTEPS["grt"] if ctx.attr.substeps else [],
     ),
     attrs = openroad_attrs() |
-            renamed_inputs_attr() |
             {
                 "_stage": attr.string(
                     default = "grt",
@@ -4018,7 +4009,6 @@ orfs_route_rule = rule(
         substep_names = STAGE_SUBSTEPS["route"] if ctx.attr.substeps else [],
     ),
     attrs = openroad_attrs() |
-            renamed_inputs_attr() |
             {
                 "_stage": attr.string(
                     default = "route",
@@ -4054,7 +4044,6 @@ orfs_final_rule = rule(
         substep_names = STAGE_SUBSTEPS["final"] if ctx.attr.substeps else [],
     ),
     attrs = openroad_attrs() |
-            renamed_inputs_attr() |
             {
                 "_stage": attr.string(
                     default = "final",
@@ -4082,7 +4071,6 @@ orfs_gds_rule = rule(
         ],
     ),
     attrs = openroad_attrs() |
-            renamed_inputs_attr() |
             {
                 "_stage": attr.string(
                     default = "final",
@@ -4113,7 +4101,7 @@ orfs_generate_metadata_rule = rule(
         ],
         result_names = [],
     ),
-    attrs = openroad_attrs() | renamed_inputs_attr() | {
+    attrs = openroad_attrs() | {
         "_stage": attr.string(default = "generate_metadata"),
     },
     provides = flow_provides(),
@@ -4140,7 +4128,6 @@ orfs_abstract_rule = rule(
         ),
     ),
     attrs = openroad_attrs() |
-            renamed_inputs_attr() |
             {
                 "_stage": attr.string(
                     default = "generate_abstract",
