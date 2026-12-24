@@ -28,7 +28,6 @@ py_test(
     ],
     main = "rtlil_names_test.py",
     deps = [
-        "//:rtlil_kept_macros_lib",
         "//:rtlil_kept_modules_lib",
         "//:rtlil_names_lib",
     ],

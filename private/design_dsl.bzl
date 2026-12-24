@@ -242,7 +242,6 @@ def design(
         extra = None,
         block_abstract_stage = None,
         quick_pins = False,
-        canon_blackbox_macros = [],
         block_mock_area = None,
         verilog_slices = None):
     """Standard BUILD body for a design package.
@@ -287,9 +286,6 @@ def design(
             fast mock abstract. Forwarded to orfs_design().
         quick_pins: skip `global_placement -skip_io` at the top and place
             pins directly; RTL exploration only. Forwarded to orfs_design().
-        canon_blackbox_macros: module names blackboxed at canonicalization
-            so partition synthesis does not wait on their place-and-route.
-            Forwarded to orfs_design().
         block_mock_area: a factor or "pins" (or a dict per block) that
             gives the parent a mocked, smaller outline of each BLOCKS=
             macro, pins fitted; timing and power stay the block's own.
@@ -307,7 +303,6 @@ def design(
         extra = extra,
         block_abstract_stage = block_abstract_stage,
         quick_pins = quick_pins,
-        canon_blackbox_macros = canon_blackbox_macros,
         verilog_slices = verilog_slices,
         block_mock_area = block_mock_area,
     )
