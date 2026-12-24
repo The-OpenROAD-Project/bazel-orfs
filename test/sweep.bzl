@@ -1,6 +1,6 @@
 """Sweep OpenROAD stages"""
 
-load("@bazel-orfs//:openroad.bzl", "orfs_flow")
+load("//:openroad.bzl", "orfs_flow")
 
 all_stages = [
     "floorplan",

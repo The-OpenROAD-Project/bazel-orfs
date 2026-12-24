@@ -114,7 +114,7 @@ generate_ram ones are to move to OpenROAD/ORFS. Run them with
 |---------|-------|
 | `stage_data` | Parameter exists in `orfs_flow`, never exercised |
 | `renamed_inputs` | Exists in flow.bzl/sweep.bzl, never tested |
-| `dissolve` in sweep | Feature exists (sweep.bzl), never used |
+| `dissolve` in sweep | Feature exists (test/sweep.bzl), never used |
 | `save_odb=False` | Synthesis attribute, never tested |
 | Error paths | No negative tests (invalid abstract_stage, etc.) |
 | GDS in full flow | `orfs_gds` tested standalone, not via `orfs_flow` |

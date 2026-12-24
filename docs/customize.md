@@ -285,8 +285,9 @@ bazel run //test:tag_array_64x184_floorplan gui_floorplan
 ## Design space exploration
 
 bazel-orfs supports design space exploration (DSE) by fanning out
-`orfs_flow()` variants in the BUILD file — see the `orfs_sweep` macro in
-`sweep.bzl` — with Bazel handling parallelism and caching.
+`orfs_flow()` variants in the BUILD file, with Bazel handling parallelism
+and caching. A small macro that loops over the variants is enough;
+`test/sweep.bzl`, which bazel-orfs's own tests use, is an example to copy.
 
 **Use-case:** Find parameter combinations (utilization, density, clock period,
 macro placement, etc.) that optimize area, timing, or power for a given design.
