@@ -306,5 +306,4 @@ accumulation, dual-char content diff, place-only variants).
 
 - `orfs_macro()` + `OrfsInfo.lib_pre_layout`: `bazel-orfs/private/rules.bzl`.
 - Pre-layout abstract emission: `bazel-orfs/private/flow.bzl` around `_emit_pre_layout_abstract()`.
-- Memory modeling primer: `ascenium plan/33-memory-modeling-primer.md` (on the `memory-modeling-primer` branch).
 - Sweep schema: `characterization/asap7_sweep.yaml`.
