@@ -1,5 +1,6 @@
 load("@rules_python//python:defs.bzl", "py_test")
-load("//:openroad.bzl", "orfs_flow", "orfs_macro_tiers", "orfs_macro_view_report", "orfs_macro_views")
+load("//:openroad.bzl", "orfs_flow", "orfs_macro_tiers", "orfs_macro_view_report")
+load("//private:macro_views.bzl", "orfs_macro_views")
 load(":macro_views_test.bzl", "macro_view_flag_test", "macro_view_test")
 
 # A parent that reads its macro in three tiers (private/macro_views.bzl):
