@@ -2152,7 +2152,7 @@ wrapper or a module holding one (`keeps.json`).
 
 The accident is common; what it costs depends on where the wrapper sits.
 Through global route at a clock repair cannot meet
-(`//test/cut_keep_size:table`, read with `tools/endpoint_band`):
+(`//test/cut_keep_size:table`, read with `test/endpoint_band`):
 
 | design | clock | today | macros at cost 0 | | endpoints within 10 %: faster / slower |
 |---|---|---:|---:|---:|---:|

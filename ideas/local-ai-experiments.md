@@ -215,7 +215,7 @@ number of idle minutes.
 | `playbooks/*.md` | The local model's own skills, at most a page each so they fit a small context: triage, early stop, next point, summary, distilled from `no-doomed-baselines`, `repair-timing-grt`, `openroad-debug` and `dogfooding`; the runner puts the relevant one in each prompt |
 | `bakeoff.py`, `bakeoff/*.json` | Questions with known answers built from real failure logs, scored per registry entry; run whenever a local AI is added |
 
-Readers of metrics come from what exists (`tools/endpoint_band`,
+Readers of metrics come from what exists (`test/endpoint_band`,
 `tools/headroom`), and a multi-macro arm builds through `orfs_schedule`.
 
 ### Skills

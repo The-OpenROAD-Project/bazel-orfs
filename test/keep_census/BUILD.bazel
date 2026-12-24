@@ -46,7 +46,7 @@ py_test(
     tags = ["study"],
 )
 
-# tools/endpoint_band's read.tcl on the same design at placement: each path
+# test/endpoint_band's read.tcl on the same design at placement: each path
 # group is selected by its own ends (the flow defines no path groups, and
 # -path_group alone gave every group the worst path overall).
 orfs_run(
@@ -57,7 +57,7 @@ orfs_run(
         "read_report.txt",
     ],
     cmd = "run",
-    script = "//tools/endpoint_band:read.tcl",
+    script = "//test/endpoint_band:read.tcl",
     tags = ["manual"],
     user_arguments = {
         "ENDPOINTS_OUT": "$(location read_endpoints.tsv)",
