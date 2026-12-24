@@ -6,7 +6,7 @@ load("@rules_python//python:defs.bzl", "py_binary", "py_library")
 # orfs_flow() targeting ASAP7, and feed the resulting .lib files into
 # generate_sweep.py to produce the committed asap7_sweep.yaml. The
 # per-shape orfs_flow()s are intentionally NOT declared here yet — they
-# depend on ascenium's (or another consumer's) SystemVerilog memory
+# depend on a consumer's SystemVerilog memory
 # generator, and we want the schema + Python pieces landed first so
 # the shape of the contribution is visible before the slow part.
 #

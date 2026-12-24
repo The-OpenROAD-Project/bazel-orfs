@@ -3,7 +3,7 @@ to an idiomatic ASAP7 PDK memory macro.
 
 Separation of concerns
 ----------------------
-The *upstream RTL* (e.g. ascenium/hardware/aptos) is responsible for picking
+The *upstream RTL* is responsible for picking
 memory shapes that match the memory modeling primer: D*W > 1024 bits becomes
 PDK SRAM with <= 2R/1W and registered output; D*W <= 1024 bits with many
 ports stays as flops with combinational reads; and so on. This tool assumes
@@ -216,8 +216,7 @@ def _ceil_div(a, b):
 def bank_plan(role):
     """Decompose a logical memory into an idiomatic set of banks.
 
-    See primer rule 3 in plan/33-memory-modeling-primer.md for the
-    composition order. For flop-backed memories we still compute a
+    For flop-backed memories we still compute a
     plan (same limits apply — flop arrays above ~1024 bits hit routing
     congestion) but caller may choose to ignore it.
     """
@@ -778,7 +777,7 @@ def _infer_dims_from_pin_widths(lib_text, firtool_hits):
 # ---------------------------------------------------------------------------
 # .lib scaling (dual-characterization aware)
 # ---------------------------------------------------------------------------
-# Lifted from ascenium/hardware/tile/scale_lib.py — a line-by-line walker
+# A line-by-line walker
 # tracking brace depth and the open timing()/internal_power() group.
 # Extended here to accept per-timing-type scale factors so we can hit the
 # idiomatic numbers without squashing the rise/fall ratio or slew/load LUT
