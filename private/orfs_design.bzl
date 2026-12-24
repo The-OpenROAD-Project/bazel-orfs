@@ -70,7 +70,7 @@ def _convert_sources(sources, pkg):
             result[var] = converted
     return result
 
-def orfs_design(name = None, config = "config.mk", platform = None, design = None, designs = None, user_arguments = [], user_sources = [], user_stages = {}, local_arguments = [], extra = None, visibility = None, block_abstract_stage = None, quick_pins = False, block_mock_area = None, verilog_slices = None):  # buildifier: disable=unused-variable
+def orfs_design(name = None, config = "config.mk", platform = None, design = None, designs = None, user_arguments = [], user_sources = [], user_stages = {}, local_arguments = [], extra = None, visibility = None, quick_pins = False, verilog_slices = None):  # buildifier: disable=unused-variable
     """Create orfs_flow() targets for a design based on its parsed config.mk.
 
     Usage:
@@ -121,23 +121,9 @@ def orfs_design(name = None, config = "config.mk", platform = None, design = Non
             which appears verbatim inside VERILOG_FILES). These are
             dropped entirely before orfs_flow() is invoked — neither
             validated against variables.yaml nor exposed as env vars.
-        block_abstract_stage: the stage each BLOCKS= sub-macro is
-            abstracted from. Default None keeps ORFS's own answer, the
-            block's 6_final. "place" gives the parent a mock abstract
-            with the block's pins and outline before the block has run
-            CTS or route -- the fast-turnaround setting for a parent
-            that is itself the bottleneck; see docs/customize.md.
         quick_pins: forwarded to orfs_flow(quick_pins=...) for the design
             and for each of its BLOCKS: skip `global_placement -skip_io`
             and place pins directly. RTL exploration only.
-        block_mock_area: forwarded to orfs_flow(mock_area=...) for each of
-            its BLOCKS: the parent floorplans with a mocked outline of the
-            block, its pins on a die scaled by this factor, or fitted to
-            the pins with "pins" (see mock_area.tcl), while timing and
-            power still come from the block's own abstract. A dict maps
-            block names to their own value; a block not named keeps its
-            real outline. Turnaround only: the parent's wires are as long
-            as the mock, not the block.
         verilog_slices: forwarded to orfs_flow() for the design and each
             of its BLOCKS= sub-macros.
         extra: optional callable invoked after the real flow with the
@@ -243,13 +229,11 @@ def orfs_design(name = None, config = "config.mk", platform = None, design = Non
         design,
         pkg,
         tags,
-        abstract_stage = block_abstract_stage or _BLOCK_ABSTRACT_STAGE,
         user_arguments = user_arguments,
         user_sources = user_sources,
         user_stages = user_stages,
         local_arguments = local_arguments,
         quick_pins = quick_pins,
-        block_mock_area = block_mock_area,
         verilog_slices = verilog_slices,
         visibility = visibility,
     )
@@ -559,13 +543,7 @@ def _split_user_vars(arguments, sources, user_arguments, user_sources, local_arg
             ]
     return user_args, user_srcs
 
-def _block_mock_area(block_mock_area, block_name):
-    """The mock_area a BLOCKS= flow gets: one value for all, or per block."""
-    if type(block_mock_area) == "dict":
-        return block_mock_area.get(block_name, None)
-    return block_mock_area
-
-def _create_block_targets(config, designs, platform, design, pkg, tags, abstract_stage = _BLOCK_ABSTRACT_STAGE, user_arguments = [], user_sources = [], user_stages = {}, local_arguments = [], quick_pins = False, block_mock_area = None, visibility = None, verilog_slices = None):
+def _create_block_targets(config, designs, platform, design, pkg, tags, user_arguments = [], user_sources = [], user_stages = {}, local_arguments = [], quick_pins = False, visibility = None, verilog_slices = None):
     """Create sub-macro orfs_flow() targets for BLOCKS.
 
     The blocks' flows get the design's visibility: a consumer that
@@ -610,9 +588,8 @@ def _create_block_targets(config, designs, platform, design, pkg, tags, abstract
 
         block_data = _surgery_resources(block_sources)
         orfs_flow(
-            mock_area = _block_mock_area(block_mock_area, block_config["name"]),
             name = block_config["name"],
-            abstract_stage = abstract_stage,
+            abstract_stage = _BLOCK_ABSTRACT_STAGE,
             verilog_files = block_verilog,
             pdk = "//flow:" + platform,
             arguments = block_arguments,
