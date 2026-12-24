@@ -109,12 +109,6 @@ check "status shows the history" 'grep -q "ran do-floorplan" <<<"$OUT"'
 check "status shows an edited setting" 'grep -q "PLACE_DENSITY = 0.5" <<<"$OUT"'
 check "status says a number from the tree needs the caveat" 'grep -q "from the dirty lane, not a clean build" <<<"$OUT"'
 
-mkdir -p "$WS/tmp/old"
-touch "$WS/tmp/old/.deps"
-run status --dir "$WS/tmp/old"
-check "a tree //:deps installed is named, with the move that carries it on" \
-    '[ $RC -ne 0 ] && grep -q "installed by //:deps, now //:dirty" <<<"$OUT" && grep -q "mv tmp/old/.deps tmp/old/.dirty" <<<"$OUT"'
-
 run next place --dir "$T"
 check "next asks Bazel for the stage's scripts, not the stages before it" \
     'grep -q -- "--output_groups=deps_scripts //test:lb_place" "$CALLS" && ! grep -q -- "deps_inputs" "$CALLS"'

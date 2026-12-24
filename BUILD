@@ -328,13 +328,6 @@ alias(
     actual = "//tools/ramp:export",
 )
 
-# The old name: says the new one and fails. Goes at a later bump.
-sh_binary(
-    name = "deps",
-    srcs = ["deps_renamed.sh"],
-    visibility = ["//visibility:public"],
-)
-
 py_library(
     name = "config_mk_parser_lib",
     srcs = ["config_mk_parser.py"],
