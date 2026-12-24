@@ -240,9 +240,7 @@ def design(
         user_stages = {},
         visibility = ["//visibility:public"],
         extra = None,
-        block_abstract_stage = None,
         quick_pins = False,
-        block_mock_area = None,
         verilog_slices = None):
     """Standard BUILD body for a design package.
 
@@ -281,15 +279,8 @@ def design(
             variants of its own flow (a placement-seed ensemble, say)
             from the same parsed config.mk rather than a second copy of
             it.
-        block_abstract_stage: which stage each BLOCKS= sub-macro is
-            abstracted from; None is ORFS's own 6_final, "place" is the
-            fast mock abstract. Forwarded to orfs_design().
         quick_pins: skip `global_placement -skip_io` at the top and place
             pins directly; RTL exploration only. Forwarded to orfs_design().
-        block_mock_area: a factor or "pins" (or a dict per block) that
-            gives the parent a mocked, smaller outline of each BLOCKS=
-            macro, pins fitted; timing and power stay the block's own.
-            Turnaround only. Forwarded to orfs_design().
         verilog_slices: forwarded to orfs_design(); see orfs_flow().
     """
     export_design_files()
@@ -301,10 +292,8 @@ def design(
         user_stages = user_stages,
         visibility = visibility,
         extra = extra,
-        block_abstract_stage = block_abstract_stage,
         quick_pins = quick_pins,
         verilog_slices = verilog_slices,
-        block_mock_area = block_mock_area,
     )
     _auto_floorplan(designs, config)
 
