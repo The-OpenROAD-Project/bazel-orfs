@@ -359,25 +359,15 @@ flow_and_stage() {
     die "'${POS[0]}' names no stage; stages are: $STAGES"
 }
 
-# a tree //:deps installed before it was renamed //:dirty: its record
-# is .deps
-renamed_tree() {
-    if [ -f "$1/.deps" ] && [ ! -f "$1/.dirty" ]; then
-        die "${1#"$CWD"/} was installed by //:deps, now //:dirty: 'mv ${1#"$CWD"/}/.deps ${1#"$CWD"/}/.dirty' to carry on in it"
-    fi
-}
-
 # the tree `next` and `status` work on: --dir, the tree the user is in,
 # or the one last started
 find_tree() {
     if [ -n "$DIR" ]; then
-        renamed_tree "$DIR"
         [ -f "$DIR/.dirty" ] || die "no tree in ${DIR#"$CWD"/}: start one first"
         return
     fi
     local d="$CWD"
     while [ "$d" != / ]; do
-        renamed_tree "$d"
         if [ -f "$d/.dirty" ]; then
             DIR="$d"
             return
