@@ -432,14 +432,6 @@ def orfs_synth(**kwargs):
             same wording as orfs_flow().
     """
 
-    # Normalise the kept_macros sentinel: None / absent → feature off
-    # (existing all-macros-to-all-partitions behaviour); any value
-    # passed in (including {}) → enabled. The rule has two attrs to
-    # encode this because attr.string_list_dict can't represent None.
-    if "kept_macros" in kwargs:
-        km = kwargs.pop("kept_macros")
-        kwargs["kept_macros"] = km if km != None else {}
-        kwargs["kept_macros_enabled"] = km != None
     kwargs["verilog_slices"] = _verilog_slices_attr(kwargs.get("verilog_slices"))
     kwargs["partition_arguments"] = _partition_arguments_attr(kwargs.get("partition_arguments"))
 
@@ -502,8 +494,6 @@ def orfs_flow(
         verilog_files = [],
         macros = [],
         macro_view = None,
-        kept_macros = None,
-        canon_blackbox_macros = [],
         verilog_slices = None,
         partition_arguments = None,
         sources = {},
@@ -557,16 +547,6 @@ def orfs_flow(
         abstract). --@bazel-orfs//:macro_view overrides it for one run.
         Other macros are read as they are. Default None: every macro as it
         is, and a macro with tiers is refused.
-      kept_macros: optional dict mapping kept-module name → list of macro short names
-        the module instantiates (transitively, stopping at descendant kept modules).
-        Default None disables the feature and preserves the existing behaviour where
-        every parallel synth partition depends on every macro. Set to {} to opt into
-        a pre-synth validation that prints the correct dict and errors out. Set to a
-        non-empty dict to scope each partition's macro inputs — partitions that
-        don't need a macro no longer wait on that macro's upstream PnR.
-      canon_blackbox_macros: list of macro module names to blackbox during
-        canonicalization via slang --blackboxed-module instead of reading their
-        Verilog.
       verilog_slices: canonicalize each kept module from its own slice of the
         Verilog rather than from the global canonicalize. None (the default)
         slices whenever SYNTH_KEEP_MODULES is pinned, yosys synthesises and
@@ -730,8 +710,6 @@ def orfs_flow(
         top = top,
         verilog_files = verilog_files,
         macros = macros,
-        kept_macros = kept_macros,
-        canon_blackbox_macros = canon_blackbox_macros,
         verilog_slices = verilog_slices,
         partition_arguments = partition_arguments,
         sources = sources,
@@ -813,8 +791,6 @@ def orfs_flow(
         top = top,
         verilog_files = verilog_files,
         macros = macros,
-        kept_macros = kept_macros,
-        canon_blackbox_macros = canon_blackbox_macros,
         verilog_slices = verilog_slices,
         partition_arguments = partition_arguments,
         sources = mock_sources,
@@ -912,8 +888,6 @@ def _orfs_pass(
         pdk,
         stage_data,
         stage_exec_properties = {},
-        kept_macros = None,
-        canon_blackbox_macros = [],
         verilog_slices = None,
         partition_arguments = None,
         last_stage = None,
@@ -988,9 +962,6 @@ def _orfs_pass(
                 sources = sources,
                 user_sources = user_sources,
                 deps = macros,
-                kept_macros = kept_macros if kept_macros != None else {},
-                kept_macros_enabled = kept_macros != None,
-                canon_blackbox_macros = canon_blackbox_macros,
                 verilog_slices = _verilog_slices_attr(verilog_slices),
                 partition_arguments = _partition_arguments_attr(partition_arguments),
                 module_top = top,

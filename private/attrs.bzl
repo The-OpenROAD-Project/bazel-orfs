@@ -214,37 +214,12 @@ def synth_attrs():
             allow_single_file = True,
             default = Label("@bazel-orfs//tools/lib_stub:lib_stub.py"),
         ),
-        "kept_macros": attr.string_list_dict(
-            default = {},
-            doc = "Per-kept-module macro allowlist. Keys are kept-module " +
-                  "names (a subset of SYNTH_KEEP_MODULES); values are " +
-                  "short names of macros in `deps` that the kept module " +
-                  "instantiates (transitively, stopping at descendant " +
-                  "kept modules). Active only when kept_macros_enabled. " +
-                  "Empty dict ({}) opts into a pre-synth validation that " +
-                  "prints the correct dict and errors. Non-empty dict " +
-                  "scopes each parallel partition's macro inputs to the " +
-                  "union of macros for its assigned modules.",
-        ),
         "partition_arguments": attr.string_dict(
             default = {},
             doc = "Synthesis settings for one kept module's partition: " +
                   "kept-module name (in SYNTH_KEEP_MODULES) -> JSON object " +
                   "of ORFS variables. The orfs_flow()/orfs_synth() " +
                   "partition_arguments dict-of-dicts, encoded.",
-        ),
-        "canon_blackbox_macros": attr.string_list(
-            default = [],
-            doc = "Module names (subset of `deps`) to blackbox at the global " +
-                  "canonicalize via slang --blackboxed-module, instead of " +
-                  "reading their liberty. Use for hardened logic macros whose " +
-                  "only liberty is a post-PnR abstract (e.g. SHARED_LOGIC): " +
-                  "blackboxing them by name takes the interface from the " +
-                  "design Verilog and keeps the bare module name (so OpenROAD's " +
-                  "LEF-master lookup still matches), so canonicalize no longer " +
-                  "depends on their place-and-route. Leave memory macros out — " +
-                  "they have cheap pre-layout liberty and blackboxing them by " +
-                  "name would elaborate their bodies into every partition slice.",
         ),
         "verilog_slices": attr.string(
             default = "auto",
@@ -266,14 +241,6 @@ def synth_attrs():
                   "between module definitions but comments, as CIRCT " +
                   "firtool writes them; the slicer fails the build on " +
                   "anything else.",
-        ),
-        "kept_macros_enabled": attr.bool(
-            default = False,
-            doc = "Set automatically by the orfs_flow() wrapper when the " +
-                  "user passes kept_macros=. Distinguishes 'unset' " +
-                  "(False, default → all macros to all partitions, no " +
-                  "validation) from 'empty dict opt-in' (True with " +
-                  "kept_macros={}).",
         ),
         "module_top": attr.string(mandatory = True),
         "pdk": attr.label(

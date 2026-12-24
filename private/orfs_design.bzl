@@ -70,7 +70,7 @@ def _convert_sources(sources, pkg):
             result[var] = converted
     return result
 
-def orfs_design(name = None, config = "config.mk", platform = None, design = None, designs = None, user_arguments = [], user_sources = [], user_stages = {}, local_arguments = [], extra = None, visibility = None, block_abstract_stage = None, quick_pins = False, canon_blackbox_macros = [], block_mock_area = None, verilog_slices = None):  # buildifier: disable=unused-variable
+def orfs_design(name = None, config = "config.mk", platform = None, design = None, designs = None, user_arguments = [], user_sources = [], user_stages = {}, local_arguments = [], extra = None, visibility = None, block_abstract_stage = None, quick_pins = False, block_mock_area = None, verilog_slices = None):  # buildifier: disable=unused-variable
     """Create orfs_flow() targets for a design based on its parsed config.mk.
 
     Usage:
@@ -140,9 +140,6 @@ def orfs_design(name = None, config = "config.mk", platform = None, design = Non
             as the mock, not the block.
         verilog_slices: forwarded to orfs_flow() for the design and each
             of its BLOCKS= sub-macros.
-        canon_blackbox_macros: forwarded to orfs_flow(): module names to
-            blackbox at canonicalization so the parent's partition
-            synthesis does not wait for those macros' place-and-route.
         extra: optional callable invoked after the real flow with the
             fully-processed design data (name, platform, verilog_files,
             arguments, user_arguments, sources, user_sources, user_stages,
@@ -299,7 +296,6 @@ def orfs_design(name = None, config = "config.mk", platform = None, design = Non
         user_sources = user_srcs,
         user_stages = user_stages,
         macros = macros if macros else [],
-        canon_blackbox_macros = canon_blackbox_macros,
         verilog_slices = verilog_slices,
         quick_pins = quick_pins,
         stage_data = {"synth": extra_data} if extra_data else {},

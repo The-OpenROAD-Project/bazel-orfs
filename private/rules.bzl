@@ -1306,16 +1306,13 @@ def _macro_modules(ctx):
     """The design's modules that the flow's macros stand in for.
 
     Synthesis reads each macro's liberty view, and read_design_sources
-    blackboxes every cell of ADDITIONAL_LIBS by name, as it does the
-    canon_blackbox_macros: the macro's view replaces the module, under its
-    bare name, and its body is never elaborated.
+    blackboxes every cell of ADDITIONAL_LIBS by name: the macro's view
+    replaces the module, under its bare name, and its body is never elaborated.
     """
-    blackboxed = ctx.attr.canon_blackbox_macros if ctx.attr.kept_macros_enabled else []
     return [
         dep[TopInfo].module_top
         for dep in ctx.attr.deps
-        if dep[OrfsInfo].lib or dep[OrfsInfo].lib_pre_layout or
-           dep[TopInfo].module_top in blackboxed
+        if dep[OrfsInfo].lib or dep[OrfsInfo].lib_pre_layout
     ]
 
 def _kept_modules(ctx, arguments):
@@ -1478,71 +1475,10 @@ def _yosys_parallel_synth(ctx, config, canon_output, synth_outputs, synth_logs, 
             tools = [ctx.executable._python],
         )
 
-    # Optional pre-synth validation of kept_macros against the canonical
-    # RTLIL. Runs in seconds; on mismatch prints a paste-ready corrected
-    # dict to stderr and fails the build before any partition synth.
-    # Gated on kept_macros_enabled so disabled call sites pay nothing.
-    validated_kept_macros_json = None
-    if ctx.attr.kept_macros_enabled:
-        validated_kept_macros_json = declare_artifact(
-            ctx,
-            "results",
-            "validated_kept_macros.json",
-        )
-        user_dict_json = ctx.actions.declare_file(
-            ctx.label.name + "_user_kept_macros.json",
-        )
-        ctx.actions.write(
-            output = user_dict_json,
-            content = json.encode(ctx.attr.kept_macros),
-        )
-        macro_names_json = ctx.actions.declare_file(
-            ctx.label.name + "_macro_names.json",
-        )
-
-        # Use TopInfo.module_top (the Verilog module name) — that's what
-        # the RTLIL hierarchy contains. label.name has stage suffixes
-        # like _behavioral / _generate_abstract that don't match RTLIL.
-        ctx.actions.write(
-            output = macro_names_json,
-            content = json.encode([dep[TopInfo].module_top for dep in ctx.attr.deps]),
-        )
-        ctx.actions.run_shell(
-            command = "{py} {script} --rtlil {rtlil} --kept-modules {kj} --macros {mj} --user-kept-macros {uj} --top {top} --output {out}".format(
-                py = ctx.executable._python.path,
-                script = ctx.file._rtlil_kept_macros.path,
-                rtlil = canon_output.path,
-                kj = kept_json.path,
-                mj = macro_names_json.path,
-                uj = user_dict_json.path,
-                top = module_top(ctx),
-                out = validated_kept_macros_json.path,
-            ),
-            inputs = [
-                canon_output,
-                kept_json,
-                macro_names_json,
-                user_dict_json,
-                ctx.file._rtlil_kept_macros,
-                ctx.file._rtlil_names,
-            ],
-            outputs = [validated_kept_macros_json],
-            tools = [ctx.executable._python],
-            progress_message = "Validating kept_macros against canonicalize RTLIL for %s" % module_top(ctx),
-        )
-
     # Actions 3..N: partition (parallel)
     # Uses wrapper Makefile for yosys-dependencies + do-yosys-partition
     partition_env_extra = {"SYNTH_SKIP_KEEP": "1"} if skip_keep else {}
 
-    # kept_macros validation is NOT gated onto the build graph here. The
-    # validation output (validated_kept_macros.json) carries no data the
-    # partition or per-module canonicalize actions read — gating on it only
-    # serialized every partition behind the validation action, which itself
-    # waits on the global canonicalize (and thus all macro PnR abstracts).
-    # Instead validated_kept_macros_json is surfaced in OutputGroupInfo so a
-    # build_test can run it off the critical path; a stale dict fails that
-    # test rather than blocking synth.
     extra_partition_inputs = []
 
     # Actions 2c (one per kept module): re-canonicalize each kept module
@@ -1812,25 +1748,15 @@ def _yosys_parallel_synth(ctx, config, canon_output, synth_outputs, synth_logs, 
     # for every partition when per-partition scoping is disabled.
     all_macro_files = deps_inputs(ctx, gds = False, lef = False)
 
-    # Per-macro lookup tables, keyed by Verilog module name
-    # (TopInfo.module_top — what the RTLIL hierarchy contains). Used
-    # below to build per-partition inputs and per-partition config.mk
-    # from ctx.attr.kept_macros. Macros without LEF aren't
+    # Per-macro lookup table, keyed by Verilog module name
+    # (TopInfo.module_top — what the RTLIL hierarchy contains), for the
+    # filter_script's macros json. Macros without LEF aren't
     # physically-realised; safe to skip.
-    macro_files_by_name = {}
     macro_dep_by_name = {}
     for dep in ctx.attr.deps:
-        info = dep[OrfsInfo]
-        if not info.lef:
+        if not dep[OrfsInfo].lef:
             continue
-
-        # No .gds or .lef: partition synthesis reads neither (see deps_inputs).
-        files = [info.lib]
-        if info.lib_pre_layout:
-            files.append(info.lib_pre_layout)
-        name = dep[TopInfo].module_top
-        macro_files_by_name[name] = depset([f for f in files if f])
-        macro_dep_by_name[name] = dep
+        macro_dep_by_name[dep[TopInfo].module_top] = dep
 
     # Base arguments common to every partition config (data + required;
     # ADDITIONAL_* gets layered on per-partition).
@@ -1854,15 +1780,11 @@ def _yosys_parallel_synth(ctx, config, canon_output, synth_outputs, synth_logs, 
         content = json.encode(macro_info_dict),
     )
 
-    use_kept_macros_scoping = (
-        ctx.attr.kept_macros_enabled and bool(ctx.attr.kept_macros)
-    )
-
-    # With slices and no kept_macros, a partition stages the macros its
-    # slices hold as stubs (partition_macros.py), so a macro's liberty
-    # reaches only the partitions that instantiate it.
+    # With slices, a partition stages the macros its slices hold as stubs
+    # (partition_macros.py), so a macro's liberty reaches only the
+    # partitions that instantiate it.
     slice_macros_json = None
-    if slices and not use_kept_macros_scoping:
+    if slices:
         slice_macros = {}
         for dep in ctx.attr.deps:
             info = dep[OrfsInfo]
@@ -1959,28 +1881,6 @@ def _yosys_parallel_synth(ctx, config, canon_output, synth_outputs, synth_logs, 
             my_macro_files = depset([filtered_macros_dir])
             includes.append(filtered_macros_dir.path + "/filtered_config.mk")
             config_inputs = [filtered_macros_dir]
-            needs_config = True
-        elif use_kept_macros_scoping:
-            macro_name_set = {}
-            for m in my_modules:
-                for macro_name in ctx.attr.kept_macros.get(m, []):
-                    macro_name_set[macro_name] = True
-            my_macro_files = depset(
-                transitive = [
-                    macro_files_by_name[n]
-                    for n in macro_name_set
-                    if n in macro_files_by_name
-                ],
-            )
-            overlay = orfs_additional_arguments(
-                [
-                    macro_dep_by_name[n][OrfsInfo]
-                    for n in macro_name_set
-                    if n in macro_dep_by_name
-                ],
-                use_pre_layout = True,
-                macros_only = True,
-            )
             needs_config = True
         elif slice_macros_json and my_modules:
             staged_macros = declare_directory_artifact(
@@ -2429,7 +2329,7 @@ def _yosys_parallel_synth(ctx, config, canon_output, synth_outputs, synth_logs, 
         list(per_module_rtlil.values()) + list(per_module_name_file.values()) +
         [part for _, part in partition_outputs] + [top_output]
     )
-    return validated_kept_macros_json, partition_files, memories_validation + retime_validation, [keep_report], [synth_passes] + partition_stats + partition_logs
+    return partition_files, memories_validation + retime_validation, [keep_report], [synth_passes] + partition_stats + partition_logs
 
 def _stable_module_names(ctx, all_arguments):
     """SYNTH_STABLE_MODULE_NAMES=1: name contested modules by their path.
@@ -2533,99 +2433,8 @@ def _yosys_impl(ctx):
         outputs = [config],
     )
 
-    # Canonicalize only needs each macro's port interface to blackbox it, not
-    # its PnR'd lef/lib/gds. The caller-named macros (canon_blackbox_macros)
-    # are blackboxed by name at slang read time via `--blackboxed-module`,
-    # appended to the design's SYNTH_SLANG_ARGS in a scoped canonicalize
-    # config: the interface comes from the design's own Verilog, the module
-    # keeps its bare name (so downstream OpenROAD's LEF-master lookup matches),
-    # and the macro's abstract files drop out of the canonicalize action
-    # entirely — so canonicalize no longer waits on their place-and-route.
-    # Gated on kept_macros scoping so non-scoped bazel-orfs designs keep
-    # today's behavior.
-    #
-    # Blackboxing AFTER elaboration (a yosys `blackbox` pass) was rejected:
-    # slang mangles elaborated module names to <bare>$<instance-path>, which
-    # then fails the ODB LEF-master lookup (ORD-2013). Blackboxing at read
-    # keeps the bare name.
     canon_config = config
     canon_deps = deps_inputs(ctx, gds = False, lef = False)
-    if ctx.attr.kept_macros_enabled and ctx.attr.canon_blackbox_macros:
-        # The caller names exactly the macros to blackbox at canonicalize
-        # (canon_blackbox_macros — e.g. the SHARED_LOGIC macros). They are
-        # blackboxed by name via slang --blackboxed-module, so canonicalize
-        # reads no liberty for them and does not wait on their PnR. Every
-        # other dep (memory macros etc.) stays liberty-blackboxed via its
-        # cheap pre-layout lib — blackboxing those by name would instead
-        # elaborate their bodies into every partition slice.
-        blackbox = {m: True for m in ctx.attr.canon_blackbox_macros}
-        hardened_names = [
-            dep[TopInfo].module_top
-            for dep in ctx.attr.deps
-            if dep[TopInfo].module_top in blackbox
-        ]
-        soft_infos = [
-            dep[OrfsInfo]
-            for dep in ctx.attr.deps
-            if dep[TopInfo].module_top not in blackbox
-        ]
-        if hardened_names:
-            canon_arguments = merge_arguments(
-                data_arguments(ctx) | required_arguments(ctx),
-                orfs_additional_arguments(soft_infos, use_pre_layout = True, macros_only = True),
-            )
-
-            # Append --blackboxed-module for each hardened macro to the
-            # design's existing SYNTH_SLANG_ARGS rather than replacing it:
-            # the design relies on flags there (e.g.
-            # --disable-instance-caching=false, which dedups identical module
-            # instances) — clobbering them bloats the canonicalize ~3x.
-            blackbox_slang = " ".join([
-                "--blackboxed-module " + n
-                for n in hardened_names
-            ])
-            existing_slang = canon_arguments.get("SYNTH_SLANG_ARGS", "")
-            canon_arguments = canon_arguments | {
-                "SYNTH_SLANG_ARGS": (existing_slang + " " + blackbox_slang) if existing_slang else blackbox_slang,
-            }
-
-            canon_analysis_args = config_arguments(ctx, canon_arguments)
-            canon_analysis_json = declare_artifact(ctx, "results", "1_1_yosys_canonicalize.analysis.json")
-            ctx.actions.write(
-                output = canon_analysis_json,
-                content = json.encode(canon_analysis_args),
-            )
-
-            canon_config = declare_artifact(ctx, "results", "1_1_yosys_canonicalize.mk")
-            canon_jsons = [canon_analysis_json] + ctx.files.extra_arguments
-
-            canon_args = [
-                ctx.file._merge_arguments.path,
-                canon_config.path,
-                "--filter",
-                filter_json.path,
-            ]
-            for f in ctx.files.extra_configs:
-                canon_args.extend(["--include", f.path])
-            canon_args.extend([f.path for f in canon_jsons])
-
-            ctx.actions.run(
-                executable = ctx.executable._python,
-                arguments = canon_args,
-                inputs = canon_jsons + [ctx.file._merge_arguments, filter_json] + ctx.files.extra_configs,
-                outputs = [canon_config],
-            )
-
-            # No .gds: canonicalize reads liberty to blackbox, never GDS.
-            canon_deps = depset(
-                [info.lef for info in soft_infos if info.lef] +
-                [info.lib for info in soft_infos if info.lib] +
-                [
-                    info.lib_pre_layout
-                    for info in soft_infos
-                    if info.lib_pre_layout
-                ],
-            )
 
     # Engine selection: SYNTH_USE_SYN=1 in the merged arguments switches the
     # synthesis stage from the yosys flow to OpenROAD's built-in synthesizer
@@ -2892,9 +2701,6 @@ def _yosys_impl(ctx):
 
     variables = declare_artifact(ctx, "results", "1_synth.vars")
 
-    # Populated only by the parallel-synth path when kept_macros validation
-    # is enabled; surfaced via the kept_macros_validation output group.
-    validated_kept_macros_json = None
     partition_files = []
     memories_validation = []
     keep_report = []
@@ -2937,7 +2743,7 @@ def _yosys_impl(ctx):
             progress_message = "OpenROAD-SYN synthesis for %s" % module_top(ctx),
         )
     elif num_partitions > 0:
-        validated_kept_macros_json, partition_files, memories_validation, keep_report, synth_passes = _yosys_parallel_synth(ctx, config, canon_output, synth_outputs, synth_logs, synth_jsons, synth_reports, num_partitions, save_odb, all_arguments, sdc_overrides, synth_data_inputs, sdc_only_inputs, memories_outputs, memories_inferred, slices = struct(
+        partition_files, memories_validation, keep_report, synth_passes = _yosys_parallel_synth(ctx, config, canon_output, synth_outputs, synth_logs, synth_jsons, synth_reports, num_partitions, save_odb, all_arguments, sdc_overrides, synth_data_inputs, sdc_only_inputs, memories_outputs, memories_inferred, slices = struct(
             env = verilog_arguments([]) |
                   yosys_environment(ctx) |
                   config_environment(canon_config),
@@ -3264,9 +3070,6 @@ def _yosys_impl(ctx):
             logs = depset(canon_logs + synth_logs),
             reports = depset([]),
             module_names = depset(module_names),
-            kept_macros_validation = depset(
-                [validated_kept_macros_json] if validated_kept_macros_json else [],
-            ),
             _validation = depset(memories_validation),
             # Parallel synthesis's intermediate files: the per-module
             # slices and canonical RTLIL, and each partition's netlist.
@@ -3438,10 +3241,6 @@ orfs_synth_rule = rule(
                 "_retime_modules": attr.label(
                     allow_single_file = True,
                     default = Label("//:retime_modules.py"),
-                ),
-                "_rtlil_kept_macros": attr.label(
-                    allow_single_file = True,
-                    default = Label("//:rtlil_kept_macros.py"),
                 ),
                 "_rtlil_names": attr.label(
                     allow_single_file = True,

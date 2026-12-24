@@ -341,14 +341,6 @@ def check_stage_variables(arguments, sources, user_arguments, user_sources):
 #    silent variable loss on one stage. Locked by test/stages_filter_test.bzl
 #    and merge_arguments_test.py.
 #
-# For inputs only the flow can discover — which macros a synthesized module
-# actually instantiates, say — there is a third pattern: DECLARE at analysis
-# time, VALIDATE at execution time. kept_macros is declared in BUILD.bazel, so
-# macro LEF/lib data can be pruned from action inputs, and rtlil_kept_macros.py
-# only checks that declaration against the canonicalized RTLIL, deliberately
-# off the critical build graph. Copy that shape rather than growing a new
-# execution-time filter.
-#
 # ---------------------------------------------------------------------------
 # The two escape hatches
 #

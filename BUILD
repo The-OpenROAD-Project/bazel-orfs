@@ -49,7 +49,6 @@ exports_files([
     "rc.bzl",
     "report_stage.tcl",
     "retime_modules.py",
-    "rtlil_kept_macros.py",
     "rtlil_kept_modules.py",
     "rtlil_names.py",
     "stable_module_names.py",
@@ -455,20 +454,6 @@ py_binary(
 )
 
 py_library(
-    name = "rtlil_kept_macros_lib",
-    srcs = ["rtlil_kept_macros.py"],
-    visibility = ["//visibility:public"],
-    deps = [":rtlil_names_lib"],
-)
-
-py_binary(
-    name = "rtlil_kept_macros",
-    srcs = ["rtlil_kept_macros.py"],
-    visibility = ["//visibility:public"],
-    deps = [":rtlil_names_lib"],
-)
-
-py_library(
     name = "stable_module_names_lib",
     srcs = ["stable_module_names.py"],
 )
@@ -488,12 +473,6 @@ py_test(
         "//test/stable_module_names:before.sv",
     ],
     deps = [":stable_module_names_lib"],
-)
-
-py_test(
-    name = "rtlil_kept_macros_test",
-    srcs = ["rtlil_kept_macros_test.py"],
-    deps = [":rtlil_kept_macros_lib"],
 )
 
 # Run `bazelisk run //:fix_lint` to format all files changed since origin/main.

@@ -23,7 +23,6 @@ import time
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 
-import rtlil_kept_macros
 import rtlil_kept_modules
 import rtlil_names
 
@@ -175,7 +174,7 @@ class DecodeTest(unittest.TestCase):
             found = rtlil_names.resolve(["Leaf", "Mid", "Top"], modules)
             self.assertEqual(found["Mid"], "\\Mid$Top.u", name)
 
-    def test_kept_modules_and_macros_read_both_forms(self):
+    def test_kept_modules_read_both_forms(self):
         for name in ("twines.rtlil", "twines_readable.rtlil"):
             path = os.path.join(HERE, name)
             self.assertEqual(
@@ -183,9 +182,6 @@ class DecodeTest(unittest.TestCase):
                 ["Mid$Top.u"],
                 name,
             )
-            modules, top = rtlil_kept_macros.parse_rtlil(path)
-            self.assertEqual(top, "Top", name)
-            self.assertEqual(modules["Mid$Top.u"], [("Mac", "m")], name)
 
 
 if __name__ == "__main__":
