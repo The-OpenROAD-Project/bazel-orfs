@@ -1,13 +1,11 @@
 # memory_macro_scaler
 
 Predicts area, timing, and power for ASAP7 memory macros from a fitted
-model, and emits `.lib` + `.lef` for consumption by `orfs_macro()`.
-Two entry points:
-
-- **`scale_macro()`** — rewrites an existing ORFS reference abstract's
-  timing endpoints and pin positions to the fitted idiomatic values.
-- **`behavioral_macros()`** — takes behavioral Verilog and emits one
-  `orfs_macro()` per memory module, no synthesis or P&R.
+model, and emits `.lib` + `.lef` for consumption by `orfs_macro()`:
+**`behavioral_macros()`** takes behavioral Verilog and emits one
+`orfs_macro()` per memory module, no synthesis or P&R. The CLI also
+rewrites an existing ORFS reference abstract's timing endpoints and pin
+positions to the fitted idiomatic values.
 
 The output is an `orfs_macro()` with both `OrfsInfo.lib` (post-CTS,
 propagated clock) and `OrfsInfo.lib_pre_layout` (ideal clock) set, so
@@ -203,7 +201,7 @@ area (±25%).
 `orfs_macro()` carries two `.lib` files via `OrfsInfo`:
 `lib` (propagated clock, post-CTS) and `lib_pre_layout` (ideal clock,
 post-place). They differ only in `min/max_clock_tree_path` arcs, which
-`scale_macro()` scales together with the data arcs that contain them.
+the CLI's reference scaling scales together with the data arcs that contain them.
 `behavioral_macros()` claims no internal clock tree, so its two views
 are the same.
 `scaled_macro_lib.bzl` wraps the two scaled files into a single target
@@ -228,35 +226,6 @@ behavioral_macros(
 
 One `orfs_macro()` target per module; `target_suffix` available to
 avoid collisions with existing targets that share the module name.
-
-### `scale_macro()` — from a reference abstract
-
-Dual-input (abstract_stage past place, bazel-orfs auto-emits the
-pre-layout sibling):
-
-```starlark
-load("@bazel-orfs//tools/memory_macro_scaler:scale_macro.bzl", "scale_macro")
-
-scale_macro(
-    name = "mem_scaled",
-    reference_lib_post_cts   = ":mem_lib",
-    reference_lib_pre_layout = ":mem_lib_pre_layout",
-    reference_lef            = ":mem_lef",
-    module_top               = "mem",
-)
-```
-
-Single-input (abstract_stage = place; scaler synthesizes the
-pre-layout output by rewriting clock-insertion arcs to 0):
-
-```starlark
-scale_macro(
-    name = "mem_scaled",
-    reference_lib_post_cts = ":mem_lib",
-    reference_lef          = ":mem_lef",
-    module_top             = "mem",
-)
-```
 
 ### CLI
 
@@ -298,9 +267,7 @@ consumer (e.g. downstream projects) — this tool only harvests.
 bazel test //tools/memory_macro_scaler/...
 ```
 
-~40 Python unit tests (inline fixtures, no filesystem) plus Bazel-level
-integration tests (`lib_pre_layout_test` on the scaled macro, file
-accumulation, dual-char content diff, place-only variants).
+~40 Python unit tests (inline fixtures, no filesystem).
 
 ## Pointers
 

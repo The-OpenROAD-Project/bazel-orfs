@@ -25,7 +25,7 @@ and `lib` (propagated-clock, used from parent CTS on). They differ in the
 `min/max_clock_tree_path` arcs — the macro's internal clock-insertion latency,
 which the clock-to-Q and check arcs already contain (OpenSTA references them
 to the clock pin). Both must be scaled, kept in lockstep, and re-exposed as an OrfsInfo-providing
-target (`scaled_macro_lib` in scale_macro.bzl) or downstream synth silently
+target (`scaled_macro_lib.bzl`) or downstream synth silently
 drops back to ideal-clock accuracy. See bazel-orfs/private/rules.bzl.
 
 Classification
@@ -2016,8 +2016,7 @@ def _main_from_verilog(args):
 def _main_scale(p, args):
     """Legacy path — original 'scale an existing reference' entry point.
 
-    Preserved so older callers (and the scale_macro.bzl genrule) don't
-    need an argv prefix.
+    Preserved so CLI callers don't need an argv prefix.
     """
     post_text = args.in_lib_post_cts.read_text()
     pre_text = args.in_lib_pre_layout.read_text() if args.in_lib_pre_layout else None

@@ -24,6 +24,5 @@ py_test(
 )
 
 exports_files([
-    "scale_macro.bzl",
     "scaled_macro_lib.bzl",
 ])
