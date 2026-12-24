@@ -226,7 +226,7 @@ These cannot be tested via `bazelisk test ...`:
 - **`//:dirty` workflow**: `bazelisk run //:dirty -- start //test:lb_32x128_mock_openroad_floorplan` then
   `tmp/test/lb_32x128_mock_openroad/make do-floorplan`. Tests the local escape-hatch build workflow.
 - **ORFS image**: Testing with preinstalled ORFS from the OCI image.
-- **Buildifier lint**: `bazelisk run @buildifier_prebuilt//:buildifier -- -lint warn -r .` (run in CI as a pre-test step).
+- **Lint**: `bazelisk run //:fix_lint` (buildifier and black on changed files; CI runs it as a pre-test step).
 
 ## Profiling
 
