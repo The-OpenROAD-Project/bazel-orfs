@@ -228,9 +228,13 @@ Things that can surprise you when building OpenROAD from source:
   bzlmod's Minimum Version Selection picks the highest declared version, which
   can cause subtle breakage if APIs changed between versions.
 
-- **OpenROAD's remote build cache is not available to downstream users**. The
-  cache at `bazel.precisioninno.com` is configured in OpenROAD's `.bazelrc` but
-  is not accessible from other projects.
+- **OpenROAD's remote build cache does not speed up downstream builds**.
+  OpenROAD's `.bazelrc` configures anonymous read-only Buildbarn endpoints
+  (`grpcs://cache.buildbarn.openroad.tools:443` and
+  `grpcs://assets.buildbarn.openroad.tools:443`), but Bazel only reads the root
+  module's `.bazelrc`. Even if you copy those endpoints, downstream projects
+  compile `@openroad` in the exec configuration with different flags, so the
+  action keys do not match OpenROAD's CI cache.
 
 ## Future Upstream Improvements
 
@@ -257,9 +261,8 @@ These changes in OpenROAD would improve the experience for downstream users:
 - **Reduce version pinning conflicts** — OpenROAD pins specific versions of
   `rules_cc`, `rules_shell`, etc. that may conflict with downstream projects.
 
-- **Remote cache availability** — making the build cache accessible to
-  downstream users or publishing pre-built artifacts would dramatically reduce
-  first-build time.
+- **Remote cache availability**.
+  Populating the cache for downstream builds or publishing pre-built artifacts would reduce first-build time.
 
 ## Bumping Versions with `//:bump`
 
