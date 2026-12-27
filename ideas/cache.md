@@ -23,35 +23,37 @@ OpenROAD has already solved this for itself, and its configuration is
 public in its `.bazelrc`:
 
 ```
-# Anon: HTTPS read-only cache
-build --remote_cache=https://bazel.precisioninno.com
-build --remote_cache_compression=true
-build --remote_upload_local_results=false
-# CI: gRPC + Remote Asset API, requires --remote_header
-build:ci --remote_cache=grpcs://bazel.precisioninno.com:443
-build:ci --experimental_remote_downloader=grpcs://bazel.precisioninno.com:443
+# Default: anonymous read-only Buildbarn; a downloader miss falls back to the origin.
+common --remote_cache=grpcs://cache.buildbarn.openroad.tools:443
+common --experimental_remote_downloader=grpcs://assets.buildbarn.openroad.tools:443
+common --experimental_remote_downloader_local_fallback
+common --remote_cache_compression=true
+common --remote_upload_local_results=false
 ```
 
-Everyone reads anonymously over HTTPS. CI jobs that hold the repository
-secret add gRPC, the Remote Asset API for archive downloads, uploads, and
-an `Authorization: Basic` header derived from the secret. The derived
-base64 token is masked in the job log because GitHub masks the raw secret
-but not transformations of it. Fork PRs have no secret and get the anon
-read path, so nothing untrusted can write. The write happens on push to
-`master`, which is the post-merge job this idea is named after.
+By default, Bazel reads from Buildbarn anonymously over gRPC.
+If the Remote Asset API misses an archive, Bazel downloads it from the original host.
+
+OpenROAD's [macOS build on GitHub Actions](https://github.com/The-OpenROAD-Project/OpenROAD/blob/master/.github/workflows/github-actions-macos-bazel.yml) uploads results only on a `push` to `master`.
+For those builds, it sets `--remote_upload_local_results=true` and uses `BUILDBARN_CACHE_WRITE_TOKEN` to send an `Authorization: Bearer` header.
+PR runs of this workflow, including fork PRs, never receive the token and stay read-only.
+This GitHub Actions upload is the post-merge job this idea is named after.
+
+OpenROAD's [Jenkins pipeline](https://github.com/The-OpenROAD-Project/OpenROAD/blob/master/docs/user/Bazel-caching.md#3-ci-access-jenkins-pipeline) populates the cache for all branches, including PR builds.
 
 ## Why bazel-orfs cannot simply read OpenROAD's cache
 
-It is tempting to add OpenROAD's anon read line to bazel-orfs's
+It is tempting to add OpenROAD's anon read lines to bazel-orfs's
 `.bazelrc` and be done. The keys will not match, for structural reasons
 rather than accidental ones:
 
 - **Configuration.** bazel-orfs consumes `@openroad//:openroad` as a
   tool, `cfg = "exec"`, so it is built in the exec configuration
-  (`bazel-out/k8-opt-exec-*`). OpenROAD's CI builds it in the target
-  configuration with `--config=opt`, which adds `-O3 -flto`, and with
-  `--//:platform=gui`. Different configuration, different output paths,
-  different flags, different keys.
+  (`bazel-out/k8-opt-exec-*`).
+  OpenROAD's CI builds it in the target configuration.
+  On Linux, `--config=ci` includes `--config=opt`, which adds `-O3` and ThinLTO.
+  The macOS workflow builds with `--//:platform=gui`.
+  The different output paths and flags produce different cache keys.
 - **Flags.** bazel-orfs's `.bazelrc` and OpenROAD's set different
   compiler options and features. Every one of them is in the action key.
 - **Sources.** These would match. bazel-orfs vendors OpenSTA and ABC into
@@ -81,31 +83,29 @@ Copy OpenROAD's job shape rather than inventing one:
 ```yaml
 - name: Run tests
   env:
-    BAZEL_CACHE_PASSWORD: ${{ secrets.BAZEL_CACHE_PASSWORD }}
+    BUILDBARN_CACHE_WRITE_TOKEN: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.BUILDBARN_CACHE_WRITE_TOKEN || '' }}
   run: |
     REMOTE_FLAGS=()
-    if [ -n "${BAZEL_CACHE_PASSWORD}" ]; then
-      TOKEN_B64=$(printf 'ci:%s' "${BAZEL_CACHE_PASSWORD}" | base64 | tr -d '\n')
-      echo "::add-mask::${TOKEN_B64}"
+    if [ -n "${BUILDBARN_CACHE_WRITE_TOKEN}" ]; then
       REMOTE_FLAGS=(
-        --remote_cache=grpcs://<cache-host>:443
-        --experimental_remote_downloader=grpcs://<cache-host>:443
         --remote_upload_local_results=true
-        --remote_header="Authorization=Basic ${TOKEN_B64}"
+        --remote_header="Authorization=Bearer ${BUILDBARN_CACHE_WRITE_TOKEN}"
       )
     fi
     bazelisk test ... --build_tests_only "${REMOTE_FLAGS[@]}"
 ```
 
-The secret is present on `push` to `main` and absent on fork PRs, which
-gives the read/write split for free. The existing GitHub Actions disk
-cache can stay as a second layer for the runners themselves; OpenROAD
-keeps both.
+The token is injected only on `push` to `main` and omitted on PR runs,
+which gives the read/write split for free. The existing GitHub Actions
+disk cache can stay as a second layer for the runners themselves, as
+OpenROAD keeps both.
 
-### 2. An anonymous read line in `.bazelrc`
+### 2. Anonymous read lines in `.bazelrc`
 
 ```
-common --remote_cache=https://<cache-host>
+common --remote_cache=grpcs://<cache-host>:443
+common --experimental_remote_downloader=grpcs://<assets-host>:443
+common --experimental_remote_downloader_local_fallback
 common --remote_cache_compression=true
 common --remote_upload_local_results=false
 ```
@@ -118,8 +118,8 @@ the stage they asked for, and nothing else. The README's first command
 becomes a download, not a compile.
 
 Downstream projects are not covered by our `.bazelrc`, since only the
-root module's is read. The line is documented for them to copy, and
-`//:bump` could inject it commented out the way it already injects the
+root module's is read. The lines are documented for them to copy, and
+`//:bump` could inject them commented out the way it already injects the
 OpenROAD from-source boilerplate.
 
 ### The trade-off in shipping a cache in `.bazelrc`
@@ -139,17 +139,20 @@ every rc file, and within a scope the workspace `.bazelrc` comes before
 `~/.bazelrc`. The last value of a flag wins. Two consequences:
 
 - A `common --remote_cache=` in `~/.bazelrc` **loses** to a
-  `build --remote_cache=` in the project's `.bazelrc`, because all
-  `build` lines come after all `common` lines. Only a `build` line in
-  `~/.bazelrc` is applied after the project's `build` lines and wins.
-- The flags do not travel together. If the home rc's `common` scope
-  also sets `--experimental_remote_downloader=grpc://...` and the
-  project's `build` scope replaces the cache with an `https://` one,
-  the effective pair is an HTTPS cache with a gRPC downloader, which
-  Bazel rejects outright: *The remote downloader can only be used in
-  combination with gRPC caching*. Verified against OpenROAD's
-  `.bazelrc`, which is exactly this shape. A project cache line does not
-  merely shadow a user's setup; it can break their build.
+  `build --remote_cache=` in a project's `.bazelrc`, because all
+  `build` lines come after all `common` lines. Putting the project's
+  lines in `common` scope (as OpenROAD now does) avoids this trap: any
+  `common` or `build` line in `~/.bazelrc` runs after the workspace
+  `common` lines and wins.
+- The flags do not travel together. If the workspace `.bazelrc` sets
+  `--experimental_remote_downloader=grpcs://...` and `~/.bazelrc`
+  replaces `--remote_cache` with an `https://` cache (or clears it with
+  `--remote_cache=`) without also clearing
+  `--experimental_remote_downloader=`, Bazel rejects the mismatched pair
+  outright: *The remote downloader can only be used in combination with
+  gRPC caching*. A project cache line does not merely shadow a user's
+  setup. It can break their build if both flags are not overridden
+  together.
 
 Whoever wins, neither side sees the other: with a private cache in
 effect the project's public cache is never consulted, and hits from the
@@ -158,15 +161,15 @@ follow the same scope rule and apply to whichever cache ends up selected.
 
 So a project line is a default for people who have nothing, and either a
 no-op or a trap for people who have something better, depending on which
-scope they wrote theirs in. If bazel-orfs ships one, it should be in
-`build` scope (matching OpenROAD, so the rule is the same in both
-repositories), the README should state the scope rule and tell users
-with their own cache to write it as `build` lines in `~/.bazelrc`, and
-the downloader should be set in the same scope and same line group as
-the cache so the two cannot come apart. The escape hatch is
-`--remote_cache=` on the command line or in a later rc. A private cache
-that wants the best of both would have to proxy to the public one as an
-upstream, which is a server-side feature and out of scope here.
+scope and flags they wrote in `~/.bazelrc`. If bazel-orfs ships one, it
+should be in `common` scope (matching OpenROAD, so the rule is the same
+in both repositories), the README should state the scope rule, and the
+downloader should be set in the same scope and same line group as the
+cache so the two stay paired. The escape hatch is `--remote_cache=` and
+`--experimental_remote_downloader=` on the command line or in a later rc.
+A private cache that wants the best of both would have to proxy to the
+public one as an upstream, which is a server-side feature and out of
+scope here.
 
 ### 3. Conditions for a hit, and how to check them
 
@@ -227,4 +230,4 @@ stage outputs for gcd, uart and the example are small next to a single
    `@orfs//flow/designs/asap7/gcd:gcd_final` should show compiles at
    zero and the flow stages as hits.
 5. Update the README's quick start to say what to expect, and give
-   downstream projects the line to copy.
+   downstream projects the lines to copy.
