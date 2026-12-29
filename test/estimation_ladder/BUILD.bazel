@@ -108,7 +108,6 @@ py_binary(
     deps = [
         ":estimation_metrics",
         "@bazel-orfs-dev-pip//optuna",
-        "@bazel-orfs-dev-pip//pandas",
     ],
 )
 
@@ -155,9 +154,6 @@ py_test(
         ":optuna_study",
     ],
     tags = ["manual"],
-    deps = [
-        "@bazel-orfs-dev-pip//pandas",
-    ],
 )
 
 # -------------------------------------------------------------
@@ -238,7 +234,6 @@ py_binary(
     deps = [
         ":estimation_metrics",
         "@bazel-orfs-dev-pip//optuna",
-        "@bazel-orfs-dev-pip//pandas",
     ],
 )
 
@@ -421,7 +416,6 @@ py_binary(
     deps = [
         ":estimation_metrics",
         "@bazel-orfs-dev-pip//optuna",
-        "@bazel-orfs-dev-pip//pandas",
     ],
 )
 
