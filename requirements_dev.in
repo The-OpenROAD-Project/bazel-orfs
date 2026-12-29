@@ -1,14 +1,32 @@
+# Dev-only: the @bazel-orfs-dev-pip hub (MODULE.bazel, dev_dependency =
+# True). Nothing here reaches a consumer of bazel-orfs; what a flow needs
+# at run time is in requirements.in. A security alert on a package below
+# concerns a tool run from a clone of this repo, on files it made itself.
+
+# studies and their plots (test/estimation_ladder, test/coremark_joule,
+# test/pre_route_pessimism, docs/images, ORFS's correlateRC.py)
 optuna
 pandas
 scipy
 scikit-learn
 matplotlib
+# pandas' DataFrame.to_markdown loads it (update_readme.py)
 tabulate
+
+# tests and lint (//:fix_lint)
 pytest
 black
+
+# PR collateral: pictures and videos for pull requests and docs, never
+# part of a flow. pillow draws the frames: //tools/pr_anim's before/after
+# animations of a web viewer change (the web-pr-animation skill), the
+# docs/demos/ramps video, the XiangShan kit's README images.
 pillow
+# docs/demos/ramps: the narrated demo video
 imageio-ffmpeg
 piper-tts
+# the XiangShan kit's README.pdf (test/.../xiangshan/kit/md_to_pdf.py)
 fpdf2
 markdown-it-py
+# //tools/pr_anim; matched to @chrome_headless_shell, bump the two together
 playwright==1.64.1
