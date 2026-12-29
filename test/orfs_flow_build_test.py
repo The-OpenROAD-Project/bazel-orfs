@@ -139,6 +139,67 @@ class TestFlowBuildGenerator(unittest.TestCase):
             self.text["flow/BUILD"],
         )
 
+    def _util_groups(self, files):
+        """flow/util's filegroups, with its globs evaluated over `files`."""
+        with tempfile.TemporaryDirectory() as tmp:
+            util = pathlib.Path(tmp)
+            for rel in files:
+                path = util / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+
+            def match(pattern):
+                return {
+                    p.relative_to(util).as_posix()
+                    for p in util.glob(pattern)
+                    if p.is_file()
+                }
+
+            def glob(include, exclude=(), allow_empty=False):
+                matched = [match(p) for p in include]
+                if not allow_empty:
+                    # .bazelrc sets --incompatible_disallow_empty_glob.
+                    for pattern, hits in zip(include, matched):
+                        self.assertTrue(hits, f"empty glob: {pattern}")
+                found = set().union(*matched)
+                excluded = set().union(*(match(p) for p in exclude))
+                result = sorted(found - excluded)
+                if not allow_empty:
+                    self.assertTrue(result, f"empty glob after exclude: {include}")
+                return result
+
+            groups = {}
+            exec(  # noqa: S102 - our own generated BUILD file
+                self.text["flow/util/BUILD"],
+                {
+                    "exports_files": lambda *args, **kwargs: None,
+                    "filegroup": lambda name, srcs, **kwargs: groups.update(
+                        {name: set(srcs)}
+                    ),
+                    "glob": glob,
+                },
+            )
+            return groups
+
+    def test_util_groups_with_and_without_orfs_util(self):
+        scripts = {"genElapsedTime.py", "utils.mk", "write_rc.tcl"}
+        package = {"orfs_util/__init__.py", "orfs_util/qor/runs.py"}
+        ignored = {
+            "genMetrics_test.py",
+            "orfs_util/qor/runs_test.py",
+            "orfs_util/qor/__pycache__/runs.cpython-313.pyc",
+        }
+        for staged, unstaged in (
+            (scripts, {"genMetrics_test.py"}),
+            (scripts | package, ignored),
+        ):
+            with self.subTest(staged=sorted(staged)):
+                groups = self._util_groups(staged | unstaged)
+                self.assertEqual(groups["makefile"], staged)
+                self.assertEqual(
+                    groups["makefile_yosys"], {"genElapsedTime.py", "utils.mk"}
+                )
+
 
 class TestAbsentOnly(unittest.TestCase):
     """A file that exists is never overwritten."""
