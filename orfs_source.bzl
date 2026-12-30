@@ -472,6 +472,9 @@ exports_files(
 # *.tcl too: `make write_rc` runs flow/util/write_rc.tcl, which the
 # *.mk/*.py/*.sh glob ORFS used to carry never staged, so the target
 # failed in a sandbox on a missing file.
+# orfs_util/**/*.py: "*.py" does not enter subdirectories, so a package
+# under flow/util needs its own glob. allow_empty, because an ORFS
+# without that package is valid.
 filegroup(
     name = "makefile",
     srcs = glob(
@@ -481,6 +484,10 @@ filegroup(
             "*.tcl",
         ],
         exclude = ["*_test.py"],
+    ) + glob(
+        ["orfs_util/**/*.py"],
+        allow_empty = True,
+        exclude = ["orfs_util/**/*_test.py"],
     ),
     visibility = ["//visibility:public"],
 )
